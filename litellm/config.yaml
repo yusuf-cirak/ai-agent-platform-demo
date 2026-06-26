@@ -1,0 +1,20 @@
+# LiteLLM proxy: single gateway for all worker LLM + embedding traffic.
+# Token/cost/latency logged centrally; prompts can be gated here.
+# Drop real keys via env (ANTHROPIC_API_KEY / OPENAI_API_KEY) before use.
+model_list:
+  # Default chat model — latest cheap Claude. Worker LLM_MODEL=claude.
+  - model_name: claude
+    litellm_params:
+      model: anthropic/claude-haiku-4-5-20251001
+      api_key: os.environ/ANTHROPIC_API_KEY
+
+  # Embeddings for pgvector memory. Worker EMBED_MODEL=text-embedding-3-small,
+  # and set control-plane EMBED_DIM=1536 to match this model's dimension.
+  - model_name: text-embedding-3-small
+    litellm_params:
+      model: openai/text-embedding-3-small
+      api_key: os.environ/OPENAI_API_KEY
+
+litellm_settings:
+  drop_params: true
+  request_timeout: 60

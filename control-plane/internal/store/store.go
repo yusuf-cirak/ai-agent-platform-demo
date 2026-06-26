@@ -1,0 +1,162 @@
+// Package store is the durable event-sourced source of truth (Postgres).
+package store
+
+import (
+	"context"
+	_ "embed"
+	"fmt"
+	"os"
+	"strconv"
+	"strings"
+
+	"aapcp/internal/pb"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+//go:embed schema.sql
+var schemaSQL string
+
+type Store struct{ pool *pgxpool.Pool }
+
+// MemoryHit is a semantic-search result (lower distance = more similar).
+type MemoryHit struct {
+	SessionID string  `json:"session_id"`
+	Content   string  `json:"content"`
+	Distance  float64 `json:"distance"`
+	Ts        float64 `json:"ts"`
+}
+
+func New(ctx context.Context, dsn string) (*Store, error) {
+	pool, err := pgxpool.New(ctx, dsn)
+	if err != nil {
+		return nil, fmt.Errorf("connect: %w", err)
+	}
+	if _, err := pool.Exec(ctx, schemaSQL); err != nil {
+		pool.Close()
+		return nil, fmt.Errorf("schema: %w", err)
+	}
+	// pgvector memory table. Dim must match the embedder (mock=16, LiteLLM=1536).
+	// Set EMBED_DIM before first run; IF NOT EXISTS won't resize an existing table.
+	dim := 16
+	if v, err := strconv.Atoi(os.Getenv("EMBED_DIM")); err == nil && v > 0 {
+		dim = v
+	}
+	memDDL := fmt.Sprintf(`
+		CREATE EXTENSION IF NOT EXISTS vector;
+		CREATE TABLE IF NOT EXISTS memory (
+			id         BIGSERIAL PRIMARY KEY,
+			session_id UUID NOT NULL REFERENCES sessions(id),
+			content    TEXT NOT NULL,
+			embedding  vector(%d) NOT NULL,
+			metadata   JSONB NOT NULL DEFAULT '{}',
+			ts         DOUBLE PRECISION NOT NULL
+		);
+		CREATE INDEX IF NOT EXISTS memory_embedding_idx ON memory USING hnsw (embedding vector_cosine_ops);`, dim)
+	if _, err := pool.Exec(ctx, memDDL); err != nil {
+		pool.Close()
+		return nil, fmt.Errorf("memory schema: %w", err)
+	}
+	return &Store{pool: pool}, nil
+}
+
+// vecLiteral formats a float slice as a pgvector text literal: [1,2,3].
+func vecLiteral(v []float64) string {
+	parts := make([]string, len(v))
+	for i, f := range v {
+		parts[i] = strconv.FormatFloat(f, 'f', -1, 64)
+	}
+	return "[" + strings.Join(parts, ",") + "]"
+}
+
+// StoreMemory writes a session's memory vector (from the StoreMemory event).
+func (s *Store) StoreMemory(ctx context.Context, sessionID, content string, embedding []float64) error {
+	_, err := s.pool.Exec(ctx,
+		`INSERT INTO memory (session_id, content, embedding, ts) VALUES ($1, $2, $3::vector, extract(epoch from now()))`,
+		sessionID, content, vecLiteral(embedding))
+	return err
+}
+
+// SearchMemory returns the k nearest session memories by cosine distance.
+func (s *Store) SearchMemory(ctx context.Context, embedding []float64, k int) ([]MemoryHit, error) {
+	if k <= 0 {
+		k = 5
+	}
+	rows, err := s.pool.Query(ctx,
+		`SELECT session_id, content, embedding <=> $1::vector AS distance, ts
+		   FROM memory ORDER BY distance LIMIT $2`,
+		vecLiteral(embedding), k)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []MemoryHit
+	for rows.Next() {
+		var h MemoryHit
+		if err := rows.Scan(&h.SessionID, &h.Content, &h.Distance, &h.Ts); err != nil {
+			return nil, err
+		}
+		out = append(out, h)
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) Close() { s.pool.Close() }
+
+// CreateSession inserts a pending session and returns its id.
+func (s *Store) CreateSession(ctx context.Context, workID, task string) (string, error) {
+	id := uuid.NewString()
+	_, err := s.pool.Exec(ctx,
+		`INSERT INTO sessions (id, work_id, task, status) VALUES ($1, $2, $3, 'pending')`,
+		id, workID, task)
+	return id, err
+}
+
+func (s *Store) SetStatus(ctx context.Context, sessionID, status string) error {
+	_, err := s.pool.Exec(ctx,
+		`UPDATE sessions SET status = $2, ended_at = CASE WHEN $2 IN ('completed','failed','cancelled') THEN now() ELSE ended_at END WHERE id = $1`,
+		sessionID, status)
+	return err
+}
+
+// RecordIntervention logs a human command for audit (who paused/injected/approved).
+func (s *Store) RecordIntervention(ctx context.Context, sessionID, kind, payload string) error {
+	if payload == "" {
+		payload = "{}"
+	}
+	_, err := s.pool.Exec(ctx,
+		`INSERT INTO interventions (session_id, kind, payload) VALUES ($1, $2, $3)`,
+		sessionID, kind, payload)
+	return err
+}
+
+// AppendEvent is idempotent on (session_id, seq) — safe under worker resync.
+func (s *Store) AppendEvent(ctx context.Context, e *pb.Event) error {
+	_, err := s.pool.Exec(ctx,
+		`INSERT INTO events (session_id, seq, type, payload, ts) VALUES ($1, $2, $3, $4, $5)
+		 ON CONFLICT (session_id, seq) DO NOTHING`,
+		e.SessionId, e.Seq, e.Type, e.Payload, e.Ts)
+	return err
+}
+
+// ListEvents returns events with seq > afterSeq in order (replay / late-join backfill).
+func (s *Store) ListEvents(ctx context.Context, sessionID string, afterSeq int64) ([]*pb.Event, error) {
+	rows, err := s.pool.Query(ctx,
+		`SELECT session_id, seq, type, payload::text, ts
+		   FROM events WHERE session_id = $1 AND seq > $2 ORDER BY seq`,
+		sessionID, afterSeq)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []*pb.Event
+	for rows.Next() {
+		e := &pb.Event{}
+		if err := rows.Scan(&e.SessionId, &e.Seq, &e.Type, &e.Payload, &e.Ts); err != nil {
+			return nil, err
+		}
+		out = append(out, e)
+	}
+	return out, rows.Err()
+}

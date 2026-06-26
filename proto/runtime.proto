@@ -1,0 +1,30 @@
+syntax = "proto3";
+
+package runtime;
+
+option go_package = "aapcp/internal/pb;pb";
+
+// Worker <-> control-plane bidirectional stream.
+// Worker sends Events upstream; control-plane sends Commands (interventions) down.
+// Same stream both ways = the LoL game-server <-> platform channel.
+service Runtime {
+  rpc Session(stream Event) returns (stream Command);
+}
+
+// One kagent event. payload is JSON (schema varies per type) to keep the wire
+// stable as the event taxonomy evolves. seq is per-session, dense, monotonic.
+message Event {
+  string session_id = 1;
+  string work_id    = 2;
+  int64  seq        = 3;
+  string type       = 4;  // TaskStarted | PlanCreated | StepCompleted | ToolRequested |
+                          // ToolExecuted | HumanIntervention | TaskCompleted | TaskFailed | StoreMemory
+  string payload    = 5;  // JSON object
+  double ts         = 6;
+}
+
+// Human-in-the-loop command pushed to the worker.
+message Command {
+  string type    = 1;  // pause | resume | cancel | inject_message | approve_tool | reject_tool
+  string payload = 2;  // JSON object (e.g. {"message": "..."} or {"request_id": 3})
+}

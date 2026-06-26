@@ -1,0 +1,24 @@
+# Go build output
+/control-plane/aapcp
+/control-plane/server
+*.exe
+*.test
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Local data (worker Limbo files, scratch)
+*.db
+/tmp/
+
+# Editor / OS
+.idea/
+.vscode/
+.DS_Store
+
+# Secrets — never commit keys
+.env
+*.local.env

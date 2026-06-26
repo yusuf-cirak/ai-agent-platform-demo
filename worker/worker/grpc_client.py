@@ -1,0 +1,92 @@
+"""gRPC bidi session to the control plane.
+
+One object is BOTH the downstream EventSink (emit -> send up the stream) and the
+ControlChannel (poll -> commands received down the stream). The agent loop stays
+unaware it's talking to a control plane vs stdout.
+"""
+
+from __future__ import annotations
+
+import json
+import queue
+import threading
+
+import grpc
+
+from .control import Command, CommandType
+from .events import Event
+from .pb import runtime_pb2 as rpb
+from .pb import runtime_pb2_grpc as rgrpc
+
+
+class GrpcSession:
+    def __init__(self, addr: str, session_id: str, work_id: str, store=None) -> None:
+        self._channel = grpc.insecure_channel(addr)
+        self._stub = rgrpc.RuntimeStub(self._channel)
+        self._session_id = session_id
+        self._work_id = work_id
+        self._store = store
+        self._send_q: queue.Queue[rpb.Event | None] = queue.Queue()
+        self._cmd_q: queue.Queue[Command] = queue.Queue()
+        self._recv_thread: threading.Thread | None = None
+
+    def start(self) -> None:
+        responses = self._stub.Session(self._request_iter())
+        self._recv_thread = threading.Thread(target=self._recv_loop, args=(responses,), daemon=True)
+        self._recv_thread.start()
+        self._resync()
+
+    def _resync(self) -> None:
+        """Re-ship anything the local log has but the control plane never acked."""
+        if not self._store:
+            return
+        for row in self._store.unshipped():
+            self._send_q.put(rpb.Event(
+                session_id=self._session_id, work_id=self._work_id,
+                seq=row["seq"], type=row["type"],
+                payload=json.dumps(row["payload"], ensure_ascii=False), ts=row["ts"],
+            ))
+            self._store.mark_shipped([row["seq"]])
+
+    def _request_iter(self):
+        while True:
+            item = self._send_q.get()
+            if item is None:
+                return
+            yield item
+
+    def _recv_loop(self, responses) -> None:
+        try:
+            for cmd in responses:
+                payload = json.loads(cmd.payload) if cmd.payload else {}
+                self._cmd_q.put(Command(CommandType(cmd.type), payload))
+        except grpc.RpcError:
+            pass  # stream closed; nothing more to receive
+
+    # --- EventSink ---
+    def emit(self, event: Event) -> None:
+        self._send_q.put(rpb.Event(
+            session_id=event.session_id, work_id=event.work_id, seq=event.seq,
+            type=event.type.value, payload=json.dumps(event.payload, ensure_ascii=False), ts=event.ts,
+        ))
+        # ponytail: marks shipped on enqueue, not on server ack. Add an ack stream
+        # if at-least-once delivery must be provable; fine for the demo.
+        if self._store:
+            self._store.mark_shipped([event.seq])
+
+    # --- ControlChannel ---
+    def poll(self) -> list[Command]:
+        out: list[Command] = []
+        while True:
+            try:
+                out.append(self._cmd_q.get_nowait())
+            except queue.Empty:
+                return out
+
+    def close(self, timeout: float = 10.0) -> None:
+        self._send_q.put(None)  # ends the request iterator -> server sees EOF
+        # wait for the server to drain our sends and close the response stream,
+        # otherwise the process exits before queued events hit the wire
+        if self._recv_thread:
+            self._recv_thread.join(timeout)
+        self._channel.close()
