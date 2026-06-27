@@ -64,6 +64,15 @@ def main() -> int:
             print(f"agent config fetch failed: {exc}", file=sys.stderr)
     client = openai_client()  # None unless LITELLM_URL set -> stays mock
 
+    # Permission config (mode + rules) over gRPC -> Claude-Code-style gating.
+    perm = None
+    if session:
+        try:
+            from .permission import PermissionConfig
+            perm = PermissionConfig.from_dict(session.get_permissions())
+        except Exception as exc:  # noqa: BLE001
+            print(f"permission fetch failed: {exc}", file=sys.stderr)
+
     try:
         status = run(
             os.environ.get("TASK", "demo task"),
@@ -80,6 +89,7 @@ def main() -> int:
             chat=os.environ.get("CHAT", "").lower() in ("1", "true", "yes"),
             idle_timeout=float(os.environ.get("IDLE_TIMEOUT", "60") or "60"),
             context_tokens=int(os.environ.get("CONTEXT_TOKENS", "12000") or "12000"),
+            perm=perm,
         )
     finally:
         if session:

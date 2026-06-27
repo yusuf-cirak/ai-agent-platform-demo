@@ -52,6 +52,11 @@ class RuntimeStub:
                 request_serializer=runtime__pb2.SearchKnowledgeRequest.SerializeToString,
                 response_deserializer=runtime__pb2.SearchKnowledgeResponse.FromString,
                 _registered_method=True)
+        self.GetPermissions = channel.unary_unary(
+                '/runtime.Runtime/GetPermissions',
+                request_serializer=runtime__pb2.PermRequest.SerializeToString,
+                response_deserializer=runtime__pb2.PermConfig.FromString,
+                _registered_method=True)
 
 
 class RuntimeServicer:
@@ -79,6 +84,13 @@ class RuntimeServicer:
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
+    def GetPermissions(self, request, context):
+        """mode + rules for the session
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
 
 def add_RuntimeServicer_to_server(servicer, server):
     rpc_method_handlers = {
@@ -96,6 +108,11 @@ def add_RuntimeServicer_to_server(servicer, server):
                     servicer.SearchKnowledge,
                     request_deserializer=runtime__pb2.SearchKnowledgeRequest.FromString,
                     response_serializer=runtime__pb2.SearchKnowledgeResponse.SerializeToString,
+            ),
+            'GetPermissions': grpc.unary_unary_rpc_method_handler(
+                    servicer.GetPermissions,
+                    request_deserializer=runtime__pb2.PermRequest.FromString,
+                    response_serializer=runtime__pb2.PermConfig.SerializeToString,
             ),
     }
     generic_handler = grpc.method_handlers_generic_handler(
@@ -182,6 +199,33 @@ class Runtime:
             '/runtime.Runtime/SearchKnowledge',
             runtime__pb2.SearchKnowledgeRequest.SerializeToString,
             runtime__pb2.SearchKnowledgeResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def GetPermissions(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/runtime.Runtime/GetPermissions',
+            runtime__pb2.PermRequest.SerializeToString,
+            runtime__pb2.PermConfig.FromString,
             options,
             channel_credentials,
             insecure,

@@ -27,19 +27,46 @@ func (a *API) getGovernance(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"settings": s, "spend_usd": a.orgSpend(r.Context())})
+	rules, _ := a.store.ListRules(r.Context(), store.DefaultOrgID)
+	writeJSON(w, http.StatusOK, map[string]any{
+		"settings": s, "rules": rules, "spend_usd": a.orgSpend(r.Context()),
+	})
 }
 
 func (a *API) setGovernance(w http.ResponseWriter, r *http.Request) {
 	var b struct {
-		BudgetUSD float64 `json:"budget_usd"`
-		GateAll   bool    `json:"gate_all"`
+		BudgetUSD      float64 `json:"budget_usd"`
+		GateAll        bool    `json:"gate_all"`
+		PermissionMode string  `json:"permission_mode"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&b); err != nil {
 		http.Error(w, "bad body", http.StatusBadRequest)
 		return
 	}
-	if err := a.store.SetSettings(r.Context(), store.DefaultOrgID, b.BudgetUSD, b.GateAll); err != nil {
+	if err := a.store.SetSettings(r.Context(), store.DefaultOrgID, b.BudgetUSD, b.GateAll, b.PermissionMode); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (a *API) createRule(w http.ResponseWriter, r *http.Request) {
+	var b struct{ Effect, Pattern string }
+	if err := json.NewDecoder(r.Body).Decode(&b); err != nil || b.Pattern == "" ||
+		(b.Effect != "allow" && b.Effect != "deny" && b.Effect != "ask") {
+		http.Error(w, "effect(allow|deny|ask) + pattern required", http.StatusBadRequest)
+		return
+	}
+	id, err := a.store.CreateRule(r.Context(), store.DefaultOrgID, b.Effect, b.Pattern)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	writeJSON(w, http.StatusCreated, map[string]string{"id": id})
+}
+
+func (a *API) deleteRule(w http.ResponseWriter, r *http.Request) {
+	if err := a.store.DeleteRule(r.Context(), r.PathValue("id")); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}

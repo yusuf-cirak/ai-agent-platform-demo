@@ -42,7 +42,10 @@ type Store interface {
 	ForkWork(ctx context.Context, workID string) (string, error)
 	// governance
 	GetSettings(ctx context.Context, orgID string) (store.Settings, error)
-	SetSettings(ctx context.Context, orgID string, budget float64, gateAll bool) error
+	SetSettings(ctx context.Context, orgID string, budget float64, gateAll bool, mode string) error
+	ListRules(ctx context.Context, orgID string) ([]store.PermRule, error)
+	CreateRule(ctx context.Context, orgID, effect, pattern string) (string, error)
+	DeleteRule(ctx context.Context, id string) error
 }
 
 // Scheduler starts a Work's task DAG. nil disables multi-agent runs.
@@ -98,6 +101,8 @@ func (a *API) Routes() *http.ServeMux {
 	mux.HandleFunc("POST /works/{id}/fork", a.forkWork)
 	mux.HandleFunc("GET /governance", a.getGovernance)
 	mux.HandleFunc("PUT /governance", a.setGovernance)
+	mux.HandleFunc("POST /permission_rules", a.createRule)
+	mux.HandleFunc("DELETE /permission_rules/{id}", a.deleteRule)
 	mux.HandleFunc("POST /report", a.report)
 	mux.HandleFunc("GET /dashboard", a.dashboard)
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { w.Write([]byte("ok")) })

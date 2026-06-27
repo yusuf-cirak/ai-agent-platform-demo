@@ -22,6 +22,7 @@ const (
 	Runtime_Session_FullMethodName         = "/runtime.Runtime/Session"
 	Runtime_GetAgent_FullMethodName        = "/runtime.Runtime/GetAgent"
 	Runtime_SearchKnowledge_FullMethodName = "/runtime.Runtime/SearchKnowledge"
+	Runtime_GetPermissions_FullMethodName  = "/runtime.Runtime/GetPermissions"
 )
 
 // RuntimeClient is the client API for Runtime service.
@@ -36,6 +37,7 @@ type RuntimeClient interface {
 	// Worker data calls over the SAME channel — fully gRPC, no HTTP from the worker.
 	GetAgent(ctx context.Context, in *GetAgentRequest, opts ...grpc.CallOption) (*AgentConfig, error)
 	SearchKnowledge(ctx context.Context, in *SearchKnowledgeRequest, opts ...grpc.CallOption) (*SearchKnowledgeResponse, error)
+	GetPermissions(ctx context.Context, in *PermRequest, opts ...grpc.CallOption) (*PermConfig, error)
 }
 
 type runtimeClient struct {
@@ -79,6 +81,16 @@ func (c *runtimeClient) SearchKnowledge(ctx context.Context, in *SearchKnowledge
 	return out, nil
 }
 
+func (c *runtimeClient) GetPermissions(ctx context.Context, in *PermRequest, opts ...grpc.CallOption) (*PermConfig, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(PermConfig)
+	err := c.cc.Invoke(ctx, Runtime_GetPermissions_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // RuntimeServer is the server API for Runtime service.
 // All implementations must embed UnimplementedRuntimeServer
 // for forward compatibility.
@@ -91,6 +103,7 @@ type RuntimeServer interface {
 	// Worker data calls over the SAME channel — fully gRPC, no HTTP from the worker.
 	GetAgent(context.Context, *GetAgentRequest) (*AgentConfig, error)
 	SearchKnowledge(context.Context, *SearchKnowledgeRequest) (*SearchKnowledgeResponse, error)
+	GetPermissions(context.Context, *PermRequest) (*PermConfig, error)
 	mustEmbedUnimplementedRuntimeServer()
 }
 
@@ -109,6 +122,9 @@ func (UnimplementedRuntimeServer) GetAgent(context.Context, *GetAgentRequest) (*
 }
 func (UnimplementedRuntimeServer) SearchKnowledge(context.Context, *SearchKnowledgeRequest) (*SearchKnowledgeResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method SearchKnowledge not implemented")
+}
+func (UnimplementedRuntimeServer) GetPermissions(context.Context, *PermRequest) (*PermConfig, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetPermissions not implemented")
 }
 func (UnimplementedRuntimeServer) mustEmbedUnimplementedRuntimeServer() {}
 func (UnimplementedRuntimeServer) testEmbeddedByValue()                 {}
@@ -174,6 +190,24 @@ func _Runtime_SearchKnowledge_Handler(srv interface{}, ctx context.Context, dec 
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Runtime_GetPermissions_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(PermRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RuntimeServer).GetPermissions(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Runtime_GetPermissions_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RuntimeServer).GetPermissions(ctx, req.(*PermRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // Runtime_ServiceDesc is the grpc.ServiceDesc for Runtime service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -188,6 +222,10 @@ var Runtime_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "SearchKnowledge",
 			Handler:    _Runtime_SearchKnowledge_Handler,
+		},
+		{
+			MethodName: "GetPermissions",
+			Handler:    _Runtime_GetPermissions_Handler,
 		},
 	},
 	Streams: []grpc.StreamDesc{

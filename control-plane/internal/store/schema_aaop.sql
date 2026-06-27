@@ -104,6 +104,16 @@ CREATE TABLE IF NOT EXISTS org_settings (
     updated_at  TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
+-- permission mode + rules (Claude-Code-style tool gating)
+ALTER TABLE org_settings ADD COLUMN IF NOT EXISTS permission_mode TEXT NOT NULL DEFAULT 'auto';
+CREATE TABLE IF NOT EXISTS permission_rules (
+    id         UUID PRIMARY KEY,
+    org_id     UUID NOT NULL REFERENCES organizations(id),
+    effect     TEXT NOT NULL,   -- allow | deny | ask
+    pattern    TEXT NOT NULL,   -- glob on tool name, e.g. mcp_*, calc, *
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
 -- link existing runtime tables into the AAOP hierarchy (nullable for back-compat)
 ALTER TABLE sessions ADD COLUMN IF NOT EXISTS org_id       UUID;
 ALTER TABLE sessions ADD COLUMN IF NOT EXISTS agent_id     UUID;

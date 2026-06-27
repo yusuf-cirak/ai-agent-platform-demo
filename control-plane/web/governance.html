@@ -41,6 +41,24 @@
     <div style="margin-top:12px"><button id="save">Save policy</button> <span id="msg" style="color:var(--ok)"></span></div>
   </div>
   <div class="card">
+    <h2>Tool permissions</h2>
+    <label>Mode</label>
+    <select id="mode" style="width:100%;font:inherit;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:8px 10px">
+      <option value="auto">auto — run free, no approval</option>
+      <option value="ask">ask — human-in-the-loop (read-only auto, side-effect asks)</option>
+      <option value="readonly">readonly — auto-allow read-only, ask for the rest</option>
+      <option value="plan">plan — deny all tool execution</option>
+    </select>
+    <div style="margin-top:8px"><button id="savemode">Save mode</button> <span id="modemsg" style="color:var(--ok)"></span></div>
+    <h2 style="margin-top:16px">Rules (deny &gt; allow &gt; ask, glob on tool)</h2>
+    <div id="rules" style="font-size:12px"></div>
+    <div class="row" style="gap:6px;margin-top:6px">
+      <select id="reff" style="flex:0 0 90px;font:inherit;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:6px"><option>allow</option><option>deny</option><option>ask</option></select>
+      <input id="rpat" placeholder="pattern e.g. mcp_*  or  calc  or  *">
+      <button id="addrule">+ rule</button>
+    </div>
+  </div>
+  <div class="card">
     <h2>Autonomous report</h2>
     <button id="report">Generate status report</button>
     <pre id="out" style="margin-top:12px;display:none"></pre>
@@ -48,19 +66,35 @@
 </main>
 <script>
 const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 async function load(){
   const d=await (await fetch("/governance")).json();
   const s=d.settings, spend=d.spend_usd||0;
   $("#spend").textContent="$"+spend.toFixed(4);
   $("#budget").value=s.budget_usd||0; $("#gate").checked=!!s.gate_all;
+  $("#mode").value=s.permission_mode||"auto";
+  $("#rules").innerHTML=(d.rules||[]).map(r=>
+    `<div style="padding:3px 0;border-bottom:1px solid #1c2128">
+       <b style="color:${r.effect==='deny'?'var(--err)':r.effect==='allow'?'var(--ok)':'var(--warn)'}">${esc(r.effect)}</b>
+       <code>${esc(r.pattern)}</code>
+       <span class="lnk" data-id="${esc(r.id)}" style="color:var(--err);cursor:pointer;float:right">✕</span></div>`).join("")
+    || '<span style="color:var(--mut)">no rules — mode default applies</span>';
+  document.querySelectorAll("#rules .lnk").forEach(el=>el.onclick=async()=>{ await fetch("/permission_rules/"+el.dataset.id,{method:"DELETE"}); load(); });
   if(s.budget_usd>0){ $("#budgetlbl").textContent="$"+s.budget_usd.toFixed(4);
     const pct=Math.min(100,spend/s.budget_usd*100); $("#barfill").style.width=pct+"%";
     $("#barfill").style.background=pct>=100?"var(--err)":pct>80?"var(--warn)":"var(--ok)"; }
   else { $("#budgetlbl").textContent="∞"; $("#barfill").style.width="0%"; }
 }
-$("#save").onclick=async()=>{
-  await fetch("/governance",{method:"PUT",body:JSON.stringify({budget_usd:+$("#budget").value,gate_all:$("#gate").checked})});
-  $("#msg").textContent="saved"; setTimeout(()=>$("#msg").textContent="",1500); load();
+async function saveSettings(){
+  await fetch("/governance",{method:"PUT",body:JSON.stringify({
+    budget_usd:+$("#budget").value, gate_all:$("#gate").checked, permission_mode:$("#mode").value})});
+}
+$("#save").onclick=async()=>{ await saveSettings(); $("#msg").textContent="saved"; setTimeout(()=>$("#msg").textContent="",1500); load(); };
+$("#savemode").onclick=async()=>{ await saveSettings(); $("#modemsg").textContent="saved"; setTimeout(()=>$("#modemsg").textContent="",1500); load(); };
+$("#addrule").onclick=async()=>{
+  const pat=$("#rpat").value.trim(); if(!pat) return;
+  await fetch("/permission_rules",{method:"POST",body:JSON.stringify({effect:$("#reff").value,pattern:pat})});
+  $("#rpat").value=""; load();
 };
 $("#report").onclick=async()=>{
   $("#report").disabled=true; $("#report").textContent="generating…";

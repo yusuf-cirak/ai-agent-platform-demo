@@ -71,6 +71,10 @@ class GrpcSession:
         resp = self._stub.SearchKnowledge(rpb.SearchKnowledgeRequest(kb_ids=kb_ids, query=query, k=k))
         return [{"content": h.content, "distance": h.distance} for h in resp.hits]
 
+    def get_permissions(self) -> dict:
+        pc = self._stub.GetPermissions(rpb.PermRequest(session_id=self._session_id))
+        return {"mode": pc.mode, "rules": [{"effect": r.effect, "pattern": r.pattern} for r in pc.rules]}
+
     # --- EventSink ---
     def emit(self, event: Event) -> None:
         self._send_q.put(rpb.Event(

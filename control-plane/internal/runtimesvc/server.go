@@ -28,6 +28,8 @@ type Store interface {
 	StoreMemory(ctx context.Context, sessionID, content string, embedding []float64) error
 	GetAgent(ctx context.Context, id string) (*store.Agent, error)
 	SearchKnowledge(ctx context.Context, kbIDs []string, embedding []float64, k int) ([]store.KHit, error)
+	GetSettings(ctx context.Context, orgID string) (store.Settings, error)
+	ListRules(ctx context.Context, orgID string) ([]store.PermRule, error)
 }
 
 // Advancer advances a Work's task DAG when a task session ends (scheduler). nil
@@ -72,6 +74,17 @@ func (s *Server) GetAgent(ctx context.Context, req *pb.GetAgentRequest) (*pb.Age
 	}
 	for _, m := range a.MCPServers {
 		cfg.McpServers = append(cfg.McpServers, &pb.McpServer{Name: m.Name, Url: m.URL, Transport: m.Transport})
+	}
+	return cfg, nil
+}
+
+// GetPermissions serves the session's permission mode + rules over gRPC.
+func (s *Server) GetPermissions(ctx context.Context, _ *pb.PermRequest) (*pb.PermConfig, error) {
+	settings, _ := s.store.GetSettings(ctx, store.DefaultOrgID)
+	rules, _ := s.store.ListRules(ctx, store.DefaultOrgID)
+	cfg := &pb.PermConfig{Mode: settings.EffectiveMode()}
+	for _, r := range rules {
+		cfg.Rules = append(cfg.Rules, &pb.PermRule{Effect: r.Effect, Pattern: r.Pattern})
 	}
 	return cfg, nil
 }
