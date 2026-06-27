@@ -83,6 +83,15 @@ SCHEMAS: dict[str, dict] = {
 def schemas_for(names: list[str]) -> list[dict]:
     return [SCHEMAS[n] for n in names if n in SCHEMAS]
 
+
+def register_mcp_tool(key: str, client, remote_name: str, input_schema: dict, description: str) -> None:
+    """Expose a remote MCP tool as a local agent tool. Routed through the normal
+    gated dispatch, so approval + audit + events apply to MCP calls too."""
+    REGISTRY[key] = lambda args: client.call_tool(remote_name, args)
+    params = input_schema if input_schema else {"type": "object", "properties": {}}
+    SCHEMAS[key] = {"type": "function", "function": {
+        "name": key, "description": description or f"MCP tool {remote_name}", "parameters": params}}
+
 _ids = itertools.count(1)
 
 

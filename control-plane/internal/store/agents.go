@@ -8,14 +8,22 @@ import (
 
 // Agent is a configuration row — the thing users build in the UI. It becomes a
 // running process (worker pod) only when a session starts.
+type MCPRef struct {
+	ID        string `json:"id"`
+	Name      string `json:"name"`
+	URL       string `json:"url"`
+	Transport string `json:"transport"`
+}
+
 type Agent struct {
 	ID           string   `json:"id"`
 	OrgID        string   `json:"org_id"`
 	Name         string   `json:"name"`
 	SystemPrompt string   `json:"system_prompt"`
 	Model        string   `json:"model"`
-	Tools        []string `json:"tools"`     // bound built-in/tool keys
-	Knowledge    []string `json:"knowledge"` // bound knowledge_base ids
+	Tools        []string `json:"tools"`       // bound built-in/tool keys
+	Knowledge    []string `json:"knowledge"`   // bound knowledge_base ids
+	MCPServers   []MCPRef `json:"mcp_servers"` // bound MCP servers (resolved)
 }
 
 func (s *Store) CreateAgent(ctx context.Context, orgID, name, prompt, model string) (string, error) {
@@ -63,6 +71,21 @@ func (s *Store) GetAgent(ctx context.Context, id string) (*Agent, error) {
 	a.Knowledge, err = s.scanStrings(ctx, `SELECT kb_id::text FROM agent_knowledge WHERE agent_id=$1`, id)
 	if err != nil {
 		return nil, err
+	}
+	mrows, err := s.pool.Query(ctx,
+		`SELECT m.id::text, m.name, m.url, m.transport FROM agent_mcp_servers am
+		   JOIN mcp_servers m ON m.id = am.mcp_id WHERE am.agent_id=$1`, id)
+	if err != nil {
+		return nil, err
+	}
+	defer mrows.Close()
+	a.MCPServers = []MCPRef{}
+	for mrows.Next() {
+		var m MCPRef
+		if err := mrows.Scan(&m.ID, &m.Name, &m.URL, &m.Transport); err != nil {
+			return nil, err
+		}
+		a.MCPServers = append(a.MCPServers, m)
 	}
 	return a, nil
 }

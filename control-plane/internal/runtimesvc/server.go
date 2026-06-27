@@ -56,10 +56,14 @@ func (s *Server) GetAgent(ctx context.Context, req *pb.GetAgentRequest) (*pb.Age
 	if err != nil {
 		return nil, err
 	}
-	return &pb.AgentConfig{
+	cfg := &pb.AgentConfig{
 		Id: a.ID, Name: a.Name, SystemPrompt: a.SystemPrompt, Model: a.Model,
 		Tools: a.Tools, Knowledge: a.Knowledge,
-	}, nil
+	}
+	for _, m := range a.MCPServers {
+		cfg.McpServers = append(cfg.McpServers, &pb.McpServer{Name: m.Name, Url: m.URL, Transport: m.Transport})
+	}
+	return cfg, nil
 }
 
 // SearchKnowledge serves the worker's search_kb tool over gRPC: embed query + pgvector ANN.

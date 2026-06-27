@@ -16,13 +16,20 @@ service Runtime {
 
 message GetAgentRequest { string agent_id = 1; }
 
+message McpServer {
+  string name      = 1;
+  string url       = 2;
+  string transport = 3;  // http (Streamable HTTP) for now
+}
+
 message AgentConfig {
   string id            = 1;
   string name          = 2;
   string system_prompt = 3;
   string model         = 4;
-  repeated string tools     = 5;
-  repeated string knowledge = 6;  // bound knowledge_base ids
+  repeated string tools        = 5;
+  repeated string knowledge    = 6;  // bound knowledge_base ids
+  repeated McpServer mcp_servers = 7;  // bound MCP servers -> their tools become agent tools
 }
 
 message SearchKnowledgeRequest {

@@ -30,6 +30,10 @@ type Store interface {
 	AddChunk(ctx context.Context, kbID, docID, content string, embedding []float64) error
 	SearchKnowledge(ctx context.Context, kbIDs []string, embedding []float64, k int) ([]store.KHit, error)
 	ListSessionsEnriched(ctx context.Context, orgID string, limit int) ([]store.SessionRow, error)
+	// mcp
+	CreateMCPServer(ctx context.Context, orgID, name, url, transport string) (string, error)
+	ListMCPServers(ctx context.Context, orgID string) ([]store.MCPServer, error)
+	SetAgentMCP(ctx context.Context, agentID string, mcpIDs []string) error
 }
 
 // Launcher spins up the per-session worker (k8s Job). nil = host-only mode
@@ -69,6 +73,8 @@ func (a *API) Routes() *http.ServeMux {
 	mux.HandleFunc("POST /kb", a.createKB)
 	mux.HandleFunc("POST /kb/{id}/docs", a.ingestDoc)
 	mux.HandleFunc("POST /kb/search", a.searchKB)
+	mux.HandleFunc("GET /mcp", a.listMCP)
+	mux.HandleFunc("POST /mcp", a.createMCP)
 	mux.HandleFunc("GET /dashboard", a.dashboard)
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { w.Write([]byte("ok")) })
 	return mux

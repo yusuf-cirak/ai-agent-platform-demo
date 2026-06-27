@@ -48,6 +48,18 @@ def main() -> int:
             tool_names = list(cfg.tools)
             kb_ids = list(cfg.knowledge)
             tools.set_kb_search(lambda q, k: session.search_knowledge(kb_ids, q, k))
+            # Bound MCP servers: connect, list tools, expose each as an agent tool.
+            from .mcp import MCPClient
+            for m in cfg.mcp_servers:
+                try:
+                    mc = MCPClient(m.name, m.url)
+                    mc.initialize()
+                    for t in mc.list_tools():
+                        key = f"mcp_{m.name}_{t['name']}"
+                        tools.register_mcp_tool(key, mc, t["name"], t.get("inputSchema", {}), t.get("description", ""))
+                        tool_names.append(key)
+                except Exception as exc:  # noqa: BLE001
+                    print(f"mcp server {m.name} unavailable: {exc}", file=sys.stderr)
         except Exception as exc:  # noqa: BLE001
             print(f"agent config fetch failed: {exc}", file=sys.stderr)
     client = openai_client()  # None unless LITELLM_URL set -> stays mock

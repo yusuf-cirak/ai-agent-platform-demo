@@ -50,7 +50,15 @@
         <label><input type="checkbox" value="search_kb"> search_kb</label>
       </div>
     </div>
-    <div><label>Knowledge base IDs (comma-separated — manage in A3)</label><input id="knowledge" placeholder=""></div>
+    <div><label>Knowledge base IDs (comma-separated — see /knowledge.html)</label><input id="knowledge" placeholder=""></div>
+    <div><label>MCP servers</label>
+      <div class="tools" id="mcp"></div>
+      <div class="row" style="gap:6px;margin-top:6px">
+        <input id="mcpname" placeholder="name" style="flex:0 0 130px">
+        <input id="mcpurl" placeholder="http://host:port/mcp">
+        <button id="addmcp">+ add server</button>
+      </div>
+    </div>
     <div class="row">
       <button id="save" class="primary">Save</button>
       <button id="del" class="danger">Delete</button>
@@ -61,7 +69,14 @@
 <script>
 const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-let agents=[], curId=null;
+let agents=[], curId=null, mcps=[];
+
+async function loadMCP(boundIds){
+  mcps=await (await fetch("/mcp")).json();
+  $("#mcp").innerHTML=(mcps||[]).map(m=>
+    `<label><input type="checkbox" value="${esc(m.id)}" ${(boundIds||[]).includes(m.id)?'checked':''}> ${esc(m.name)}</label>`).join("")
+    || '<span class="m" style="color:var(--mut)">none — add one below</span>';
+}
 
 async function load(){
   agents=await (await fetch("/agents")).json();
@@ -76,14 +91,16 @@ async function select(id){
   curId=a.id; $("#id").value=a.id; $("#name").value=a.name; $("#model").value=a.model;
   $("#prompt").value=a.system_prompt; $("#knowledge").value=(a.knowledge||[]).join(",");
   document.querySelectorAll("#tools input").forEach(c=>c.checked=(a.tools||[]).includes(c.value));
+  loadMCP((a.mcp_servers||[]).map(m=>m.id));
   load(); flash("");
 }
 function blank(){ curId=null;$("#id").value="";$("#name").value="";$("#prompt").value="";$("#knowledge").value="";
-  $("#model").value="claude";document.querySelectorAll("#tools input").forEach(c=>c.checked=false);load(); }
+  $("#model").value="claude";document.querySelectorAll("#tools input").forEach(c=>c.checked=false);loadMCP([]);load(); }
 function body(){
   return {name:$("#name").value.trim(),system_prompt:$("#prompt").value,model:$("#model").value,
     tools:[...document.querySelectorAll("#tools input:checked")].map(c=>c.value),
-    knowledge:$("#knowledge").value.split(",").map(s=>s.trim()).filter(Boolean)};
+    knowledge:$("#knowledge").value.split(",").map(s=>s.trim()).filter(Boolean),
+    mcp:[...document.querySelectorAll("#mcp input:checked")].map(c=>c.value)};
 }
 function flash(t){ $("#msg").textContent=t; if(t) setTimeout(()=>$("#msg").textContent="",1500); }
 
@@ -99,7 +116,14 @@ $("#del").onclick=async()=>{
   const id=$("#id").value; if(!id) return;
   await fetch("/agents/"+id,{method:"DELETE"}); blank();
 };
-load();
+$("#addmcp").onclick=async()=>{
+  const name=$("#mcpname").value.trim(), url=$("#mcpurl").value.trim();
+  if(!name||!url){flash("name+url");return;}
+  await fetch("/mcp",{method:"POST",body:JSON.stringify({name,url})});
+  $("#mcpname").value="";$("#mcpurl").value="";
+  loadMCP([...document.querySelectorAll("#mcp input:checked")].map(c=>c.value));
+};
+loadMCP([]); load();
 </script>
 </body>
 </html>
