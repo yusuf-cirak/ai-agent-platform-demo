@@ -78,17 +78,19 @@ CREATE TABLE IF NOT EXISTS knowledge_docs (
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
--- work DAG
-CREATE TABLE IF NOT EXISTS works (
+-- loop DAG (renamed from work)
+ALTER TABLE IF EXISTS works RENAME TO loops;
+ALTER TABLE IF EXISTS work_tasks RENAME TO loop_tasks;
+CREATE TABLE IF NOT EXISTS loops (
     id         UUID PRIMARY KEY,
     org_id     UUID NOT NULL REFERENCES organizations(id),
     goal       TEXT NOT NULL,
     status     TEXT NOT NULL DEFAULT 'pending',
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
-CREATE TABLE IF NOT EXISTS work_tasks (
+CREATE TABLE IF NOT EXISTS loop_tasks (
     id         UUID PRIMARY KEY,
-    work_id    UUID NOT NULL REFERENCES works(id) ON DELETE CASCADE,
+    work_id    UUID NOT NULL REFERENCES loops(id) ON DELETE CASCADE,
     agent_id   UUID REFERENCES agents(id),
     title      TEXT NOT NULL DEFAULT '',
     depends_on UUID[] NOT NULL DEFAULT '{}',
@@ -97,7 +99,7 @@ CREATE TABLE IF NOT EXISTS work_tasks (
 );
 
 -- agents can record an outcome on their task (update_task tool)
-ALTER TABLE work_tasks ADD COLUMN IF NOT EXISTS result TEXT NOT NULL DEFAULT '';
+ALTER TABLE loop_tasks ADD COLUMN IF NOT EXISTS result TEXT NOT NULL DEFAULT '';
 
 -- governance settings (one row per org)
 CREATE TABLE IF NOT EXISTS org_settings (

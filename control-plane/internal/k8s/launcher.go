@@ -150,7 +150,7 @@ func (l *Launcher) LaunchWorker(ctx context.Context, sessionID, workID, task, ag
 						},
 						VolumeMounts: []corev1.VolumeMount{
 							{Name: "tmp", MountPath: "/tmp"},
-							{Name: "workspace", MountPath: "/workspace"},
+							{Name: "workspace", MountPath: "/loopspace"},
 						},
 					}},
 				},

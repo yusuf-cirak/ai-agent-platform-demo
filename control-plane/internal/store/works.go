@@ -6,7 +6,7 @@ import (
 	"github.com/google/uuid"
 )
 
-type Work struct {
+type Loop struct {
 	ID     string `json:"id"`
 	OrgID  string `json:"org_id"`
 	Goal   string `json:"goal"`
@@ -24,14 +24,14 @@ type Task struct {
 	Status    string   `json:"status"`
 }
 
-func (s *Store) CreateWork(ctx context.Context, orgID, goal string) (string, error) {
+func (s *Store) CreateLoop(ctx context.Context, orgID, goal string) (string, error) {
 	id := uuid.NewString()
-	_, err := s.pool.Exec(ctx, `INSERT INTO works (id, org_id, goal) VALUES ($1,$2,$3)`, id, orgID, goal)
+	_, err := s.pool.Exec(ctx, `INSERT INTO loops (id, org_id, goal) VALUES ($1,$2,$3)`, id, orgID, goal)
 	return id, err
 }
 
-func (s *Store) SetWorkStatus(ctx context.Context, workID, status string) error {
-	_, err := s.pool.Exec(ctx, `UPDATE works SET status=$2 WHERE id=$1`, workID, status)
+func (s *Store) SetLoopStatus(ctx context.Context, workID, status string) error {
+	_, err := s.pool.Exec(ctx, `UPDATE loops SET status=$2 WHERE id=$1`, workID, status)
 	return err
 }
 
@@ -45,25 +45,25 @@ func (s *Store) CreateTask(ctx context.Context, workID, agentID, title string, d
 		dependsOn = []string{}
 	}
 	_, err := s.pool.Exec(ctx,
-		`INSERT INTO work_tasks (id, work_id, agent_id, title, depends_on) VALUES ($1,$2,$3,$4,$5::uuid[])`,
+		`INSERT INTO loop_tasks (id, work_id, agent_id, title, depends_on) VALUES ($1,$2,$3,$4,$5::uuid[])`,
 		id, workID, agent, title, dependsOn)
 	return id, err
 }
 
 func (s *Store) SetTaskStatus(ctx context.Context, taskID, status string) error {
-	_, err := s.pool.Exec(ctx, `UPDATE work_tasks SET status=$2 WHERE id=$1`, taskID, status)
+	_, err := s.pool.Exec(ctx, `UPDATE loop_tasks SET status=$2 WHERE id=$1`, taskID, status)
 	return err
 }
 
 // SetTaskResult records the agent's outcome on its task (status + result text).
 func (s *Store) SetTaskResult(ctx context.Context, taskID, status, result string) error {
-	_, err := s.pool.Exec(ctx, `UPDATE work_tasks SET status=$2, result=$3 WHERE id=$1`, taskID, status, result)
+	_, err := s.pool.Exec(ctx, `UPDATE loop_tasks SET status=$2, result=$3 WHERE id=$1`, taskID, status, result)
 	return err
 }
 
-func (s *Store) GetWork(ctx context.Context, workID string) (*Work, error) {
-	w := &Work{}
-	if err := s.pool.QueryRow(ctx, `SELECT id, org_id, goal, status FROM works WHERE id=$1`, workID).
+func (s *Store) GetLoop(ctx context.Context, workID string) (*Loop, error) {
+	w := &Loop{}
+	if err := s.pool.QueryRow(ctx, `SELECT id, org_id, goal, status FROM loops WHERE id=$1`, workID).
 		Scan(&w.ID, &w.OrgID, &w.Goal, &w.Status); err != nil {
 		return nil, err
 	}
@@ -80,7 +80,7 @@ func (s *Store) ReadyTasks(ctx context.Context, workID string) ([]Task, error) {
 	return s.listTasks(ctx, `WHERE t.work_id=$1 AND t.status='pending'
 		AND NOT EXISTS (
 			SELECT 1 FROM unnest(t.depends_on) dep
-			JOIN work_tasks d ON d.id = dep WHERE d.status <> 'completed')
+			JOIN loop_tasks d ON d.id = dep WHERE d.status <> 'completed')
 		ORDER BY t.created_at`, workID)
 }
 
@@ -88,7 +88,7 @@ func (s *Store) listTasks(ctx context.Context, where string, args ...any) ([]Tas
 	rows, err := s.pool.Query(ctx, `
 		SELECT t.id, t.work_id, coalesce(t.agent_id::text,''), coalesce(a.name,''),
 		       t.title, t.depends_on::text[], t.status
-		  FROM work_tasks t LEFT JOIN agents a ON a.id = t.agent_id `+where, args...)
+		  FROM loop_tasks t LEFT JOIN agents a ON a.id = t.agent_id `+where, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -104,11 +104,11 @@ func (s *Store) listTasks(ctx context.Context, where string, args ...any) ([]Tas
 	return out, rows.Err()
 }
 
-func (s *Store) WorkCounts(ctx context.Context, workID string) (pending, running, done, failed int, err error) {
+func (s *Store) LoopCounts(ctx context.Context, workID string) (pending, running, done, failed int, err error) {
 	err = s.pool.QueryRow(ctx, `
 		SELECT count(*) FILTER (WHERE status='pending'), count(*) FILTER (WHERE status='running'),
 		       count(*) FILTER (WHERE status='completed'), count(*) FILTER (WHERE status='failed')
-		  FROM work_tasks WHERE work_id=$1`, workID).Scan(&pending, &running, &done, &failed)
+		  FROM loop_tasks WHERE work_id=$1`, workID).Scan(&pending, &running, &done, &failed)
 	return
 }
 
@@ -124,17 +124,17 @@ type GraphNode struct {
 	ToolCalls int      `json:"tool_calls"`
 }
 
-type WorkGraph struct {
+type LoopGraph struct {
 	Goal   string      `json:"goal"`
 	Status string      `json:"status"`
 	Nodes  []GraphNode `json:"nodes"`
 }
 
-// WorkGraph is a read-model over work_tasks + sessions + events — nodes (tasks
+// LoopGraph is a read-model over loop_tasks + sessions + events — nodes (tasks
 // with status/agent/session/metrics) and edges (depends_on). No new tables.
-func (s *Store) WorkGraph(ctx context.Context, workID string) (*WorkGraph, error) {
-	g := &WorkGraph{}
-	if err := s.pool.QueryRow(ctx, `SELECT goal, status FROM works WHERE id=$1`, workID).
+func (s *Store) LoopGraph(ctx context.Context, workID string) (*LoopGraph, error) {
+	g := &LoopGraph{}
+	if err := s.pool.QueryRow(ctx, `SELECT goal, status FROM loops WHERE id=$1`, workID).
 		Scan(&g.Goal, &g.Status); err != nil {
 		return nil, err
 	}
@@ -144,7 +144,7 @@ func (s *Store) WorkGraph(ctx context.Context, workID string) (*WorkGraph, error
 		       coalesce(sum((e.payload->'usage'->>'prompt_tokens')::int)
 		              + sum((e.payload->'usage'->>'completion_tokens')::int), 0),
 		       count(*) FILTER (WHERE e.type='ToolExecuted')
-		  FROM work_tasks t
+		  FROM loop_tasks t
 		  LEFT JOIN agents a ON a.id = t.agent_id
 		  LEFT JOIN sessions s ON s.work_task_id = t.id
 		  LEFT JOIN events e ON e.session_id = s.id
@@ -167,10 +167,10 @@ func (s *Store) WorkGraph(ctx context.Context, workID string) (*WorkGraph, error
 	return g, rows.Err()
 }
 
-// ForkWork duplicates a work + its task DAG (new ids, remapped deps) so it can be
+// ForkLoop duplicates a work + its task DAG (new ids, remapped deps) so it can be
 // re-run with edits. The fork starts fresh (all tasks pending).
-func (s *Store) ForkWork(ctx context.Context, workID string) (string, error) {
-	src, err := s.GetWork(ctx, workID)
+func (s *Store) ForkLoop(ctx context.Context, workID string) (string, error) {
+	src, err := s.GetLoop(ctx, workID)
 	if err != nil {
 		return "", err
 	}
@@ -181,7 +181,7 @@ func (s *Store) ForkWork(ctx context.Context, workID string) (string, error) {
 	defer tx.Rollback(ctx)
 
 	newWork := uuid.NewString()
-	if _, err := tx.Exec(ctx, `INSERT INTO works (id, org_id, goal) VALUES ($1,$2,$3)`,
+	if _, err := tx.Exec(ctx, `INSERT INTO loops (id, org_id, goal) VALUES ($1,$2,$3)`,
 		newWork, src.OrgID, src.Goal+" (fork)"); err != nil {
 		return "", err
 	}
@@ -201,7 +201,7 @@ func (s *Store) ForkWork(ctx context.Context, workID string) (string, error) {
 			agent = t.AgentID
 		}
 		if _, err := tx.Exec(ctx,
-			`INSERT INTO work_tasks (id, work_id, agent_id, title, depends_on) VALUES ($1,$2,$3,$4,$5::uuid[])`,
+			`INSERT INTO loop_tasks (id, work_id, agent_id, title, depends_on) VALUES ($1,$2,$3,$4,$5::uuid[])`,
 			idMap[t.ID], newWork, agent, t.Title, deps); err != nil {
 			return "", err
 		}

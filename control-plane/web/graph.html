@@ -26,7 +26,7 @@
 <body>
 <header>
   <h1>🕸 Execution Graph</h1>
-  <a href="/works.html">works</a><a href="/">live</a>
+  <a href="/loops.html">loops</a><a href="/">live</a>
   <span style="flex:1"></span>
   <b id="goal"></b><span id="status" style="color:var(--mut)"></span>
   <button id="fork">Fork ⑂</button>
@@ -59,7 +59,7 @@ function depthOf(n, byId, memo){
 }
 async function load(){
   if(!wid){ $("#goal").textContent="no ?work=<id>"; return; }
-  const g=await (await fetch("/works/"+wid+"/graph")).json();
+  const g=await (await fetch("/loops/"+wid+"/graph")).json();
   nodes=g.nodes||[]; $("#goal").textContent=g.goal+" "; const s=$("#status"); s.textContent="["+g.status+"]";
   render();
 }
@@ -107,7 +107,7 @@ function showEvents(upto){
 }
 $("#slider").oninput=e=>showEvents(+e.target.value);
 $("#fork").onclick=async()=>{
-  const j=await (await fetch("/works/"+wid+"/fork",{method:"POST"})).json();
+  const j=await (await fetch("/loops/"+wid+"/fork",{method:"POST"})).json();
   location.href="/graph.html?work="+j.id;
 };
 load(); setInterval(load,3000);

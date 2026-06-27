@@ -41,7 +41,7 @@ func TestSchedulerDAG(t *testing.T) {
 	}
 	defer st.Close()
 
-	workID, err := st.CreateWork(ctx, store.DefaultOrgID, "demo work")
+	workID, err := st.CreateLoop(ctx, store.DefaultOrgID, "demo work")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -58,7 +58,7 @@ func TestSchedulerDAG(t *testing.T) {
 	sc := scheduler.New(st, fl)
 
 	// start -> only A is ready (B waits on A)
-	if err := sc.StartWork(ctx, workID); err != nil {
+	if err := sc.StartLoop(ctx, workID); err != nil {
 		t.Fatal(err)
 	}
 	recs := fl.recs()
@@ -91,7 +91,7 @@ func TestSchedulerDAG(t *testing.T) {
 	}
 	sc.OnSessionTerminal(ctx, bSession, "completed")
 
-	work, err := st.GetWork(ctx, workID)
+	work, err := st.GetLoop(ctx, workID)
 	if err != nil {
 		t.Fatal(err)
 	}

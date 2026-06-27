@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Works — AAOP</title>
+<title>Loops — AAOP</title>
 <style>
   :root{color-scheme:dark;--bg:#0d1117;--panel:#161b22;--line:#30363d;--fg:#e6edf3;--mut:#8b949e;--acc:#2f81f7;--ok:#3fb950;--warn:#d29922;--err:#f85149;}
   *{box-sizing:border-box;}
@@ -26,7 +26,7 @@
 </head>
 <body>
 <header>
-  <h1>🗂 Works (multi-agent)</h1>
+  <h1>🗂 Loops (multi-agent)</h1>
   <a href="/">live</a><a href="/agents.html">agents</a><a href="/dashboard.html">dashboard</a>
 </header>
 <main>
@@ -71,25 +71,25 @@ function renderTasks(){
 }
 async function refresh(){
   if(!wid) return;
-  const w=await (await fetch("/works/"+wid)).json();
+  const w=await (await fetch("/loops/"+wid)).json();
   tasks=w.tasks||[]; $("#wgoal").textContent=w.goal;
   const s=$("#wstatus"); s.textContent=w.status; s.className="st "+w.status;
   renderTasks(); renderDeps();
 }
 $("#newwork").onclick=async()=>{
   const goal=$("#goal").value.trim(); if(!goal) return;
-  const j=await (await fetch("/works",{method:"POST",body:JSON.stringify({goal})})).json();
+  const j=await (await fetch("/loops",{method:"POST",body:JSON.stringify({goal})})).json();
   wid=j.id; $("#panel").style.display="flex"; $("#graphlink").href="/graph.html?work="+wid; await refresh();
   if(timer) clearInterval(timer); timer=setInterval(refresh,2000);
 };
 $("#addtask").onclick=async()=>{
   const title=$("#title").value.trim(); if(!title||!wid) return;
   const depends_on=[...document.querySelectorAll("#deps input:checked")].map(c=>c.value);
-  await fetch(`/works/${wid}/tasks`,{method:"POST",body:JSON.stringify({title,agent_id:$("#agent").value,depends_on})});
+  await fetch(`/loops/${wid}/tasks`,{method:"POST",body:JSON.stringify({title,agent_id:$("#agent").value,depends_on})});
   $("#title").value=""; await refresh();
 };
 $("#start").onclick=async()=>{
-  const r=await fetch(`/works/${wid}/start`,{method:"POST"});
+  const r=await fetch(`/loops/${wid}/start`,{method:"POST"});
   if(!r.ok) alert(await r.text());
 };
 loadAgents();

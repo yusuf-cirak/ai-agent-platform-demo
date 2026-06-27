@@ -15,7 +15,7 @@ func (a *API) createWork(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "goal required", http.StatusBadRequest)
 		return
 	}
-	id, err := a.store.CreateWork(r.Context(), store.DefaultOrgID, b.Goal)
+	id, err := a.store.CreateLoop(r.Context(), store.DefaultOrgID, b.Goal)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -43,7 +43,7 @@ func (a *API) createTask(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *API) getWork(w http.ResponseWriter, r *http.Request) {
-	work, err := a.store.GetWork(r.Context(), r.PathValue("id"))
+	work, err := a.store.GetLoop(r.Context(), r.PathValue("id"))
 	if err != nil {
 		http.Error(w, "not found", http.StatusNotFound)
 		return
@@ -52,7 +52,7 @@ func (a *API) getWork(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *API) workGraph(w http.ResponseWriter, r *http.Request) {
-	g, err := a.store.WorkGraph(r.Context(), r.PathValue("id"))
+	g, err := a.store.LoopGraph(r.Context(), r.PathValue("id"))
 	if err != nil {
 		http.Error(w, "not found", http.StatusNotFound)
 		return
@@ -61,7 +61,7 @@ func (a *API) workGraph(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *API) forkWork(w http.ResponseWriter, r *http.Request) {
-	id, err := a.store.ForkWork(r.Context(), r.PathValue("id"))
+	id, err := a.store.ForkLoop(r.Context(), r.PathValue("id"))
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -74,7 +74,7 @@ func (a *API) startWork(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "scheduler disabled (no k8s launcher)", http.StatusServiceUnavailable)
 		return
 	}
-	if err := a.scheduler.StartWork(r.Context(), r.PathValue("id")); err != nil {
+	if err := a.scheduler.StartLoop(r.Context(), r.PathValue("id")); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}

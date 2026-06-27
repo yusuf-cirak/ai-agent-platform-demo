@@ -35,11 +35,11 @@ type Store interface {
 	ListMCPServers(ctx context.Context, orgID string) ([]store.MCPServer, error)
 	SetAgentMCP(ctx context.Context, agentID string, mcpIDs []string) error
 	// works (multi-agent DAG)
-	CreateWork(ctx context.Context, orgID, goal string) (string, error)
+	CreateLoop(ctx context.Context, orgID, goal string) (string, error)
 	CreateTask(ctx context.Context, workID, agentID, title string, dependsOn []string) (string, error)
-	GetWork(ctx context.Context, workID string) (*store.Work, error)
-	WorkGraph(ctx context.Context, workID string) (*store.WorkGraph, error)
-	ForkWork(ctx context.Context, workID string) (string, error)
+	GetLoop(ctx context.Context, workID string) (*store.Loop, error)
+	LoopGraph(ctx context.Context, workID string) (*store.LoopGraph, error)
+	ForkLoop(ctx context.Context, workID string) (string, error)
 	// governance
 	GetSettings(ctx context.Context, orgID string) (store.Settings, error)
 	SetSettings(ctx context.Context, orgID string, budget float64, gateAll bool, mode string) error
@@ -50,7 +50,7 @@ type Store interface {
 
 // Scheduler starts a Work's task DAG. nil disables multi-agent runs.
 type Scheduler interface {
-	StartWork(ctx context.Context, workID string) error
+	StartLoop(ctx context.Context, workID string) error
 }
 
 // Launcher spins up the per-session worker (k8s Job). nil = host-only mode
@@ -93,12 +93,12 @@ func (a *API) Routes() *http.ServeMux {
 	mux.HandleFunc("POST /kb/search", a.searchKB)
 	mux.HandleFunc("GET /mcp", a.listMCP)
 	mux.HandleFunc("POST /mcp", a.createMCP)
-	mux.HandleFunc("POST /works", a.createWork)
-	mux.HandleFunc("GET /works/{id}", a.getWork)
-	mux.HandleFunc("GET /works/{id}/graph", a.workGraph)
-	mux.HandleFunc("POST /works/{id}/tasks", a.createTask)
-	mux.HandleFunc("POST /works/{id}/start", a.startWork)
-	mux.HandleFunc("POST /works/{id}/fork", a.forkWork)
+	mux.HandleFunc("POST /loops", a.createWork)
+	mux.HandleFunc("GET /loops/{id}", a.getWork)
+	mux.HandleFunc("GET /loops/{id}/graph", a.workGraph)
+	mux.HandleFunc("POST /loops/{id}/tasks", a.createTask)
+	mux.HandleFunc("POST /loops/{id}/start", a.startWork)
+	mux.HandleFunc("POST /loops/{id}/fork", a.forkWork)
 	mux.HandleFunc("GET /governance", a.getGovernance)
 	mux.HandleFunc("PUT /governance", a.setGovernance)
 	mux.HandleFunc("POST /permission_rules", a.createRule)
