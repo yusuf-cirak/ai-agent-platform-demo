@@ -90,3 +90,14 @@ class ProxyLLM:
 
 def default_llm() -> LLM:
     return ProxyLLM() if os.environ.get("LITELLM_URL") else MockLLM()
+
+
+def openai_client():
+    """OpenAI SDK client pointed at the LiteLLM proxy (100+ models behind it).
+    Returns None when no proxy is configured -> worker falls back to MockLLM."""
+    url = os.environ.get("LITELLM_URL")
+    if not url:
+        return None
+    from openai import OpenAI  # lazy: mock path needs no openai
+    return OpenAI(base_url=url, api_key=os.environ.get("LITELLM_API_KEY", "sk-noauth"))
+

@@ -63,6 +63,14 @@ class GrpcSession:
         except grpc.RpcError:
             pass  # stream closed; nothing more to receive
 
+    # --- unary data calls (same channel, fully gRPC, no HTTP) ---
+    def get_agent(self, agent_id: str):
+        return self._stub.GetAgent(rpb.GetAgentRequest(agent_id=agent_id))
+
+    def search_knowledge(self, kb_ids: list[str], query: str, k: int = 4) -> list[dict]:
+        resp = self._stub.SearchKnowledge(rpb.SearchKnowledgeRequest(kb_ids=kb_ids, query=query, k=k))
+        return [{"content": h.content, "distance": h.distance} for h in resp.hits]
+
     # --- EventSink ---
     def emit(self, event: Event) -> None:
         self._send_q.put(rpb.Event(

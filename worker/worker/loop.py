@@ -11,10 +11,12 @@ import time
 import traceback
 from typing import Any
 
+import json
+
 from . import otel, tools
 from .control import CommandType, ControlChannel, NullChannel, CancelledError
 from .events import Emitter, EventSink, EventType, StdoutSink
-from .llm import LLM, default_llm
+from .llm import LLM, MockLLM, default_llm
 
 
 def _drain(emitter: Emitter, control: ControlChannel, injected: list[str], poll_interval: float) -> None:
@@ -50,9 +52,17 @@ def run(
     gate: bool = False,
     poll_interval: float = 0.05,
     step_delay: float = 0.0,
+    system_prompt: str | None = None,
+    model: str | None = None,
+    tool_names: list[str] | None = None,
+    client: Any = None,
+    chat: bool = False,
+    idle_timeout: float = 60.0,
 ) -> str:
     """Execute one session. Returns final status: completed | cancelled | failed.
 
+    Two brains: when `client` + `model` are given, run the real OpenAI/LiteLLM
+    tool-calling loop; otherwise the deterministic mock plan (keyless dev).
     step_delay slows each step so a human has time to intervene during the demo.
     """
     sink = sink or StdoutSink()
@@ -66,6 +76,12 @@ def run(
     session_span.__enter__()
     emitter.emit(EventType.TASK_STARTED, {"task": task})
     try:  # noqa: PLR1702
+        if client is not None and model:
+            return _run_agentic(
+                task, emitter, control, injected,
+                system_prompt=system_prompt, model=model, tool_names=tool_names or [],
+                client=client, gate=gate, poll_interval=poll_interval, step_delay=step_delay,
+                chat=chat, idle_timeout=idle_timeout, max_turns=100 if chat else 10)
         with otel.span("llm.make_plan"):
             plan = llm.make_plan(task)
         emitter.emit(EventType.PLAN_CREATED, {"steps": [s.description for s in plan.steps]})
@@ -98,3 +114,99 @@ def run(
     finally:
         session_span.__exit__(None, None, None)
         otel.flush()
+
+
+def _usage(resp) -> dict:
+    u = getattr(resp, "usage", None)
+    if not u:
+        return {}
+    return {"prompt_tokens": getattr(u, "prompt_tokens", 0),
+            "completion_tokens": getattr(u, "completion_tokens", 0),
+            "total_tokens": getattr(u, "total_tokens", 0)}
+
+
+def _await_user(control, emitter, injected, idle_timeout, poll_interval):
+    """Wait for the next user message (chat follow-up) up to idle_timeout.
+    Returns the message text, or None on idle (end the conversation)."""
+    if injected:
+        return injected.pop(0)
+    deadline = time.time() + idle_timeout
+    while time.time() < deadline:
+        for cmd in control.poll():
+            if cmd.type == CommandType.CANCEL:
+                raise CancelledError()
+            if cmd.type == CommandType.INJECT_MESSAGE:
+                msg = cmd.payload.get("message", "")
+                emitter.emit(EventType.HUMAN_INTERVENTION, {"action": "user_message", "message": msg})
+                return msg
+            # pause/resume/approve are not meaningful while idle-waiting for chat input
+        time.sleep(poll_interval)
+    return None
+
+
+def _run_agentic(task, emitter, control, injected, *, system_prompt, model, tool_names,
+                 client, gate, poll_interval, step_delay, chat=False, idle_timeout=60.0,
+                 max_turns=10) -> str:
+    """Real OpenAI/LiteLLM tool-calling loop. Same events as the mock path, so the
+    UI / event store / intervention are unchanged. Tools run through the gated
+    dispatch, so approval + audit + search_kb/MCP all apply."""
+    messages = [
+        {"role": "system", "content": system_prompt or "You are a helpful agent. Use tools when useful."},
+        {"role": "user", "content": task},
+    ]
+    schemas = tools.schemas_for(tool_names)
+    emitter.emit(EventType.PLAN_CREATED, {"model": model, "tools": tool_names})
+
+    for turn in range(max_turns):
+        _drain(emitter, control, injected, poll_interval)
+        if step_delay:
+            time.sleep(step_delay)
+            _drain(emitter, control, injected, poll_interval)
+        while injected:  # a human-injected message becomes a user turn
+            messages.append({"role": "user", "content": injected.pop(0)})
+
+        with otel.span("llm.chat", **{"llm.model": model, "llm.turn": turn}):
+            resp = client.chat.completions.create(model=model, messages=messages, tools=schemas or None)
+        msg = resp.choices[0].message
+        usage = _usage(resp)
+
+        if msg.tool_calls:
+            messages.append({
+                "role": "assistant", "content": msg.content or "",
+                "tool_calls": [{"id": tc.id, "type": "function",
+                                "function": {"name": tc.function.name, "arguments": tc.function.arguments}}
+                               for tc in msg.tool_calls],
+            })
+            for tc in msg.tool_calls:
+                try:
+                    args = json.loads(tc.function.arguments or "{}")
+                except json.JSONDecodeError:
+                    args = {}
+                try:
+                    result = tools.dispatch(emitter, control, tc.function.name, args,
+                                            gate=gate, poll_interval=poll_interval)
+                except tools.ToolRejected:
+                    result = {"error": "rejected by human"}
+                messages.append({"role": "tool", "tool_call_id": tc.id,
+                                 "content": json.dumps(result, ensure_ascii=False)})
+            emitter.emit(EventType.STEP_COMPLETED, {"turn": turn, "assistant": msg.content or "", "usage": usage})
+        else:
+            final = msg.content or ""
+            messages.append({"role": "assistant", "content": final})
+            emitter.emit(EventType.STEP_COMPLETED, {"turn": turn, "assistant": final, "answer": True, "usage": usage})
+            if not chat:
+                summary = f"Q: {task}\nA: {final}"
+                emitter.emit(EventType.STORE_MEMORY, {"content": summary, "embedding": MockLLM().embed(summary)})
+                emitter.emit(EventType.TASK_COMPLETED, {"summary": final, "usage": usage, "turns": turn + 1})
+                return "completed"
+            # chat: wait for the next user message; idle -> end the conversation
+            user_msg = _await_user(control, emitter, injected, idle_timeout, poll_interval)
+            if user_msg is None:
+                summary = f"chat ended; last answer: {final}"
+                emitter.emit(EventType.STORE_MEMORY, {"content": summary, "embedding": MockLLM().embed(summary)})
+                emitter.emit(EventType.TASK_COMPLETED, {"summary": final, "turns": turn + 1})
+                return "completed"
+            messages.append({"role": "user", "content": user_msg})
+
+    emitter.emit(EventType.TASK_FAILED, {"error": "max turns reached", "step": "agentic"})
+    return "failed"

@@ -9,7 +9,34 @@ option go_package = "aapcp/internal/pb;pb";
 // Same stream both ways = the LoL game-server <-> platform channel.
 service Runtime {
   rpc Session(stream Event) returns (stream Command);
+  // Worker data calls over the SAME channel — fully gRPC, no HTTP from the worker.
+  rpc GetAgent(GetAgentRequest) returns (AgentConfig);
+  rpc SearchKnowledge(SearchKnowledgeRequest) returns (SearchKnowledgeResponse);
 }
+
+message GetAgentRequest { string agent_id = 1; }
+
+message AgentConfig {
+  string id            = 1;
+  string name          = 2;
+  string system_prompt = 3;
+  string model         = 4;
+  repeated string tools     = 5;
+  repeated string knowledge = 6;  // bound knowledge_base ids
+}
+
+message SearchKnowledgeRequest {
+  repeated string kb_ids = 1;
+  string query           = 2;
+  int32  k               = 3;
+}
+message KHit {
+  string content  = 1;
+  double distance = 2;
+  string kb_id    = 3;
+  string doc_id   = 4;
+}
+message SearchKnowledgeResponse { repeated KHit hits = 1; }
 
 // One kagent event. payload is JSON (schema varies per type) to keep the wire
 // stable as the event taxonomy evolves. seq is per-session, dense, monotonic.

@@ -24,7 +24,7 @@ _sym_db = _symbol_database.Default()
 
 
 
-DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\rruntime.proto\x12\x07runtime\"d\n\x05\x45vent\x12\x12\n\nsession_id\x18\x01 \x01(\t\x12\x0f\n\x07work_id\x18\x02 \x01(\t\x12\x0b\n\x03seq\x18\x03 \x01(\x03\x12\x0c\n\x04type\x18\x04 \x01(\t\x12\x0f\n\x07payload\x18\x05 \x01(\t\x12\n\n\x02ts\x18\x06 \x01(\x01\"(\n\x07\x43ommand\x12\x0c\n\x04type\x18\x01 \x01(\t\x12\x0f\n\x07payload\x18\x02 \x01(\t2:\n\x07Runtime\x12/\n\x07Session\x12\x0e.runtime.Event\x1a\x10.runtime.Command(\x01\x30\x01\x42\x16Z\x14\x61\x61pcp/internal/pb;pbb\x06proto3')
+DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\rruntime.proto\x12\x07runtime\"#\n\x0fGetAgentRequest\x12\x10\n\x08\x61gent_id\x18\x01 \x01(\t\"o\n\x0b\x41gentConfig\x12\n\n\x02id\x18\x01 \x01(\t\x12\x0c\n\x04name\x18\x02 \x01(\t\x12\x15\n\rsystem_prompt\x18\x03 \x01(\t\x12\r\n\x05model\x18\x04 \x01(\t\x12\r\n\x05tools\x18\x05 \x03(\t\x12\x11\n\tknowledge\x18\x06 \x03(\t\"B\n\x16SearchKnowledgeRequest\x12\x0e\n\x06kb_ids\x18\x01 \x03(\t\x12\r\n\x05query\x18\x02 \x01(\t\x12\t\n\x01k\x18\x03 \x01(\x05\"H\n\x04KHit\x12\x0f\n\x07\x63ontent\x18\x01 \x01(\t\x12\x10\n\x08\x64istance\x18\x02 \x01(\x01\x12\r\n\x05kb_id\x18\x03 \x01(\t\x12\x0e\n\x06\x64oc_id\x18\x04 \x01(\t\"6\n\x17SearchKnowledgeResponse\x12\x1b\n\x04hits\x18\x01 \x03(\x0b\x32\r.runtime.KHit\"d\n\x05\x45vent\x12\x12\n\nsession_id\x18\x01 \x01(\t\x12\x0f\n\x07work_id\x18\x02 \x01(\t\x12\x0b\n\x03seq\x18\x03 \x01(\x03\x12\x0c\n\x04type\x18\x04 \x01(\t\x12\x0f\n\x07payload\x18\x05 \x01(\t\x12\n\n\x02ts\x18\x06 \x01(\x01\"(\n\x07\x43ommand\x12\x0c\n\x04type\x18\x01 \x01(\t\x12\x0f\n\x07payload\x18\x02 \x01(\t2\xcc\x01\n\x07Runtime\x12/\n\x07Session\x12\x0e.runtime.Event\x1a\x10.runtime.Command(\x01\x30\x01\x12:\n\x08GetAgent\x12\x18.runtime.GetAgentRequest\x1a\x14.runtime.AgentConfig\x12T\n\x0fSearchKnowledge\x12\x1f.runtime.SearchKnowledgeRequest\x1a .runtime.SearchKnowledgeResponseB\x16Z\x14\x61\x61pcp/internal/pb;pbb\x06proto3')
 
 _globals = globals()
 _builder.BuildMessageAndEnumDescriptors(DESCRIPTOR, _globals)
@@ -32,10 +32,20 @@ _builder.BuildTopDescriptorsAndMessages(DESCRIPTOR, 'runtime_pb2', _globals)
 if not _descriptor._USE_C_DESCRIPTORS:
   _globals['DESCRIPTOR']._loaded_options = None
   _globals['DESCRIPTOR']._serialized_options = b'Z\024aapcp/internal/pb;pb'
-  _globals['_EVENT']._serialized_start=26
-  _globals['_EVENT']._serialized_end=126
-  _globals['_COMMAND']._serialized_start=128
-  _globals['_COMMAND']._serialized_end=168
-  _globals['_RUNTIME']._serialized_start=170
-  _globals['_RUNTIME']._serialized_end=228
+  _globals['_GETAGENTREQUEST']._serialized_start=26
+  _globals['_GETAGENTREQUEST']._serialized_end=61
+  _globals['_AGENTCONFIG']._serialized_start=63
+  _globals['_AGENTCONFIG']._serialized_end=174
+  _globals['_SEARCHKNOWLEDGEREQUEST']._serialized_start=176
+  _globals['_SEARCHKNOWLEDGEREQUEST']._serialized_end=242
+  _globals['_KHIT']._serialized_start=244
+  _globals['_KHIT']._serialized_end=316
+  _globals['_SEARCHKNOWLEDGERESPONSE']._serialized_start=318
+  _globals['_SEARCHKNOWLEDGERESPONSE']._serialized_end=372
+  _globals['_EVENT']._serialized_start=374
+  _globals['_EVENT']._serialized_end=474
+  _globals['_COMMAND']._serialized_start=476
+  _globals['_COMMAND']._serialized_end=516
+  _globals['_RUNTIME']._serialized_start=519
+  _globals['_RUNTIME']._serialized_end=723
 # @@protoc_insertion_point(module_scope)

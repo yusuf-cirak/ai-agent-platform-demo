@@ -1,7 +1,8 @@
 """Container entrypoint. Reads the task from env, runs one session, exits.
 
-Faz 1: emits to stdout with the mock LLM. Faz 3 swaps the sink/control for the
-gRPC stream to the control plane (env CONTROL_PLANE_ADDR).
+Fully gRPC to the control plane: the bidi event stream AND the unary data calls
+(agent config, knowledge search) go over one channel. The only HTTP the worker
+speaks is to the LLM via the OpenAI SDK -> LiteLLM proxy (an external service).
 """
 
 from __future__ import annotations
@@ -9,8 +10,10 @@ from __future__ import annotations
 import os
 import sys
 
+from . import tools
 from .control import NullChannel
 from .events import StdoutSink
+from .llm import openai_client
 from .loop import run
 from .store import LocalFirstSink, LocalStore
 
@@ -18,7 +21,6 @@ from .store import LocalFirstSink, LocalStore
 def main() -> int:
     session_id = os.environ.get("SESSION_ID", "local-session")
     work_id = os.environ.get("WORK_ID", "local-work")
-    # local-first: every event hits Limbo before going downstream
     store = LocalStore(os.environ.get("LOCAL_DB", f"/tmp/{session_id}.db"))
 
     addr = os.environ.get("CONTROL_PLANE_ADDR")
@@ -28,10 +30,27 @@ def main() -> int:
         session = GrpcSession(addr, session_id, work_id, store)
         session.start()
         sink = LocalFirstSink(store, session)
-        control = session  # poll() commands down the same stream
+        control = session
     else:
         sink = LocalFirstSink(store, StdoutSink())
         control = NullChannel()
+
+    # Agentic mode: load agent config + wire RAG, all over gRPC. Falls back to the
+    # mock plan when there's no agent or no LiteLLM proxy (keyless dev).
+    system_prompt = model = None
+    tool_names: list[str] = []
+    agent_id = os.environ.get("AGENT_ID")
+    if session and agent_id:
+        try:
+            cfg = session.get_agent(agent_id)
+            system_prompt = cfg.system_prompt or None
+            model = cfg.model or None
+            tool_names = list(cfg.tools)
+            kb_ids = list(cfg.knowledge)
+            tools.set_kb_search(lambda q, k: session.search_knowledge(kb_ids, q, k))
+        except Exception as exc:  # noqa: BLE001
+            print(f"agent config fetch failed: {exc}", file=sys.stderr)
+    client = openai_client()  # None unless LITELLM_URL set -> stays mock
 
     try:
         status = run(
@@ -42,6 +61,12 @@ def main() -> int:
             control=control,
             gate=os.environ.get("GATE", "").lower() in ("1", "true", "yes"),
             step_delay=float(os.environ.get("STEP_DELAY", "0") or "0"),
+            system_prompt=system_prompt,
+            model=model,
+            tool_names=tool_names,
+            client=client,
+            chat=os.environ.get("CHAT", "").lower() in ("1", "true", "yes"),
+            idle_timeout=float(os.environ.get("IDLE_TIMEOUT", "60") or "60"),
         )
     finally:
         if session:

@@ -80,7 +80,7 @@ func main() {
 		log.Fatalf("listen grpc: %v", err)
 	}
 	gs := grpc.NewServer()
-	pb.RegisterRuntimeServer(gs, runtimesvc.NewServer(st, router, broker, reaper)) // events fan out to Redis
+	pb.RegisterRuntimeServer(gs, runtimesvc.NewServer(st, router, broker, reaper, embed.Default())) // events fan out to Redis; agent/kb over gRPC
 	go func() {
 		log.Printf("gRPC on %s", grpcAddr)
 		if err := gs.Serve(lis); err != nil {

@@ -33,7 +33,7 @@ func TestSessionIngestAndCommand(t *testing.T) {
 	}
 	defer st.Close()
 
-	sessionID, err := st.CreateSession(ctx, "w1", "2+2")
+	sessionID, err := st.CreateSession(ctx, "w1", "2+2", "")
 	if err != nil {
 		t.Fatalf("create session: %v", err)
 	}
@@ -41,7 +41,7 @@ func TestSessionIngestAndCommand(t *testing.T) {
 	router := runtimesvc.NewCommandRouter()
 	lis := bufconn.Listen(1 << 20)
 	gs := grpc.NewServer()
-	pb.RegisterRuntimeServer(gs, runtimesvc.NewServer(st, router, nil, nil))
+	pb.RegisterRuntimeServer(gs, runtimesvc.NewServer(st, router, nil, nil, nil))
 	go gs.Serve(lis)
 	defer gs.Stop()
 

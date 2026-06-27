@@ -20,7 +20,7 @@ import (
 type Config struct {
 	Namespace        string
 	Image            string
-	ControlPlaneAddr string // reachable from inside the pod, e.g. host.docker.internal:9090
+	ControlPlaneAddr string // gRPC, reachable from the pod, e.g. host.docker.internal:9090
 	LiteLLMURL       string // empty -> worker uses MockLLM
 	StepDelay        string
 	Gate             string
@@ -73,7 +73,7 @@ func jobName(sessionID string) string {
 // Completed state until ReapWorker deletes it — and the control plane only
 // reaps AFTER the session's data is durably persisted. (GameLift/Agones model:
 // the platform reaps the server once it confirms the session ended cleanly.)
-func (l *Launcher) LaunchWorker(ctx context.Context, sessionID, workID, task string) (string, error) {
+func (l *Launcher) LaunchWorker(ctx context.Context, sessionID, workID, task, agentID string, chat bool) (string, error) {
 	name := jobName(sessionID)
 	var backoff int32 = 0
 	env := []corev1.EnvVar{
@@ -83,6 +83,12 @@ func (l *Launcher) LaunchWorker(ctx context.Context, sessionID, workID, task str
 		{Name: "CONTROL_PLANE_ADDR", Value: l.cfg.ControlPlaneAddr},
 		{Name: "STEP_DELAY", Value: l.cfg.StepDelay},
 		{Name: "GATE", Value: l.cfg.Gate},
+	}
+	if agentID != "" {
+		env = append(env, corev1.EnvVar{Name: "AGENT_ID", Value: agentID})
+	}
+	if chat {
+		env = append(env, corev1.EnvVar{Name: "CHAT", Value: "1"})
 	}
 	if l.cfg.LiteLLMURL != "" {
 		env = append(env, corev1.EnvVar{Name: "LITELLM_URL", Value: l.cfg.LiteLLMURL})

@@ -54,7 +54,7 @@ func TestLiveViewersAndLock(t *testing.T) {
 	broker := bus.NewBroker(redisAddr())
 	defer broker.Close()
 
-	sessionID, err := st.CreateSession(ctx, "w1", "live")
+	sessionID, err := st.CreateSession(ctx, "w1", "live", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -64,7 +64,7 @@ func TestLiveViewersAndLock(t *testing.T) {
 	// gRPC (worker side) on bufconn
 	lis := bufconn.Listen(1 << 20)
 	gs := grpc.NewServer()
-	pb.RegisterRuntimeServer(gs, runtimesvc.NewServer(st, router, broker, nil))
+	pb.RegisterRuntimeServer(gs, runtimesvc.NewServer(st, router, broker, nil, nil))
 	go gs.Serve(lis)
 	defer gs.Stop()
 

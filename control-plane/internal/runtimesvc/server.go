@@ -8,6 +8,7 @@ import (
 	"log"
 
 	"aapcp/internal/pb"
+	"aapcp/internal/store"
 )
 
 // EventSink is the live fan-out hook (Redis Streams + WS hub in Faz 4). nil = no fan-out.
@@ -15,11 +16,18 @@ type EventSink interface {
 	Publish(*pb.Event)
 }
 
-// Store is the durable event-sourcing backend the service needs.
+// Embedder turns query text into a vector for SearchKnowledge. nil disables RAG over gRPC.
+type Embedder interface {
+	Embed(text string) ([]float64, error)
+}
+
+// Store is the durable backend the service needs (event sourcing + agent/knowledge reads).
 type Store interface {
 	AppendEvent(ctx context.Context, e *pb.Event) error
 	SetStatus(ctx context.Context, sessionID, status string) error
 	StoreMemory(ctx context.Context, sessionID, content string, embedding []float64) error
+	GetAgent(ctx context.Context, id string) (*store.Agent, error)
+	SearchKnowledge(ctx context.Context, kbIDs []string, embedding []float64, k int) ([]store.KHit, error)
 }
 
 // Reaper deletes a finished worker's pod. Called ONLY after the terminal event
@@ -31,14 +39,47 @@ type Reaper interface {
 
 type Server struct {
 	pb.UnimplementedRuntimeServer
-	store  Store
-	router *CommandRouter
-	sink   EventSink
-	reaper Reaper
+	store    Store
+	router   *CommandRouter
+	sink     EventSink
+	reaper   Reaper
+	embedder Embedder
 }
 
-func NewServer(store Store, router *CommandRouter, sink EventSink, reaper Reaper) *Server {
-	return &Server{store: store, router: router, sink: sink, reaper: reaper}
+func NewServer(store Store, router *CommandRouter, sink EventSink, reaper Reaper, embedder Embedder) *Server {
+	return &Server{store: store, router: router, sink: sink, reaper: reaper, embedder: embedder}
+}
+
+// GetAgent serves the worker's startup config fetch over gRPC (no HTTP from the worker).
+func (s *Server) GetAgent(ctx context.Context, req *pb.GetAgentRequest) (*pb.AgentConfig, error) {
+	a, err := s.store.GetAgent(ctx, req.AgentId)
+	if err != nil {
+		return nil, err
+	}
+	return &pb.AgentConfig{
+		Id: a.ID, Name: a.Name, SystemPrompt: a.SystemPrompt, Model: a.Model,
+		Tools: a.Tools, Knowledge: a.Knowledge,
+	}, nil
+}
+
+// SearchKnowledge serves the worker's search_kb tool over gRPC: embed query + pgvector ANN.
+func (s *Server) SearchKnowledge(ctx context.Context, req *pb.SearchKnowledgeRequest) (*pb.SearchKnowledgeResponse, error) {
+	if s.embedder == nil {
+		return nil, errors.New("knowledge search disabled (no embedder)")
+	}
+	vec, err := s.embedder.Embed(req.Query)
+	if err != nil {
+		return nil, err
+	}
+	hits, err := s.store.SearchKnowledge(ctx, req.KbIds, vec, int(req.K))
+	if err != nil {
+		return nil, err
+	}
+	resp := &pb.SearchKnowledgeResponse{}
+	for _, h := range hits {
+		resp.Hits = append(resp.Hits, &pb.KHit{Content: h.Content, Distance: h.Distance, KbId: h.KBID, DocId: h.DocID})
+	}
+	return resp, nil
 }
 
 // Session is the bidi stream: Events up (persisted + fanned out), Commands down.
@@ -108,6 +149,8 @@ func (s *Server) recvLoop(ctx context.Context, stream pb.Runtime_SessionServer, 
 		// these in the ordered stream and is already persisted above). Only now is
 		// it safe to mark the session done and reap the pod.
 		switch ev.Type {
+		case "TaskStarted":
+			_ = s.store.SetStatus(ctx, ev.SessionId, "running")
 		case "TaskCompleted":
 			_ = s.store.SetStatus(ctx, ev.SessionId, "completed")
 			s.reap(ev.SessionId)
