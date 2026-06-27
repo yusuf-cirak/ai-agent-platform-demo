@@ -90,3 +90,55 @@ UI pages: `/` live · `/chat` · `/agents` · `/knowledge` · `/dashboard` · `/
 - Worker image `aap-worker:latest`, loaded into Docker Desktop k8s node via `scripts/load_image.sh`.
 - Control plane runs on host (`go run ./cmd/server`), launches worker Jobs into Docker Desktop k8s.
 - See [GOTCHAS.md](GOTCHAS.md) for the Docker-Desktop-specific image-load workaround.
+
+---
+
+## Post-C work (permission, durable, security, exec, loop) — DONE
+
+Built after Phases A/B/C. All committed; worker tests (9) + Go inttest (4) green.
+
+| Area | What | Verify |
+|---|---|---|
+| **Provider-agnostic LLM** | LiteLLM config: gemini/claude/gpt-4o-mini/groq-llama/local(ollama) + embeddings. Worker is OpenAI-protocol, model picked per-agent. Zero code to add a provider. | `litellm/config.yaml` |
+| **Context manager** | `worker/context.py` fit() budgets messages[] (system+recent), no tool-orphan; trim_tool_result caps output. CONTEXT_TOKENS. | `test_context` |
+| **Permission engine** | Modes auto/ask/readonly/plan; glob rules deny>allow>ask; tool risk (read-only auto-allow); approve-once / approve-always(session) / allow-always(org rule) / reject+feedback(continue) / reject+end; ask_user (agent->human single/multi-select). gRPC GetPermissions. Per-session allow-list (no cross-session leak). | `test_permission`, `test_ask_user`; e2e plan=deny, ask=risk |
+| **Durable execution** | Crash-resume: k8s Job backoffLimit=3 auto-restarts; worker GetHistory -> rebuild messages[], skip completed tools, re-run only the unfinished tool with idempotency_key, continue. main() exits 0 on graceful terminals (only true crash retries). | `test_resume`; e2e kill-pod -> resumes, tool not re-run |
+| **Security hardening** | Pod securityContext: non-root uid1000, readOnlyRootFilesystem (writable /tmp + /workspace emptyDir), drop ALL caps, seccomp RuntimeDefault, cpu/mem limits. NetworkPolicy manifest (in-cluster only). | RO-fs enforced; uid 1000 |
+| **Slim non-root image** | multi-stage Dockerfile, no-bytecode, runs as 1000. ~189MB base (now ~283MB with git). | — |
+| **update_task** | Built-in tool: agent records outcome on its own loop task (status+result) via UpdateTask RPC. | `TestUpdateTask` |
+| **Sandbox terminal** | bash / read_file / write_file / edit_file run in /workspace inside the hardened pod (the security boundary). git + ca-certs in image. Bound per-agent (not always-on). | `test_exectools`; e2e bash in pod, git 2.47 |
+| **Loop rename** | Work -> Loop everywhere (DB works->loops + work_tasks->loop_tasks via ALTER, data kept; Go/API /loops; UI loops.html). | /loops 200, /works 404 |
+| **Loop prompt (env)** | Base loop system prompt = org setting (org_settings.loop_prompt, default Ralph). Launcher injects LOOP_PROMPT env per container; worker prepends to system prompt. Edited in /governance. | pod LOOP_PROMPT env |
+
+UI pages now: `/` (live + agent picker + 5-option gate + ask_user) · `/chat` · `/agents` (tools incl bash/file + MCP) · `/knowledge` · `/loops` · `/graph` · `/dashboard` · `/governance` (budget + mode + rules + loop prompt + report).
+
+## REMAINING WORK (handoff — do in this order)
+
+1. **aap CLI** — a CLI binary in the worker image wrapping platform gRPC ops
+   (`aap kb search`, `aap task update`, `aap context`, ...). The agent shells out to it
+   via bash. Move the gRPC tools (search_kb/update_task) behind the CLI. Integration
+   surface between platform and worker.
+2. **Skills** — skill = prompt fragment + optional scripts/resources materialized into
+   /workspace. USER-authored + SYSTEM skills. Tables: `skills`, `skill_tools` (or just
+   scripts), `agent_skills` (binding, like MCP/knowledge). GetAgent resolves skills ->
+   inject prompt + materialize scripts at startup. **Workspace skill-driven**: a skill
+   with `needs_repo` -> clone repo_url into /workspace (git creds via k8s Secret). UI:
+   skill builder + bind to agent. Security: the sandbox pod is the boundary -> keep light
+   (no heavy managed-tool wrappers; real exec/git allowed).
+3. **pre-warm pool** — Deployment of N idle workers (WAIT_FOR_ASSIGNMENT mode): start
+   without a session, register on the gRPC stream, block. POST /sessions -> if a warm
+   worker is free, push Assign{session_id,task,agent_id...} down its stream (no Job create);
+   worker runs, exits; Deployment replenishes (Agones-style buffer). Fallback: create a
+   Job when pool empty. Eliminates cold start.
+
+## How to run (handoff)
+
+```bash
+docker start aap-pg aap-redis aap-registry
+bash scripts/dev_up.sh     # builds+loads worker image, starts stub LLM+MCP + control plane (k8s launch)
+# http://localhost:8080  (gate testing: /governance -> permission_mode=ask)
+```
+When worker code changes: `bash scripts/load_image.sh` (ctr import into Docker Desktop k8s node).
+When control-plane changes: rebuild `go build -o /tmp/aapcp ./cmd/server` + restart (kill 8080/9090 first).
+Keyless: stub LLM calls the agent's first tool (or ask_user when task says "ask", or bash with a real command).
+Real LLM: bring up litellm/docker-compose.yml with a key, set LITELLM_URL, pick model per agent.
