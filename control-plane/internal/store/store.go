@@ -18,6 +18,13 @@ import (
 //go:embed schema.sql
 var schemaSQL string
 
+//go:embed schema_aaop.sql
+var schemaAAOPSQL string
+
+// DefaultOrgID is the single-tenant org used until real auth lands. Every row
+// carries org_id now so multi-tenancy is a policy change, not a migration.
+const DefaultOrgID = "00000000-0000-0000-0000-000000000001"
+
 type Store struct{ pool *pgxpool.Pool }
 
 // MemoryHit is a semantic-search result (lower distance = more similar).
@@ -57,6 +64,35 @@ func New(ctx context.Context, dsn string) (*Store, error) {
 	if _, err := pool.Exec(ctx, memDDL); err != nil {
 		pool.Close()
 		return nil, fmt.Errorf("memory schema: %w", err)
+	}
+
+	// AAOP layer (orgs/agents/knowledge/work).
+	if _, err := pool.Exec(ctx, schemaAAOPSQL); err != nil {
+		pool.Close()
+		return nil, fmt.Errorf("aaop schema: %w", err)
+	}
+	// knowledge_chunks is dim-aware like memory.
+	kbDDL := fmt.Sprintf(`
+		CREATE TABLE IF NOT EXISTS knowledge_chunks (
+			id        BIGSERIAL PRIMARY KEY,
+			kb_id     UUID NOT NULL REFERENCES knowledge_bases(id) ON DELETE CASCADE,
+			doc_id    UUID NOT NULL REFERENCES knowledge_docs(id) ON DELETE CASCADE,
+			content   TEXT NOT NULL,
+			embedding vector(%d) NOT NULL,
+			metadata  JSONB NOT NULL DEFAULT '{}',
+			ts        DOUBLE PRECISION NOT NULL DEFAULT extract(epoch from now())
+		);
+		CREATE INDEX IF NOT EXISTS knowledge_chunks_embedding_idx ON knowledge_chunks USING hnsw (embedding vector_cosine_ops);`, dim)
+	if _, err := pool.Exec(ctx, kbDDL); err != nil {
+		pool.Close()
+		return nil, fmt.Errorf("knowledge schema: %w", err)
+	}
+	// Seed the single-tenant default org.
+	if _, err := pool.Exec(ctx,
+		`INSERT INTO organizations (id, name) VALUES ($1, 'Default Org') ON CONFLICT (id) DO NOTHING`,
+		DefaultOrgID); err != nil {
+		pool.Close()
+		return nil, fmt.Errorf("seed org: %w", err)
 	}
 	return &Store{pool: pool}, nil
 }
@@ -104,12 +140,18 @@ func (s *Store) SearchMemory(ctx context.Context, embedding []float64, k int) ([
 
 func (s *Store) Close() { s.pool.Close() }
 
-// CreateSession inserts a pending session and returns its id.
-func (s *Store) CreateSession(ctx context.Context, workID, task string) (string, error) {
+// CreateSession inserts a pending session and returns its id. agentID may be
+// empty (host-mode / agentless demo sessions).
+func (s *Store) CreateSession(ctx context.Context, workID, task, agentID string) (string, error) {
 	id := uuid.NewString()
+	var agent any
+	if agentID != "" {
+		agent = agentID
+	}
 	_, err := s.pool.Exec(ctx,
-		`INSERT INTO sessions (id, work_id, task, status) VALUES ($1, $2, $3, 'pending')`,
-		id, workID, task)
+		`INSERT INTO sessions (id, work_id, task, status, org_id, agent_id)
+		 VALUES ($1, $2, $3, 'pending', $4, $5)`,
+		id, workID, task, DefaultOrgID, agent)
 	return id, err
 }
 

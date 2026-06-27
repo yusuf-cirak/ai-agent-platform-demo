@@ -1,0 +1,102 @@
+-- AAOP layer: orgs, agents + bindings, tools, MCP, knowledge, work DAG.
+-- Multi-tenant by design: org_id on every table now; auth/RBAC enforced later.
+-- Idempotent. knowledge_chunks (vector) is created dim-aware in store.New().
+
+CREATE TABLE IF NOT EXISTS organizations (
+    id         UUID PRIMARY KEY,
+    name       TEXT NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS users (
+    id         UUID PRIMARY KEY,
+    org_id     UUID NOT NULL REFERENCES organizations(id),
+    email      TEXT NOT NULL,
+    role       TEXT NOT NULL DEFAULT 'owner',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS agents (
+    id            UUID PRIMARY KEY,
+    org_id        UUID NOT NULL REFERENCES organizations(id),
+    name          TEXT NOT NULL,
+    system_prompt TEXT NOT NULL DEFAULT '',
+    model         TEXT NOT NULL DEFAULT 'claude',
+    config        JSONB NOT NULL DEFAULT '{}',
+    created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- agent bindings
+CREATE TABLE IF NOT EXISTS agent_tools (
+    agent_id UUID NOT NULL REFERENCES agents(id) ON DELETE CASCADE,
+    tool_key TEXT NOT NULL,
+    config   JSONB NOT NULL DEFAULT '{}',
+    PRIMARY KEY (agent_id, tool_key)
+);
+CREATE TABLE IF NOT EXISTS agent_knowledge (
+    agent_id UUID NOT NULL REFERENCES agents(id) ON DELETE CASCADE,
+    kb_id    UUID NOT NULL,
+    PRIMARY KEY (agent_id, kb_id)
+);
+CREATE TABLE IF NOT EXISTS agent_mcp_servers (
+    agent_id UUID NOT NULL REFERENCES agents(id) ON DELETE CASCADE,
+    mcp_id   UUID NOT NULL,
+    PRIMARY KEY (agent_id, mcp_id)
+);
+
+CREATE TABLE IF NOT EXISTS tools (
+    id         UUID PRIMARY KEY,
+    org_id     UUID NOT NULL REFERENCES organizations(id),
+    key        TEXT NOT NULL,
+    kind       TEXT NOT NULL DEFAULT 'builtin',   -- builtin | mcp | http
+    schema     JSONB NOT NULL DEFAULT '{}',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS mcp_servers (
+    id         UUID PRIMARY KEY,
+    org_id     UUID NOT NULL REFERENCES organizations(id),
+    name       TEXT NOT NULL,
+    url        TEXT NOT NULL,
+    transport  TEXT NOT NULL DEFAULT 'http',      -- http | stdio | sse
+    auth       JSONB NOT NULL DEFAULT '{}',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- knowledge
+CREATE TABLE IF NOT EXISTS knowledge_bases (
+    id         UUID PRIMARY KEY,
+    org_id     UUID NOT NULL REFERENCES organizations(id),
+    name       TEXT NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS knowledge_docs (
+    id         UUID PRIMARY KEY,
+    kb_id      UUID NOT NULL REFERENCES knowledge_bases(id) ON DELETE CASCADE,
+    title      TEXT NOT NULL,
+    source     TEXT NOT NULL DEFAULT '',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- work DAG
+CREATE TABLE IF NOT EXISTS works (
+    id         UUID PRIMARY KEY,
+    org_id     UUID NOT NULL REFERENCES organizations(id),
+    goal       TEXT NOT NULL,
+    status     TEXT NOT NULL DEFAULT 'pending',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS work_tasks (
+    id         UUID PRIMARY KEY,
+    work_id    UUID NOT NULL REFERENCES works(id) ON DELETE CASCADE,
+    agent_id   UUID REFERENCES agents(id),
+    title      TEXT NOT NULL DEFAULT '',
+    depends_on UUID[] NOT NULL DEFAULT '{}',
+    status     TEXT NOT NULL DEFAULT 'pending',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- link existing runtime tables into the AAOP hierarchy (nullable for back-compat)
+ALTER TABLE sessions ADD COLUMN IF NOT EXISTS org_id       UUID;
+ALTER TABLE sessions ADD COLUMN IF NOT EXISTS agent_id     UUID;
+ALTER TABLE sessions ADD COLUMN IF NOT EXISTS work_task_id UUID;
