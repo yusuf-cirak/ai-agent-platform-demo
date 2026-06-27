@@ -40,6 +40,9 @@ type Store interface {
 	GetWork(ctx context.Context, workID string) (*store.Work, error)
 	WorkGraph(ctx context.Context, workID string) (*store.WorkGraph, error)
 	ForkWork(ctx context.Context, workID string) (string, error)
+	// governance
+	GetSettings(ctx context.Context, orgID string) (store.Settings, error)
+	SetSettings(ctx context.Context, orgID string, budget float64, gateAll bool) error
 }
 
 // Scheduler starts a Work's task DAG. nil disables multi-agent runs.
@@ -50,7 +53,7 @@ type Scheduler interface {
 // Launcher spins up the per-session worker (k8s Job). nil = host-only mode
 // (worker started manually), which keeps local dev/tests simple.
 type Launcher interface {
-	LaunchWorker(ctx context.Context, sessionID, workID, task, agentID string, chat bool) (string, error)
+	LaunchWorker(ctx context.Context, sessionID, workID, task, agentID string, chat, gate bool) (string, error)
 }
 
 // Embedder turns a search query into a vector. nil disables /memory/search.
@@ -93,6 +96,9 @@ func (a *API) Routes() *http.ServeMux {
 	mux.HandleFunc("POST /works/{id}/tasks", a.createTask)
 	mux.HandleFunc("POST /works/{id}/start", a.startWork)
 	mux.HandleFunc("POST /works/{id}/fork", a.forkWork)
+	mux.HandleFunc("GET /governance", a.getGovernance)
+	mux.HandleFunc("PUT /governance", a.setGovernance)
+	mux.HandleFunc("POST /report", a.report)
 	mux.HandleFunc("GET /dashboard", a.dashboard)
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { w.Write([]byte("ok")) })
 	return mux
@@ -112,6 +118,12 @@ func (a *API) createSession(w http.ResponseWriter, r *http.Request) {
 	if body.WorkID == "" {
 		body.WorkID = "w-" + body.Task
 	}
+	// Governance: block over-budget, force approval when policy says gate_all.
+	settings, _ := a.store.GetSettings(r.Context(), store.DefaultOrgID)
+	if settings.BudgetUSD > 0 && a.orgSpend(r.Context()) >= settings.BudgetUSD {
+		http.Error(w, "org budget exceeded", http.StatusPaymentRequired)
+		return
+	}
 	id, err := a.store.CreateSession(r.Context(), body.WorkID, body.Task, body.AgentID)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
@@ -119,7 +131,7 @@ func (a *API) createSession(w http.ResponseWriter, r *http.Request) {
 	}
 	resp := map[string]string{"session_id": id, "work_id": body.WorkID}
 	if a.launcher != nil {
-		job, err := a.launcher.LaunchWorker(r.Context(), id, body.WorkID, body.Task, body.AgentID, body.Chat)
+		job, err := a.launcher.LaunchWorker(r.Context(), id, body.WorkID, body.Task, body.AgentID, body.Chat, settings.GateAll)
 		if err != nil {
 			http.Error(w, "launch worker: "+err.Error(), http.StatusInternalServerError)
 			return

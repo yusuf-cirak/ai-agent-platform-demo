@@ -96,6 +96,14 @@ CREATE TABLE IF NOT EXISTS work_tasks (
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
+-- governance settings (one row per org)
+CREATE TABLE IF NOT EXISTS org_settings (
+    org_id      UUID PRIMARY KEY REFERENCES organizations(id),
+    budget_usd  DOUBLE PRECISION NOT NULL DEFAULT 0,   -- 0 = unlimited
+    gate_all    BOOLEAN NOT NULL DEFAULT false,         -- require human approval for every tool
+    updated_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
 -- link existing runtime tables into the AAOP hierarchy (nullable for back-compat)
 ALTER TABLE sessions ADD COLUMN IF NOT EXISTS org_id       UUID;
 ALTER TABLE sessions ADD COLUMN IF NOT EXISTS agent_id     UUID;

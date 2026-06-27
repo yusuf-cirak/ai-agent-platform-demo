@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Governance — AAOP</title>
+<style>
+  :root{color-scheme:dark;--bg:#0d1117;--panel:#161b22;--line:#30363d;--fg:#e6edf3;--mut:#8b949e;--acc:#2f81f7;--ok:#3fb950;--warn:#d29922;--err:#f85149;}
+  *{box-sizing:border-box;}
+  body{margin:0;font:13px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--bg);color:var(--fg);}
+  header{padding:10px 16px;border-bottom:1px solid var(--line);display:flex;gap:12px;align-items:center;}
+  header h1{font-size:15px;margin:0;} header a{color:var(--acc);text-decoration:none;font-size:13px;}
+  main{max-width:640px;margin:0 auto;padding:20px;display:flex;flex-direction:column;gap:18px;}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px;}
+  h2{font-size:12px;text-transform:uppercase;color:var(--mut);margin:0 0 10px;}
+  label{display:block;color:var(--mut);font-size:12px;margin-bottom:4px;}
+  input{width:100%;font:inherit;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:8px 10px;}
+  .row{display:flex;gap:10px;align-items:center;}
+  button{font:inherit;background:var(--acc);color:#fff;border:0;border-radius:6px;padding:8px 14px;cursor:pointer;}
+  .toggle{display:flex;gap:8px;align-items:center;color:var(--fg);} .toggle input{width:auto;}
+  .big{font-size:26px;font-weight:600;}
+  .bar{height:8px;background:var(--bg);border-radius:6px;overflow:hidden;margin-top:6px;}
+  .bar i{display:block;height:100%;background:var(--ok);}
+  pre{white-space:pre-wrap;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:12px;}
+</style>
+</head>
+<body>
+<header>
+  <h1>🛡 Governance</h1>
+  <a href="/dashboard.html">dashboard</a><a href="/works.html">works</a><a href="/">live</a>
+</header>
+<main>
+  <div class="card">
+    <h2>Cost budget</h2>
+    <div class="big"><span id="spend">$0</span> <span style="color:var(--mut);font-size:14px">/ <span id="budgetlbl">∞</span></span></div>
+    <div class="bar"><i id="barfill" style="width:0%"></i></div>
+    <div class="row" style="margin-top:12px">
+      <div style="flex:1"><label>Budget (USD, 0 = unlimited)</label><input id="budget" type="number" step="0.0001"></div>
+    </div>
+    <div class="toggle" style="margin-top:12px"><input type="checkbox" id="gate"><label style="margin:0">Require human approval for every tool (gate_all)</label></div>
+    <div style="margin-top:12px"><button id="save">Save policy</button> <span id="msg" style="color:var(--ok)"></span></div>
+  </div>
+  <div class="card">
+    <h2>Autonomous report</h2>
+    <button id="report">Generate status report</button>
+    <pre id="out" style="margin-top:12px;display:none"></pre>
+  </div>
+</main>
+<script>
+const $=s=>document.querySelector(s);
+async function load(){
+  const d=await (await fetch("/governance")).json();
+  const s=d.settings, spend=d.spend_usd||0;
+  $("#spend").textContent="$"+spend.toFixed(4);
+  $("#budget").value=s.budget_usd||0; $("#gate").checked=!!s.gate_all;
+  if(s.budget_usd>0){ $("#budgetlbl").textContent="$"+s.budget_usd.toFixed(4);
+    const pct=Math.min(100,spend/s.budget_usd*100); $("#barfill").style.width=pct+"%";
+    $("#barfill").style.background=pct>=100?"var(--err)":pct>80?"var(--warn)":"var(--ok)"; }
+  else { $("#budgetlbl").textContent="∞"; $("#barfill").style.width="0%"; }
+}
+$("#save").onclick=async()=>{
+  await fetch("/governance",{method:"PUT",body:JSON.stringify({budget_usd:+$("#budget").value,gate_all:$("#gate").checked})});
+  $("#msg").textContent="saved"; setTimeout(()=>$("#msg").textContent="",1500); load();
+};
+$("#report").onclick=async()=>{
+  $("#report").disabled=true; $("#report").textContent="generating…";
+  const d=await (await fetch("/report",{method:"POST"})).json();
+  $("#out").style.display="block"; $("#out").textContent=d.summary;
+  $("#report").disabled=false; $("#report").textContent="Generate status report";
+};
+load();
+</script>
+</body>
+</html>

@@ -73,16 +73,20 @@ func jobName(sessionID string) string {
 // Completed state until ReapWorker deletes it — and the control plane only
 // reaps AFTER the session's data is durably persisted. (GameLift/Agones model:
 // the platform reaps the server once it confirms the session ended cleanly.)
-func (l *Launcher) LaunchWorker(ctx context.Context, sessionID, workID, task, agentID string, chat bool) (string, error) {
+func (l *Launcher) LaunchWorker(ctx context.Context, sessionID, workID, task, agentID string, chat, gate bool) (string, error) {
 	name := jobName(sessionID)
 	var backoff int32 = 0
+	gateVal := l.cfg.Gate
+	if gate { // policy (gate_all) forces approval for this launch
+		gateVal = "1"
+	}
 	env := []corev1.EnvVar{
 		{Name: "SESSION_ID", Value: sessionID},
 		{Name: "WORK_ID", Value: workID},
 		{Name: "TASK", Value: task},
 		{Name: "CONTROL_PLANE_ADDR", Value: l.cfg.ControlPlaneAddr},
 		{Name: "STEP_DELAY", Value: l.cfg.StepDelay},
-		{Name: "GATE", Value: l.cfg.Gate},
+		{Name: "GATE", Value: gateVal},
 	}
 	if agentID != "" {
 		env = append(env, corev1.EnvVar{Name: "AGENT_ID", Value: agentID})

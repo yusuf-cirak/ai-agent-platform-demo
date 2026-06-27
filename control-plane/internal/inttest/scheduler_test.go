@@ -18,7 +18,7 @@ type fakeLauncher struct {
 	launched []launchRec
 }
 
-func (f *fakeLauncher) LaunchWorker(_ context.Context, sid, _, task, agentID string, _ bool) (string, error) {
+func (f *fakeLauncher) LaunchWorker(_ context.Context, sid, _, task, agentID string, _, _ bool) (string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.launched = append(f.launched, launchRec{sid, task, agentID})

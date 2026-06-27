@@ -14,10 +14,11 @@ import (
 )
 
 type Launcher interface {
-	LaunchWorker(ctx context.Context, sessionID, workID, task, agentID string, chat bool) (string, error)
+	LaunchWorker(ctx context.Context, sessionID, workID, task, agentID string, chat, gate bool) (string, error)
 }
 
 type Store interface {
+	GetSettings(ctx context.Context, orgID string) (store.Settings, error)
 	GetWork(ctx context.Context, workID string) (*store.Work, error)
 	SetWorkStatus(ctx context.Context, workID, status string) error
 	ReadyTasks(ctx context.Context, workID string) ([]store.Task, error)
@@ -68,6 +69,7 @@ func (sc *Scheduler) advance(ctx context.Context, workID string) {
 		log.Printf("scheduler ready %s: %v", workID, err)
 		return
 	}
+	settings, _ := sc.store.GetSettings(ctx, store.DefaultOrgID) // gate_all policy
 	for _, t := range ready {
 		task := t.Title
 		if sums, _ := sc.store.UpstreamSummaries(ctx, t.DependsOn); len(sums) > 0 {
@@ -79,7 +81,7 @@ func (sc *Scheduler) advance(ctx context.Context, workID string) {
 			continue
 		}
 		_ = sc.store.SetTaskStatus(ctx, t.ID, "running")
-		if _, err := sc.launcher.LaunchWorker(ctx, sid, workID, task, t.AgentID, false); err != nil {
+		if _, err := sc.launcher.LaunchWorker(ctx, sid, workID, task, t.AgentID, false, settings.GateAll); err != nil {
 			log.Printf("scheduler launch %s: %v", t.ID, err)
 			_ = sc.store.SetTaskStatus(ctx, t.ID, "failed")
 		}
