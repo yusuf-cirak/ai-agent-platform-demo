@@ -11,9 +11,12 @@ import (
 type price struct{ in, out float64 }
 
 var pricing = map[string]price{
+	"gemini":      {0.10, 0.40}, // flash-class
 	"claude":      {1.0, 5.0},   // haiku-class
 	"gpt-4o-mini": {0.15, 0.60},
 	"gpt-4o":      {2.5, 10.0},
+	"groq-llama":  {0.59, 0.79},
+	"local":       {0, 0}, // self-hosted
 }
 
 func costUSD(model string, prompt, completion int) float64 {

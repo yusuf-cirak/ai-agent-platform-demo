@@ -1,20 +1,40 @@
-# LiteLLM proxy: single gateway for all worker LLM + embedding traffic.
-# Token/cost/latency logged centrally; prompts can be gated here.
-# Drop real keys via env (ANTHROPIC_API_KEY / OPENAI_API_KEY) before use.
+# LiteLLM proxy: ONE OpenAI-compatible gateway, ANY provider behind it.
+# The worker is provider-agnostic (OpenAI SDK -> this proxy). To use a model,
+# add it here with its key env, then set the agent's `model` field to model_name.
+# Drop only the keys you actually use; unused entries are harmless until called.
 model_list:
-  # Default chat model — latest cheap Claude. Worker LLM_MODEL=claude.
-  - model_name: claude
+  # --- chat models (agent `model` field picks one) ---
+  - model_name: gemini                       # Google Gemini
+    litellm_params:
+      model: gemini/gemini-2.0-flash
+      api_key: os.environ/GEMINI_API_KEY
+  - model_name: claude                       # Anthropic
     litellm_params:
       model: anthropic/claude-haiku-4-5-20251001
       api_key: os.environ/ANTHROPIC_API_KEY
+  - model_name: gpt-4o-mini                   # OpenAI
+    litellm_params:
+      model: openai/gpt-4o-mini
+      api_key: os.environ/OPENAI_API_KEY
+  - model_name: groq-llama                    # Groq (fast OSS)
+    litellm_params:
+      model: groq/llama-3.3-70b-versatile
+      api_key: os.environ/GROQ_API_KEY
+  - model_name: local                         # local Ollama (no key)
+    litellm_params:
+      model: ollama/llama3.1
+      api_base: os.environ/OLLAMA_BASE_URL
 
-  # Embeddings for pgvector memory. Worker EMBED_MODEL=text-embedding-3-small,
-  # and set control-plane EMBED_DIM=1536 to match this model's dimension.
-  - model_name: text-embedding-3-small
+  # --- embedding models for pgvector RAG (set control-plane EMBED_DIM to match) ---
+  - model_name: text-embedding-3-small        # OpenAI, dim 1536
     litellm_params:
       model: openai/text-embedding-3-small
       api_key: os.environ/OPENAI_API_KEY
+  - model_name: gemini-embedding              # Google, dim 768
+    litellm_params:
+      model: gemini/text-embedding-004
+      api_key: os.environ/GEMINI_API_KEY
 
 litellm_settings:
-  drop_params: true
+  drop_params: true      # ignore params a given provider doesn't support
   request_timeout: 60

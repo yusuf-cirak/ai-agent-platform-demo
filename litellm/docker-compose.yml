@@ -1,7 +1,9 @@
-# LiteLLM proxy on :4000. Run: ANTHROPIC_API_KEY=... OPENAI_API_KEY=... docker compose up -d
-# Then point services at it:
-#   worker:        CONTROL_PLANE ... LITELLM_URL=http://host.docker.internal:4000  LLM_MODEL=claude  EMBED_MODEL=text-embedding-3-small
-#   control-plane: LITELLM_URL=http://localhost:4000  EMBED_DIM=1536
+# LiteLLM proxy on :4000. Drop ANY provider key(s) you have and go:
+#   GEMINI_API_KEY=... docker compose -f litellm/docker-compose.yml up -d
+# Then:
+#   control-plane env: LITELLM_URL=http://localhost:4000  (EMBED_DIM=1536 for OpenAI embeds, 768 for gemini-embedding)
+#   pick the model per-agent in /agents.html (model = gemini | claude | gpt-4o-mini | groq-llama | local)
+# Worker reaches the proxy at host.docker.internal:4000 from k8s pods.
 services:
   litellm:
     image: ghcr.io/berriai/litellm:main-latest
@@ -9,7 +11,10 @@ services:
     ports:
       - "4000:4000"
     environment:
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
     volumes:
       - ./config.yaml:/app/config.yaml:ro

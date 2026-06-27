@@ -72,12 +72,27 @@ service Runtime {
 - **C — governance + autonomy (DONE):** cost budgets (402 over-budget) · gate_all approval
   policy · autonomous reporting (`POST /report`). (Auth/RBAC + secrets: deferred.)
 
-## Run (with a real LLM)
+## Provider-agnostic by design (the actual goal)
+
+The point is **remote agentic development with ANY provider key** — not Claude
+specifically. The worker talks OpenAI-protocol to the LiteLLM proxy, which routes to
+100+ models (Gemini, GPT, Claude, Mistral, Groq, local Ollama…). To use a provider:
+add it to `litellm/config.yaml` with its key env, then set the agent's `model` field to
+that model_name in `/agents.html`. **Zero code changes.**
+
+- Tool-calling (the agentic loop) works on any model that supports function calling —
+  Gemini, GPT, Claude, Groq-Llama, etc. Some local models don't; those degrade to
+  no-tool answers.
+- Embeddings (RAG) also go through the proxy; set `EMBED_DIM` to the embedder's dim
+  (OpenAI `text-embedding-3-small` = 1536, Gemini `text-embedding-004` = 768).
+
+## Run (with a real LLM — any provider)
 
 ```bash
-ANTHROPIC_API_KEY=... OPENAI_API_KEY=... docker compose -f litellm/docker-compose.yml up -d
+# drop ANY provider key(s) you have:
+GEMINI_API_KEY=... docker compose -f litellm/docker-compose.yml up -d
 # control plane: LITELLM_URL=http://localhost:4000  EMBED_DIM=1536  (+ usual DATABASE_URL/REDIS_ADDR)
-# build an agent at /agents.html, add knowledge at /knowledge.html, chat at /chat.html, watch /dashboard.html
+# build an agent at /agents.html (model = gemini), add knowledge, chat, watch /dashboard.html
 ```
 
 Keyless dev: omit `LITELLM_URL` (MockLLM) or point it at `scripts/stub_openai.py`.
