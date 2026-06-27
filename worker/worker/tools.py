@@ -64,13 +64,6 @@ def _tool_search_kb(args: dict[str, Any]) -> Any:
 
 REGISTRY: dict[str, ToolFn] = {"search": _tool_search, "calc": _tool_calc, "search_kb": _tool_search_kb}
 
-# Session-scoped allow-list: tools the human said "approve & don't ask again" for.
-_ALLOW: set[str] = set()
-
-
-def reset_allowlist() -> None:
-    _ALLOW.clear()
-
 # OpenAI function-calling schemas, exposed to the LLM per the agent's bound tools.
 SCHEMAS: dict[str, dict] = {
     "search": {"type": "function", "function": {
@@ -114,14 +107,19 @@ def dispatch(
     *,
     gate: bool = False,
     poll_interval: float = 0.05,
+    session_allow: set[str] | None = None,
 ) -> Any:
+    # session_allow is the per-session "approve & don't ask again" set, owned by the
+    # caller (run/_run_agentic). Per-session by construction -> no cross-session leak.
+    if session_allow is None:
+        session_allow = set()
     request_id = next(_ids)
-    needs_approval = gate and tool not in _ALLOW
+    needs_approval = gate and tool not in session_allow
     emitter.emit(EventType.TOOL_REQUESTED,
                  {"request_id": request_id, "tool": tool, "args": args, "gated": needs_approval})
 
     if needs_approval:
-        _await_decision(emitter, control, request_id, tool, poll_interval)
+        _await_decision(emitter, control, request_id, tool, poll_interval, session_allow)
 
     fn = REGISTRY.get(tool)
     if fn is None:
@@ -134,7 +132,8 @@ def dispatch(
     return result
 
 
-def _await_decision(emitter: Emitter, control: ControlChannel, request_id: int, tool: str, poll_interval: float) -> None:
+def _await_decision(emitter: Emitter, control: ControlChannel, request_id: int, tool: str,
+                    poll_interval: float, session_allow: set[str]) -> None:
     """Block until the human decides on this tool. Decision options (Claude-Code-style):
       - approve_tool                         -> run once
       - approve_tool {remember:true}         -> run + don't ask again for this tool (session)
@@ -149,7 +148,7 @@ def _await_decision(emitter: Emitter, control: ControlChannel, request_id: int, 
                 continue
             if cmd.type == CommandType.APPROVE_TOOL:
                 if cmd.payload.get("remember"):
-                    _ALLOW.add(tool)
+                    session_allow.add(tool)
                     emitter.emit(EventType.HUMAN_INTERVENTION, {"action": "approve_always", "request_id": request_id, "tool": tool})
                 else:
                     emitter.emit(EventType.HUMAN_INTERVENTION, {"action": "approve_tool", "request_id": request_id, "tool": tool})

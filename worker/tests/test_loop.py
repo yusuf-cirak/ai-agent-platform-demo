@@ -103,9 +103,8 @@ def test_gate_reject():
 
 
 def test_gate_approve_remember():
-    """approve_tool {remember:true} -> tool approved once, then skips the gate."""
-    import worker.tools as toolsmod
-    toolsmod.reset_allowlist()
+    """approve_tool {remember:true} -> tool approved once, then skips the gate.
+    The allow-list is per-session (created in run()), so no reset needed."""
     evs, sink = _collect()
     ctrl = QueueChannel()
 
