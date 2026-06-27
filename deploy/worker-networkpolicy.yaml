@@ -1,0 +1,35 @@
+# Egress restriction for worker pods (SSRF / exfiltration mitigation).
+#
+# Apply ONLY when the control plane + LiteLLM run IN-CLUSTER. In the dev/hybrid
+# setup (control plane on the host, reached via host.docker.internal) this would
+# block the worker's gRPC to the host, so it is NOT applied in dev. Also requires
+# a NetworkPolicy-enforcing CNI (Calico/Cilium); Docker Desktop's default CNI does
+# not enforce NetworkPolicy.
+#
+# Default-deny egress, then allow only DNS + the control plane + the LiteLLM proxy.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: agent-worker-egress
+spec:
+  podSelector:
+    matchLabels:
+      app: agent-worker
+  policyTypes: [Egress]
+  egress:
+    - to: []                       # DNS
+      ports:
+        - { protocol: UDP, port: 53 }
+        - { protocol: TCP, port: 53 }
+    - to:                          # control plane (label the CP pods app=control-plane)
+        - podSelector:
+            matchLabels: { app: control-plane }
+      ports:
+        - { protocol: TCP, port: 9090 }
+        - { protocol: TCP, port: 8080 }
+    - to:                          # LiteLLM proxy (label app=litellm)
+        - podSelector:
+            matchLabels: { app: litellm }
+      ports:
+        - { protocol: TCP, port: 4000 }
+  # everything else denied. Add explicit allows for approved MCP/tool egress per org.

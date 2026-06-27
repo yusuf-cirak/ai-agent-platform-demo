@@ -11,6 +11,7 @@ import (
 
 	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/rest"
@@ -59,6 +60,9 @@ func loadConfig() (*rest.Config, error) {
 	}
 	return clientcmd.BuildConfigFromFlags("", kubeconfig)
 }
+
+func ptrBool(b bool) *bool    { return &b }
+func ptrInt64(i int64) *int64 { return &i }
 
 func jobName(sessionID string) string {
 	short := strings.ReplaceAll(sessionID, "-", "")
@@ -112,14 +116,42 @@ func (l *Launcher) LaunchWorker(ctx context.Context, sessionID, workID, task, ag
 				ObjectMeta: metav1.ObjectMeta{Labels: map[string]string{"app": "agent-worker"}},
 				Spec: corev1.PodSpec{
 					RestartPolicy: corev1.RestartPolicyNever,
+					SecurityContext: &corev1.PodSecurityContext{
+						RunAsNonRoot:   ptrBool(true),
+						RunAsUser:      ptrInt64(1000),
+						FSGroup:        ptrInt64(1000),
+						SeccompProfile: &corev1.SeccompProfile{Type: corev1.SeccompProfileTypeRuntimeDefault},
+					},
+					Volumes: []corev1.Volume{
+						{Name: "tmp", VolumeSource: corev1.VolumeSource{EmptyDir: &corev1.EmptyDirVolumeSource{}}},
+						{Name: "workspace", VolumeSource: corev1.VolumeSource{EmptyDir: &corev1.EmptyDirVolumeSource{}}},
+					},
 					Containers: []corev1.Container{{
 						Name:  "worker",
 						Image: l.cfg.Image,
-						// Never: the image is pre-loaded into the node's containerd via
-						// scripts/load_image.sh (ctr import). Docker Desktop's mandatory
-						// registry-mirror can't reach a host registry, so we bypass pulls.
+						// Never: image is pre-loaded into the node containerd via scripts/load_image.sh.
 						ImagePullPolicy: corev1.PullNever,
 						Env:             env,
+						SecurityContext: &corev1.SecurityContext{
+							AllowPrivilegeEscalation: ptrBool(false),
+							ReadOnlyRootFilesystem:   ptrBool(true),
+							RunAsNonRoot:             ptrBool(true),
+							Capabilities:             &corev1.Capabilities{Drop: []corev1.Capability{"ALL"}},
+						},
+						Resources: corev1.ResourceRequirements{
+							Requests: corev1.ResourceList{
+								corev1.ResourceCPU:    resource.MustParse("100m"),
+								corev1.ResourceMemory: resource.MustParse("128Mi"),
+							},
+							Limits: corev1.ResourceList{
+								corev1.ResourceCPU:    resource.MustParse("1"),
+								corev1.ResourceMemory: resource.MustParse("512Mi"),
+							},
+						},
+						VolumeMounts: []corev1.VolumeMount{
+							{Name: "tmp", MountPath: "/tmp"},
+							{Name: "workspace", MountPath: "/workspace"},
+						},
 					}},
 				},
 			},
