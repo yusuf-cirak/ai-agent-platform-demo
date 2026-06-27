@@ -23,25 +23,7 @@ import (
 	"aapcp/web"
 
 	"google.golang.org/grpc"
-	"google.golang.org/grpc/codes"
-	"google.golang.org/grpc/metadata"
-	"google.golang.org/grpc/status"
 )
-
-// workerAuthInterceptor gates Register (which hands out session assignments) behind a
-// shared secret when WORKER_TOKEN is set. Empty token = open (keyless dev). Other RPCs
-// are unaffected. NOTE: plaintext transport — pair with TLS/mTLS for real deployments.
-func workerAuthInterceptor(token string) grpc.UnaryServerInterceptor {
-	return func(ctx context.Context, req any, info *grpc.UnaryServerInfo, handler grpc.UnaryHandler) (any, error) {
-		if token != "" && info.FullMethod == "/runtime.Runtime/Register" {
-			md, _ := metadata.FromIncomingContext(ctx)
-			if t := md.Get("x-worker-token"); len(t) == 0 || t[0] != token {
-				return nil, status.Error(codes.Unauthenticated, "invalid worker token")
-			}
-		}
-		return handler(ctx, req)
-	}
-}
 
 func must(fsys fs.FS, err error) fs.FS {
 	if err != nil {
@@ -101,7 +83,8 @@ func main() {
 	if err != nil {
 		log.Fatalf("listen grpc: %v", err)
 	}
-	gs := grpc.NewServer(grpc.UnaryInterceptor(workerAuthInterceptor(env("WORKER_TOKEN", ""))))
+	authmw := runtimesvc.NewAuth(st, env("WORKER_AUTH", "") == "1") // per-pod token auth (opt-in)
+	gs := grpc.NewServer(grpc.UnaryInterceptor(authmw.Unary), grpc.StreamInterceptor(authmw.Stream))
 	rtServer := runtimesvc.NewServer(st, router, broker, reaper, embed.Default()) // events→Redis; agent/kb over gRPC
 	warmPool := pool.New() // pre-warmed workers Register here; empty pool -> sessions fall back to Jobs
 	rtServer.SetPool(warmPool)

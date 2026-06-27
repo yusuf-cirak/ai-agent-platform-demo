@@ -117,6 +117,18 @@ CREATE TABLE IF NOT EXISTS loop_tasks (
 -- agents can record an outcome on their task (update_task tool)
 ALTER TABLE loop_tasks ADD COLUMN IF NOT EXISTS result TEXT NOT NULL DEFAULT '';
 
+-- per-pod worker auth tokens. Issued at launch, carry {loop_id}-{pod_id}, validated
+-- on every worker request, soft-deleted (revoked_at) when the session ends.
+CREATE TABLE IF NOT EXISTS worker_tokens (
+    token      TEXT PRIMARY KEY,
+    loop_id    TEXT NOT NULL,
+    pod_id     TEXT NOT NULL,
+    session_id TEXT NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    revoked_at TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS worker_tokens_session ON worker_tokens(session_id);
+
 -- governance settings (one row per org)
 CREATE TABLE IF NOT EXISTS org_settings (
     org_id      UUID PRIMARY KEY REFERENCES organizations(id),

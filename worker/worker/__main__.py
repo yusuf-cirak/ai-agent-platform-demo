@@ -40,6 +40,8 @@ def _await_assignment() -> None:
         os.environ["GATE"] = "1"
     if a.loop_prompt:
         os.environ["LOOP_PROMPT"] = a.loop_prompt
+    if a.token:  # per-pod auth token for all subsequent session calls
+        os.environ["WORKER_TOKEN"] = a.token
 
 
 def main() -> int:

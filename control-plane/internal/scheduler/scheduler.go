@@ -28,6 +28,7 @@ type Store interface {
 	UpstreamSummaries(ctx context.Context, dependsOn []string) ([]string, error)
 	TaskForSession(ctx context.Context, sessionID string) (taskID, workID string, err error)
 	LoopCounts(ctx context.Context, workID string) (pending, running, done, failed int, err error)
+	IssueWorkerToken(ctx context.Context, loopID, podID, sessionID string) (string, error)
 }
 
 type Scheduler struct {
@@ -82,9 +83,10 @@ func (sc *Scheduler) advance(ctx context.Context, workID string) {
 			continue
 		}
 		_ = sc.store.SetTaskStatus(ctx, t.ID, "running")
+		token, _ := sc.store.IssueWorkerToken(ctx, workID, sid, sid)
 		_, err = sc.launcher.LaunchWorker(ctx, k8s.LaunchSpec{
 			SessionID: sid, WorkID: workID, Task: task, AgentID: t.AgentID,
-			Gate: settings.GateAll, LoopPrompt: settings.EffectiveLoopPrompt()})
+			Gate: settings.GateAll, LoopPrompt: settings.EffectiveLoopPrompt(), Token: token})
 		if err != nil {
 			log.Printf("scheduler launch %s: %v", t.ID, err)
 			_ = sc.store.SetTaskStatus(ctx, t.ID, "failed")

@@ -86,6 +86,7 @@ type LaunchSpec struct {
 	Chat       bool
 	Gate       bool
 	LoopPrompt string // base loop system prompt, injected as LOOP_PROMPT env
+	Token      string // per-pod auth token, injected as WORKER_TOKEN env
 }
 
 func (l *Launcher) LaunchWorker(ctx context.Context, spec LaunchSpec) (string, error) {
@@ -115,6 +116,9 @@ func (l *Launcher) LaunchWorker(ctx context.Context, spec LaunchSpec) (string, e
 	}
 	if spec.LoopPrompt != "" {
 		env = append(env, corev1.EnvVar{Name: "LOOP_PROMPT", Value: spec.LoopPrompt})
+	}
+	if spec.Token != "" {
+		env = append(env, corev1.EnvVar{Name: "WORKER_TOKEN", Value: spec.Token})
 	}
 	if l.cfg.LiteLLMURL != "" {
 		env = append(env, corev1.EnvVar{Name: "LITELLM_URL", Value: l.cfg.LiteLLMURL})

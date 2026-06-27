@@ -14,6 +14,7 @@ import (
 
 type Store interface {
 	CreateSession(ctx context.Context, workID, task, agentID string) (string, error)
+	IssueWorkerToken(ctx context.Context, loopID, podID, sessionID string) (string, error)
 	ListEvents(ctx context.Context, sessionID string, afterSeq int64) ([]*pb.Event, error)
 	SearchMemory(ctx context.Context, embedding []float64, k int) ([]store.MemoryHit, error)
 	// agents
@@ -151,16 +152,18 @@ func (a *API) createSession(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	resp := map[string]string{"session_id": id, "work_id": body.WorkID}
+	// Per-pod auth token (loop_id-pod_id-...), validated on every worker request.
+	token, _ := a.store.IssueWorkerToken(r.Context(), body.WorkID, id, id)
 	// Prefer a pre-warmed worker (no cold start); fall back to launching a fresh Job.
 	asg := &pb.Assignment{SessionId: id, Task: body.Task, AgentId: body.AgentID,
-		Chat: body.Chat, Gate: settings.GateAll, LoopPrompt: settings.EffectiveLoopPrompt()}
+		Chat: body.Chat, Gate: settings.GateAll, LoopPrompt: settings.EffectiveLoopPrompt(), Token: token}
 	switch {
 	case a.pool != nil && a.pool.Assign(asg):
 		resp["worker"] = "pool"
 	case a.launcher != nil:
 		job, err := a.launcher.LaunchWorker(r.Context(), k8s.LaunchSpec{
 			SessionID: id, WorkID: body.WorkID, Task: body.Task, AgentID: body.AgentID,
-			Chat: body.Chat, Gate: settings.GateAll, LoopPrompt: settings.EffectiveLoopPrompt()})
+			Chat: body.Chat, Gate: settings.GateAll, LoopPrompt: settings.EffectiveLoopPrompt(), Token: token})
 		if err != nil {
 			http.Error(w, "launch worker: "+err.Error(), http.StatusInternalServerError)
 			return

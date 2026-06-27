@@ -26,6 +26,7 @@ message Assignment {
   bool   chat        = 4;
   bool   gate        = 5;
   string loop_prompt = 6;
+  string token       = 7;  // per-pod auth token the worker sends on every request
 }
 
 message UpdateTaskRequest {

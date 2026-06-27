@@ -33,6 +33,8 @@ type Store interface {
 	ListEvents(ctx context.Context, sessionID string, afterSeq int64) ([]*pb.Event, error)
 	TaskForSession(ctx context.Context, sessionID string) (taskID, workID string, err error)
 	SetTaskResult(ctx context.Context, taskID, status, result string) error
+	ValidWorkerToken(ctx context.Context, token string) bool
+	RevokeWorkerToken(ctx context.Context, sessionID string) error
 }
 
 // Advancer advances a Work's task DAG when a task session ends (scheduler). nil
@@ -238,6 +240,7 @@ func (s *Server) recvLoop(ctx context.Context, stream pb.Runtime_SessionServer, 
 // onTerminal: data is persisted (terminal event committed), so it's safe to
 // advance the work DAG and reap the pod.
 func (s *Server) onTerminal(sessionID, status string) {
+	_ = s.store.RevokeWorkerToken(context.Background(), sessionID) // work done -> soft-delete the pod's token
 	if s.advancer != nil {
 		go s.advancer.OnSessionTerminal(context.Background(), sessionID, status)
 	}

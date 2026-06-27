@@ -27,7 +27,8 @@ def _stub() -> rgrpc.RuntimeStub:
     if not addr:
         print("CONTROL_PLANE_ADDR not set", file=sys.stderr)
         sys.exit(2)
-    return rgrpc.RuntimeStub(grpc.insecure_channel(addr))
+    from . import authchan
+    return rgrpc.RuntimeStub(authchan.channel(addr))
 
 
 def _agent_cfg():

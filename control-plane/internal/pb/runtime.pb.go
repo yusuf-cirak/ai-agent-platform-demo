@@ -73,6 +73,7 @@ type Assignment struct {
 	Chat          bool                   `protobuf:"varint,4,opt,name=chat,proto3" json:"chat,omitempty"`
 	Gate          bool                   `protobuf:"varint,5,opt,name=gate,proto3" json:"gate,omitempty"`
 	LoopPrompt    string                 `protobuf:"bytes,6,opt,name=loop_prompt,json=loopPrompt,proto3" json:"loop_prompt,omitempty"`
+	Token         string                 `protobuf:"bytes,7,opt,name=token,proto3" json:"token,omitempty"` // per-pod auth token the worker sends on every request
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -145,6 +146,13 @@ func (x *Assignment) GetGate() bool {
 func (x *Assignment) GetLoopPrompt() string {
 	if x != nil {
 		return x.LoopPrompt
+	}
+	return ""
+}
+
+func (x *Assignment) GetToken() string {
+	if x != nil {
+		return x.Token
 	}
 	return ""
 }
@@ -1071,7 +1079,7 @@ const file_runtime_proto_rawDesc = "" +
 	"\n" +
 	"\rruntime.proto\x12\aruntime\".\n" +
 	"\x0fRegisterRequest\x12\x1b\n" +
-	"\tworker_id\x18\x01 \x01(\tR\bworkerId\"\xa3\x01\n" +
+	"\tworker_id\x18\x01 \x01(\tR\bworkerId\"\xb9\x01\n" +
 	"\n" +
 	"Assignment\x12\x1d\n" +
 	"\n" +
@@ -1081,7 +1089,8 @@ const file_runtime_proto_rawDesc = "" +
 	"\x04chat\x18\x04 \x01(\bR\x04chat\x12\x12\n" +
 	"\x04gate\x18\x05 \x01(\bR\x04gate\x12\x1f\n" +
 	"\vloop_prompt\x18\x06 \x01(\tR\n" +
-	"loopPrompt\"b\n" +
+	"loopPrompt\x12\x14\n" +
+	"\x05token\x18\a \x01(\tR\x05token\"b\n" +
 	"\x11UpdateTaskRequest\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x12\x16\n" +

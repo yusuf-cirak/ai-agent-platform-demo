@@ -21,7 +21,8 @@ from .pb import runtime_pb2_grpc as rgrpc
 
 class GrpcSession:
     def __init__(self, addr: str, session_id: str, work_id: str, store=None) -> None:
-        self._channel = grpc.insecure_channel(addr)
+        from . import authchan
+        self._channel = authchan.channel(addr)  # attaches WORKER_TOKEN to every call
         self._stub = rgrpc.RuntimeStub(self._channel)
         self._session_id = session_id
         self._work_id = work_id
