@@ -13,6 +13,17 @@ import urllib.request
 from typing import Any
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """SSRF hardening: a stored-safe MCP URL must not be able to 302 the worker
+    into the internal network (e.g. cloud metadata). Block all redirects."""
+
+    def redirect_request(self, *a, **k):
+        return None
+
+
+_opener = urllib.request.build_opener(_NoRedirect())
+
+
 def _parse(body: str, ctype: str) -> dict:
     if "event-stream" in ctype:  # take the first SSE data frame
         for line in body.splitlines():
@@ -40,7 +51,7 @@ class MCPClient:
         if self.session_id:
             headers["Mcp-Session-Id"] = self.session_id
         req = urllib.request.Request(self.url, data=json.dumps(payload).encode(), headers=headers, method="POST")
-        with urllib.request.urlopen(req, timeout=20) as r:  # noqa: S310
+        with _opener.open(req, timeout=20) as r:  # noqa: S310 (redirects disabled above)
             sid = r.headers.get("Mcp-Session-Id")
             if sid:
                 self.session_id = sid
