@@ -62,7 +62,23 @@ def _tool_search_kb(args: dict[str, Any]) -> Any:
     return {"hits": _kb_search(args.get("query", ""), int(args.get("k", 4)))}
 
 
-REGISTRY: dict[str, ToolFn] = {"search": _tool_search, "calc": _tool_calc, "search_kb": _tool_search_kb}
+# update_task closes the agent's own work_task (outcome). Wired to the gRPC session.
+_task_updater: Callable[[str, str], bool] | None = None
+
+
+def set_task_updater(fn: Callable[[str, str], bool] | None) -> None:
+    global _task_updater
+    _task_updater = fn
+
+
+def _tool_update_task(args: dict[str, Any]) -> Any:
+    if _task_updater is None:
+        return {"ok": False, "note": "no task bound to this session"}
+    return {"ok": _task_updater(args.get("status", "completed"), args.get("result", ""))}
+
+
+REGISTRY: dict[str, ToolFn] = {"search": _tool_search, "calc": _tool_calc,
+                               "search_kb": _tool_search_kb, "update_task": _tool_update_task}
 
 # OpenAI function-calling schemas, exposed to the LLM per the agent's bound tools.
 SCHEMAS: dict[str, dict] = {
@@ -77,6 +93,13 @@ SCHEMAS: dict[str, dict] = {
         "parameters": {"type": "object", "properties": {
             "query": {"type": "string"}, "k": {"type": "integer", "description": "max results"}},
             "required": ["query"]}}},
+    "update_task": {"type": "function", "function": {
+        "name": "update_task",
+        "description": "Record the outcome of your task: set its status and a result summary.",
+        "parameters": {"type": "object", "properties": {
+            "status": {"type": "string", "enum": ["completed", "failed"]},
+            "result": {"type": "string"}},
+            "required": ["status", "result"]}}},
     "ask_user": {"type": "function", "function": {
         "name": "ask_user",
         "description": "Ask the human a question with choices and wait for their selection. Use when you need a decision or clarification.",

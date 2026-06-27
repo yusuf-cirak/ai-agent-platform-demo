@@ -80,6 +80,10 @@ class GrpcSession:
         return [{"seq": e.seq, "type": e.type, "payload": json.loads(e.payload or "{}"), "ts": e.ts}
                 for e in h.events]
 
+    def update_task(self, status: str, result: str) -> bool:
+        resp = self._stub.UpdateTask(rpb.UpdateTaskRequest(session_id=self._session_id, status=status, result=result))
+        return resp.ok
+
     # --- EventSink ---
     def emit(self, event: Event) -> None:
         self._send_q.put(rpb.Event(

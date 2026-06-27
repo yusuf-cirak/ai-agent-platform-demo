@@ -187,7 +187,8 @@ def _run_agentic(task, emitter, control, injected, *, system_prompt, model, tool
             {"role": "system", "content": system_prompt or "You are a helpful agent. Use tools when useful."},
             {"role": "user", "content": task},
         ]
-    offered = tool_names + (["ask_user"] if "ask_user" not in tool_names else [])  # always allow asking the human
+    # always offer the human-interaction + task-outcome primitives
+    offered = tool_names + [t for t in ("ask_user", "update_task") if t not in tool_names]
     schemas = tools.schemas_for(offered)
     if not resume:
         emitter.emit(EventType.PLAN_CREATED, {"model": model, "tools": offered})

@@ -62,6 +62,11 @@ class RuntimeStub:
                 request_serializer=runtime__pb2.SessionRef.SerializeToString,
                 response_deserializer=runtime__pb2.History.FromString,
                 _registered_method=True)
+        self.UpdateTask = channel.unary_unary(
+                '/runtime.Runtime/UpdateTask',
+                request_serializer=runtime__pb2.UpdateTaskRequest.SerializeToString,
+                response_deserializer=runtime__pb2.UpdateTaskResponse.FromString,
+                _registered_method=True)
 
 
 class RuntimeServicer:
@@ -103,6 +108,13 @@ class RuntimeServicer:
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
+    def UpdateTask(self, request, context):
+        """agent closes its work_task
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
 
 def add_RuntimeServicer_to_server(servicer, server):
     rpc_method_handlers = {
@@ -130,6 +142,11 @@ def add_RuntimeServicer_to_server(servicer, server):
                     servicer.GetHistory,
                     request_deserializer=runtime__pb2.SessionRef.FromString,
                     response_serializer=runtime__pb2.History.SerializeToString,
+            ),
+            'UpdateTask': grpc.unary_unary_rpc_method_handler(
+                    servicer.UpdateTask,
+                    request_deserializer=runtime__pb2.UpdateTaskRequest.FromString,
+                    response_serializer=runtime__pb2.UpdateTaskResponse.SerializeToString,
             ),
     }
     generic_handler = grpc.method_handlers_generic_handler(
@@ -270,6 +287,33 @@ class Runtime:
             '/runtime.Runtime/GetHistory',
             runtime__pb2.SessionRef.SerializeToString,
             runtime__pb2.History.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def UpdateTask(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/runtime.Runtime/UpdateTask',
+            runtime__pb2.UpdateTaskRequest.SerializeToString,
+            runtime__pb2.UpdateTaskResponse.FromString,
             options,
             channel_credentials,
             insecure,

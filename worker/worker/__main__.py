@@ -31,6 +31,7 @@ def main() -> int:
         session.start()
         sink = LocalFirstSink(store, session)
         control = session
+        tools.set_task_updater(lambda status, result: session.update_task(status, result))
     else:
         sink = LocalFirstSink(store, StdoutSink())
         control = NullChannel()

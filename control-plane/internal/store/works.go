@@ -55,6 +55,12 @@ func (s *Store) SetTaskStatus(ctx context.Context, taskID, status string) error 
 	return err
 }
 
+// SetTaskResult records the agent's outcome on its task (status + result text).
+func (s *Store) SetTaskResult(ctx context.Context, taskID, status, result string) error {
+	_, err := s.pool.Exec(ctx, `UPDATE work_tasks SET status=$2, result=$3 WHERE id=$1`, taskID, status, result)
+	return err
+}
+
 func (s *Store) GetWork(ctx context.Context, workID string) (*Work, error) {
 	w := &Work{}
 	if err := s.pool.QueryRow(ctx, `SELECT id, org_id, goal, status FROM works WHERE id=$1`, workID).

@@ -24,7 +24,7 @@ _sym_db = _symbol_database.Default()
 
 
 
-DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\rruntime.proto\x12\x07runtime\" \n\nSessionRef\x12\x12\n\nsession_id\x18\x01 \x01(\t\")\n\x07History\x12\x1e\n\x06\x65vents\x18\x01 \x03(\x0b\x32\x0e.runtime.Event\"!\n\x0bPermRequest\x12\x12\n\nsession_id\x18\x01 \x01(\t\"+\n\x08PermRule\x12\x0e\n\x06\x65\x66\x66\x65\x63t\x18\x01 \x01(\t\x12\x0f\n\x07pattern\x18\x02 \x01(\t\"<\n\nPermConfig\x12\x0c\n\x04mode\x18\x01 \x01(\t\x12 \n\x05rules\x18\x02 \x03(\x0b\x32\x11.runtime.PermRule\"#\n\x0fGetAgentRequest\x12\x10\n\x08\x61gent_id\x18\x01 \x01(\t\"9\n\tMcpServer\x12\x0c\n\x04name\x18\x01 \x01(\t\x12\x0b\n\x03url\x18\x02 \x01(\t\x12\x11\n\ttransport\x18\x03 \x01(\t\"\x98\x01\n\x0b\x41gentConfig\x12\n\n\x02id\x18\x01 \x01(\t\x12\x0c\n\x04name\x18\x02 \x01(\t\x12\x15\n\rsystem_prompt\x18\x03 \x01(\t\x12\r\n\x05model\x18\x04 \x01(\t\x12\r\n\x05tools\x18\x05 \x03(\t\x12\x11\n\tknowledge\x18\x06 \x03(\t\x12\'\n\x0bmcp_servers\x18\x07 \x03(\x0b\x32\x12.runtime.McpServer\"B\n\x16SearchKnowledgeRequest\x12\x0e\n\x06kb_ids\x18\x01 \x03(\t\x12\r\n\x05query\x18\x02 \x01(\t\x12\t\n\x01k\x18\x03 \x01(\x05\"H\n\x04KHit\x12\x0f\n\x07\x63ontent\x18\x01 \x01(\t\x12\x10\n\x08\x64istance\x18\x02 \x01(\x01\x12\r\n\x05kb_id\x18\x03 \x01(\t\x12\x0e\n\x06\x64oc_id\x18\x04 \x01(\t\"6\n\x17SearchKnowledgeResponse\x12\x1b\n\x04hits\x18\x01 \x03(\x0b\x32\r.runtime.KHit\"d\n\x05\x45vent\x12\x12\n\nsession_id\x18\x01 \x01(\t\x12\x0f\n\x07work_id\x18\x02 \x01(\t\x12\x0b\n\x03seq\x18\x03 \x01(\x03\x12\x0c\n\x04type\x18\x04 \x01(\t\x12\x0f\n\x07payload\x18\x05 \x01(\t\x12\n\n\x02ts\x18\x06 \x01(\x01\"(\n\x07\x43ommand\x12\x0c\n\x04type\x18\x01 \x01(\t\x12\x0f\n\x07payload\x18\x02 \x01(\t2\xbe\x02\n\x07Runtime\x12/\n\x07Session\x12\x0e.runtime.Event\x1a\x10.runtime.Command(\x01\x30\x01\x12:\n\x08GetAgent\x12\x18.runtime.GetAgentRequest\x1a\x14.runtime.AgentConfig\x12T\n\x0fSearchKnowledge\x12\x1f.runtime.SearchKnowledgeRequest\x1a .runtime.SearchKnowledgeResponse\x12;\n\x0eGetPermissions\x12\x14.runtime.PermRequest\x1a\x13.runtime.PermConfig\x12\x33\n\nGetHistory\x12\x13.runtime.SessionRef\x1a\x10.runtime.HistoryB\x16Z\x14\x61\x61pcp/internal/pb;pbb\x06proto3')
+DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\rruntime.proto\x12\x07runtime\"G\n\x11UpdateTaskRequest\x12\x12\n\nsession_id\x18\x01 \x01(\t\x12\x0e\n\x06status\x18\x02 \x01(\t\x12\x0e\n\x06result\x18\x03 \x01(\t\" \n\x12UpdateTaskResponse\x12\n\n\x02ok\x18\x01 \x01(\x08\" \n\nSessionRef\x12\x12\n\nsession_id\x18\x01 \x01(\t\")\n\x07History\x12\x1e\n\x06\x65vents\x18\x01 \x03(\x0b\x32\x0e.runtime.Event\"!\n\x0bPermRequest\x12\x12\n\nsession_id\x18\x01 \x01(\t\"+\n\x08PermRule\x12\x0e\n\x06\x65\x66\x66\x65\x63t\x18\x01 \x01(\t\x12\x0f\n\x07pattern\x18\x02 \x01(\t\"<\n\nPermConfig\x12\x0c\n\x04mode\x18\x01 \x01(\t\x12 \n\x05rules\x18\x02 \x03(\x0b\x32\x11.runtime.PermRule\"#\n\x0fGetAgentRequest\x12\x10\n\x08\x61gent_id\x18\x01 \x01(\t\"9\n\tMcpServer\x12\x0c\n\x04name\x18\x01 \x01(\t\x12\x0b\n\x03url\x18\x02 \x01(\t\x12\x11\n\ttransport\x18\x03 \x01(\t\"\x98\x01\n\x0b\x41gentConfig\x12\n\n\x02id\x18\x01 \x01(\t\x12\x0c\n\x04name\x18\x02 \x01(\t\x12\x15\n\rsystem_prompt\x18\x03 \x01(\t\x12\r\n\x05model\x18\x04 \x01(\t\x12\r\n\x05tools\x18\x05 \x03(\t\x12\x11\n\tknowledge\x18\x06 \x03(\t\x12\'\n\x0bmcp_servers\x18\x07 \x03(\x0b\x32\x12.runtime.McpServer\"B\n\x16SearchKnowledgeRequest\x12\x0e\n\x06kb_ids\x18\x01 \x03(\t\x12\r\n\x05query\x18\x02 \x01(\t\x12\t\n\x01k\x18\x03 \x01(\x05\"H\n\x04KHit\x12\x0f\n\x07\x63ontent\x18\x01 \x01(\t\x12\x10\n\x08\x64istance\x18\x02 \x01(\x01\x12\r\n\x05kb_id\x18\x03 \x01(\t\x12\x0e\n\x06\x64oc_id\x18\x04 \x01(\t\"6\n\x17SearchKnowledgeResponse\x12\x1b\n\x04hits\x18\x01 \x03(\x0b\x32\r.runtime.KHit\"d\n\x05\x45vent\x12\x12\n\nsession_id\x18\x01 \x01(\t\x12\x0f\n\x07work_id\x18\x02 \x01(\t\x12\x0b\n\x03seq\x18\x03 \x01(\x03\x12\x0c\n\x04type\x18\x04 \x01(\t\x12\x0f\n\x07payload\x18\x05 \x01(\t\x12\n\n\x02ts\x18\x06 \x01(\x01\"(\n\x07\x43ommand\x12\x0c\n\x04type\x18\x01 \x01(\t\x12\x0f\n\x07payload\x18\x02 \x01(\t2\x85\x03\n\x07Runtime\x12/\n\x07Session\x12\x0e.runtime.Event\x1a\x10.runtime.Command(\x01\x30\x01\x12:\n\x08GetAgent\x12\x18.runtime.GetAgentRequest\x1a\x14.runtime.AgentConfig\x12T\n\x0fSearchKnowledge\x12\x1f.runtime.SearchKnowledgeRequest\x1a .runtime.SearchKnowledgeResponse\x12;\n\x0eGetPermissions\x12\x14.runtime.PermRequest\x1a\x13.runtime.PermConfig\x12\x33\n\nGetHistory\x12\x13.runtime.SessionRef\x1a\x10.runtime.History\x12\x45\n\nUpdateTask\x12\x1a.runtime.UpdateTaskRequest\x1a\x1b.runtime.UpdateTaskResponseB\x16Z\x14\x61\x61pcp/internal/pb;pbb\x06proto3')
 
 _globals = globals()
 _builder.BuildMessageAndEnumDescriptors(DESCRIPTOR, _globals)
@@ -32,32 +32,36 @@ _builder.BuildTopDescriptorsAndMessages(DESCRIPTOR, 'runtime_pb2', _globals)
 if not _descriptor._USE_C_DESCRIPTORS:
   _globals['DESCRIPTOR']._loaded_options = None
   _globals['DESCRIPTOR']._serialized_options = b'Z\024aapcp/internal/pb;pb'
-  _globals['_SESSIONREF']._serialized_start=26
-  _globals['_SESSIONREF']._serialized_end=58
-  _globals['_HISTORY']._serialized_start=60
-  _globals['_HISTORY']._serialized_end=101
-  _globals['_PERMREQUEST']._serialized_start=103
-  _globals['_PERMREQUEST']._serialized_end=136
-  _globals['_PERMRULE']._serialized_start=138
-  _globals['_PERMRULE']._serialized_end=181
-  _globals['_PERMCONFIG']._serialized_start=183
-  _globals['_PERMCONFIG']._serialized_end=243
-  _globals['_GETAGENTREQUEST']._serialized_start=245
-  _globals['_GETAGENTREQUEST']._serialized_end=280
-  _globals['_MCPSERVER']._serialized_start=282
-  _globals['_MCPSERVER']._serialized_end=339
-  _globals['_AGENTCONFIG']._serialized_start=342
-  _globals['_AGENTCONFIG']._serialized_end=494
-  _globals['_SEARCHKNOWLEDGEREQUEST']._serialized_start=496
-  _globals['_SEARCHKNOWLEDGEREQUEST']._serialized_end=562
-  _globals['_KHIT']._serialized_start=564
-  _globals['_KHIT']._serialized_end=636
-  _globals['_SEARCHKNOWLEDGERESPONSE']._serialized_start=638
-  _globals['_SEARCHKNOWLEDGERESPONSE']._serialized_end=692
-  _globals['_EVENT']._serialized_start=694
-  _globals['_EVENT']._serialized_end=794
-  _globals['_COMMAND']._serialized_start=796
-  _globals['_COMMAND']._serialized_end=836
-  _globals['_RUNTIME']._serialized_start=839
-  _globals['_RUNTIME']._serialized_end=1157
+  _globals['_UPDATETASKREQUEST']._serialized_start=26
+  _globals['_UPDATETASKREQUEST']._serialized_end=97
+  _globals['_UPDATETASKRESPONSE']._serialized_start=99
+  _globals['_UPDATETASKRESPONSE']._serialized_end=131
+  _globals['_SESSIONREF']._serialized_start=133
+  _globals['_SESSIONREF']._serialized_end=165
+  _globals['_HISTORY']._serialized_start=167
+  _globals['_HISTORY']._serialized_end=208
+  _globals['_PERMREQUEST']._serialized_start=210
+  _globals['_PERMREQUEST']._serialized_end=243
+  _globals['_PERMRULE']._serialized_start=245
+  _globals['_PERMRULE']._serialized_end=288
+  _globals['_PERMCONFIG']._serialized_start=290
+  _globals['_PERMCONFIG']._serialized_end=350
+  _globals['_GETAGENTREQUEST']._serialized_start=352
+  _globals['_GETAGENTREQUEST']._serialized_end=387
+  _globals['_MCPSERVER']._serialized_start=389
+  _globals['_MCPSERVER']._serialized_end=446
+  _globals['_AGENTCONFIG']._serialized_start=449
+  _globals['_AGENTCONFIG']._serialized_end=601
+  _globals['_SEARCHKNOWLEDGEREQUEST']._serialized_start=603
+  _globals['_SEARCHKNOWLEDGEREQUEST']._serialized_end=669
+  _globals['_KHIT']._serialized_start=671
+  _globals['_KHIT']._serialized_end=743
+  _globals['_SEARCHKNOWLEDGERESPONSE']._serialized_start=745
+  _globals['_SEARCHKNOWLEDGERESPONSE']._serialized_end=799
+  _globals['_EVENT']._serialized_start=801
+  _globals['_EVENT']._serialized_end=901
+  _globals['_COMMAND']._serialized_start=903
+  _globals['_COMMAND']._serialized_end=943
+  _globals['_RUNTIME']._serialized_start=946
+  _globals['_RUNTIME']._serialized_end=1335
 # @@protoc_insertion_point(module_scope)

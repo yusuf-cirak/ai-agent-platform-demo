@@ -14,7 +14,15 @@ service Runtime {
   rpc SearchKnowledge(SearchKnowledgeRequest) returns (SearchKnowledgeResponse);
   rpc GetPermissions(PermRequest) returns (PermConfig);  // mode + rules for the session
   rpc GetHistory(SessionRef) returns (History);          // event log for crash-resume
+  rpc UpdateTask(UpdateTaskRequest) returns (UpdateTaskResponse);  // agent closes its work_task
 }
+
+message UpdateTaskRequest {
+  string session_id = 1;  // the task is resolved from the session's work_task_id
+  string status     = 2;  // completed | failed | ...
+  string result     = 3;
+}
+message UpdateTaskResponse { bool ok = 1; }
 
 message SessionRef { string session_id = 1; }
 message History { repeated Event events = 1; }

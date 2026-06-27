@@ -24,6 +24,7 @@ const (
 	Runtime_SearchKnowledge_FullMethodName = "/runtime.Runtime/SearchKnowledge"
 	Runtime_GetPermissions_FullMethodName  = "/runtime.Runtime/GetPermissions"
 	Runtime_GetHistory_FullMethodName      = "/runtime.Runtime/GetHistory"
+	Runtime_UpdateTask_FullMethodName      = "/runtime.Runtime/UpdateTask"
 )
 
 // RuntimeClient is the client API for Runtime service.
@@ -40,6 +41,7 @@ type RuntimeClient interface {
 	SearchKnowledge(ctx context.Context, in *SearchKnowledgeRequest, opts ...grpc.CallOption) (*SearchKnowledgeResponse, error)
 	GetPermissions(ctx context.Context, in *PermRequest, opts ...grpc.CallOption) (*PermConfig, error)
 	GetHistory(ctx context.Context, in *SessionRef, opts ...grpc.CallOption) (*History, error)
+	UpdateTask(ctx context.Context, in *UpdateTaskRequest, opts ...grpc.CallOption) (*UpdateTaskResponse, error)
 }
 
 type runtimeClient struct {
@@ -103,6 +105,16 @@ func (c *runtimeClient) GetHistory(ctx context.Context, in *SessionRef, opts ...
 	return out, nil
 }
 
+func (c *runtimeClient) UpdateTask(ctx context.Context, in *UpdateTaskRequest, opts ...grpc.CallOption) (*UpdateTaskResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(UpdateTaskResponse)
+	err := c.cc.Invoke(ctx, Runtime_UpdateTask_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // RuntimeServer is the server API for Runtime service.
 // All implementations must embed UnimplementedRuntimeServer
 // for forward compatibility.
@@ -117,6 +129,7 @@ type RuntimeServer interface {
 	SearchKnowledge(context.Context, *SearchKnowledgeRequest) (*SearchKnowledgeResponse, error)
 	GetPermissions(context.Context, *PermRequest) (*PermConfig, error)
 	GetHistory(context.Context, *SessionRef) (*History, error)
+	UpdateTask(context.Context, *UpdateTaskRequest) (*UpdateTaskResponse, error)
 	mustEmbedUnimplementedRuntimeServer()
 }
 
@@ -141,6 +154,9 @@ func (UnimplementedRuntimeServer) GetPermissions(context.Context, *PermRequest) 
 }
 func (UnimplementedRuntimeServer) GetHistory(context.Context, *SessionRef) (*History, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetHistory not implemented")
+}
+func (UnimplementedRuntimeServer) UpdateTask(context.Context, *UpdateTaskRequest) (*UpdateTaskResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method UpdateTask not implemented")
 }
 func (UnimplementedRuntimeServer) mustEmbedUnimplementedRuntimeServer() {}
 func (UnimplementedRuntimeServer) testEmbeddedByValue()                 {}
@@ -242,6 +258,24 @@ func _Runtime_GetHistory_Handler(srv interface{}, ctx context.Context, dec func(
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Runtime_UpdateTask_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(UpdateTaskRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RuntimeServer).UpdateTask(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Runtime_UpdateTask_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RuntimeServer).UpdateTask(ctx, req.(*UpdateTaskRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // Runtime_ServiceDesc is the grpc.ServiceDesc for Runtime service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -264,6 +298,10 @@ var Runtime_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "GetHistory",
 			Handler:    _Runtime_GetHistory_Handler,
+		},
+		{
+			MethodName: "UpdateTask",
+			Handler:    _Runtime_UpdateTask_Handler,
 		},
 	},
 	Streams: []grpc.StreamDesc{

@@ -31,6 +31,8 @@ type Store interface {
 	GetSettings(ctx context.Context, orgID string) (store.Settings, error)
 	ListRules(ctx context.Context, orgID string) ([]store.PermRule, error)
 	ListEvents(ctx context.Context, sessionID string, afterSeq int64) ([]*pb.Event, error)
+	TaskForSession(ctx context.Context, sessionID string) (taskID, workID string, err error)
+	SetTaskResult(ctx context.Context, taskID, status, result string) error
 }
 
 // Advancer advances a Work's task DAG when a task session ends (scheduler). nil
@@ -77,6 +79,19 @@ func (s *Server) GetAgent(ctx context.Context, req *pb.GetAgentRequest) (*pb.Age
 		cfg.McpServers = append(cfg.McpServers, &pb.McpServer{Name: m.Name, Url: m.URL, Transport: m.Transport})
 	}
 	return cfg, nil
+}
+
+// UpdateTask lets an agent record an outcome on its own work_task (resolved from
+// the session). The DAG is advanced by the session's terminal event, not here.
+func (s *Server) UpdateTask(ctx context.Context, req *pb.UpdateTaskRequest) (*pb.UpdateTaskResponse, error) {
+	taskID, _, err := s.store.TaskForSession(ctx, req.SessionId)
+	if err != nil || taskID == "" {
+		return &pb.UpdateTaskResponse{Ok: false}, nil
+	}
+	if err := s.store.SetTaskResult(ctx, taskID, req.Status, req.Result); err != nil {
+		return nil, err
+	}
+	return &pb.UpdateTaskResponse{Ok: true}, nil
 }
 
 // GetHistory returns the session's event log so a restarted worker can rebuild

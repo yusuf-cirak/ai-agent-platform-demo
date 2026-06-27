@@ -96,6 +96,9 @@ CREATE TABLE IF NOT EXISTS work_tasks (
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
+-- agents can record an outcome on their task (update_task tool)
+ALTER TABLE work_tasks ADD COLUMN IF NOT EXISTS result TEXT NOT NULL DEFAULT '';
+
 -- governance settings (one row per org)
 CREATE TABLE IF NOT EXISTS org_settings (
     org_id      UUID PRIMARY KEY REFERENCES organizations(id),
