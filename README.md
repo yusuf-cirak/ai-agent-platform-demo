@@ -8,11 +8,19 @@ model applied to AI agents: ephemeral game-servers that report to a platform.
 Humans (web/mobile) can join a running session live to watch the step-by-step flow,
 and one controller at a time can intervene (pause / inject / approve tool calls).
 
-## Status: all 8 phases complete and verified
+## Status
 
-See [docs/PROGRESS.md](docs/PROGRESS.md) for per-phase status + verification, and
-[docs/PLAN.md](docs/PLAN.md) for the full design. Read [docs/GOTCHAS.md](docs/GOTCHAS.md)
-before running — there are real environment quirks (Docker Desktop k8s image loading).
+- **Runtime (8 phases):** complete and verified.
+- **AAOP layer (Autonomous AI Organization Platform):** Phase A complete — build agents in
+  a UI, give them knowledge (RAG) + tools, chat with a real LLM (Claude via LiteLLM, 100+
+  models), watch every step live + intervene, and see token/cost on a dashboard. Phase B/C next.
+
+UI pages (served by the control plane): `/` live runtime · `/chat` · `/agents` builder ·
+`/knowledge` RAG · `/dashboard` observability.
+
+See [docs/PROGRESS.md](docs/PROGRESS.md) for per-phase status, [docs/AAOP.md](docs/AAOP.md)
+for the platform design, [docs/PLAN.md](docs/PLAN.md) for the runtime design, and
+[docs/GOTCHAS.md](docs/GOTCHAS.md) before running (Docker Desktop k8s image-loading quirks).
 
 ## Architecture (LoL / GameLift mapping)
 
