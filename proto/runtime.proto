@@ -15,6 +15,17 @@ service Runtime {
   rpc GetPermissions(PermRequest) returns (PermConfig);  // mode + rules for the session
   rpc GetHistory(SessionRef) returns (History);          // event log for crash-resume
   rpc UpdateTask(UpdateTaskRequest) returns (UpdateTaskResponse);  // agent closes its work_task
+  rpc Register(RegisterRequest) returns (Assignment);    // warm pool: block until assigned a session
+}
+
+message RegisterRequest { string worker_id = 1; }
+message Assignment {
+  string session_id  = 1;
+  string task        = 2;
+  string agent_id    = 3;
+  bool   chat        = 4;
+  bool   gate        = 5;
+  string loop_prompt = 6;
 }
 
 message UpdateTaskRequest {

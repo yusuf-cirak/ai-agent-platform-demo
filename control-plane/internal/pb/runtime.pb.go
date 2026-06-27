@@ -21,6 +21,134 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+type RegisterRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	WorkerId      string                 `protobuf:"bytes,1,opt,name=worker_id,json=workerId,proto3" json:"worker_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RegisterRequest) Reset() {
+	*x = RegisterRequest{}
+	mi := &file_runtime_proto_msgTypes[0]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RegisterRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RegisterRequest) ProtoMessage() {}
+
+func (x *RegisterRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_runtime_proto_msgTypes[0]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RegisterRequest.ProtoReflect.Descriptor instead.
+func (*RegisterRequest) Descriptor() ([]byte, []int) {
+	return file_runtime_proto_rawDescGZIP(), []int{0}
+}
+
+func (x *RegisterRequest) GetWorkerId() string {
+	if x != nil {
+		return x.WorkerId
+	}
+	return ""
+}
+
+type Assignment struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	SessionId     string                 `protobuf:"bytes,1,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
+	Task          string                 `protobuf:"bytes,2,opt,name=task,proto3" json:"task,omitempty"`
+	AgentId       string                 `protobuf:"bytes,3,opt,name=agent_id,json=agentId,proto3" json:"agent_id,omitempty"`
+	Chat          bool                   `protobuf:"varint,4,opt,name=chat,proto3" json:"chat,omitempty"`
+	Gate          bool                   `protobuf:"varint,5,opt,name=gate,proto3" json:"gate,omitempty"`
+	LoopPrompt    string                 `protobuf:"bytes,6,opt,name=loop_prompt,json=loopPrompt,proto3" json:"loop_prompt,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Assignment) Reset() {
+	*x = Assignment{}
+	mi := &file_runtime_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Assignment) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Assignment) ProtoMessage() {}
+
+func (x *Assignment) ProtoReflect() protoreflect.Message {
+	mi := &file_runtime_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Assignment.ProtoReflect.Descriptor instead.
+func (*Assignment) Descriptor() ([]byte, []int) {
+	return file_runtime_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *Assignment) GetSessionId() string {
+	if x != nil {
+		return x.SessionId
+	}
+	return ""
+}
+
+func (x *Assignment) GetTask() string {
+	if x != nil {
+		return x.Task
+	}
+	return ""
+}
+
+func (x *Assignment) GetAgentId() string {
+	if x != nil {
+		return x.AgentId
+	}
+	return ""
+}
+
+func (x *Assignment) GetChat() bool {
+	if x != nil {
+		return x.Chat
+	}
+	return false
+}
+
+func (x *Assignment) GetGate() bool {
+	if x != nil {
+		return x.Gate
+	}
+	return false
+}
+
+func (x *Assignment) GetLoopPrompt() string {
+	if x != nil {
+		return x.LoopPrompt
+	}
+	return ""
+}
+
 type UpdateTaskRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	SessionId     string                 `protobuf:"bytes,1,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"` // the task is resolved from the session's work_task_id
@@ -32,7 +160,7 @@ type UpdateTaskRequest struct {
 
 func (x *UpdateTaskRequest) Reset() {
 	*x = UpdateTaskRequest{}
-	mi := &file_runtime_proto_msgTypes[0]
+	mi := &file_runtime_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -44,7 +172,7 @@ func (x *UpdateTaskRequest) String() string {
 func (*UpdateTaskRequest) ProtoMessage() {}
 
 func (x *UpdateTaskRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_proto_msgTypes[0]
+	mi := &file_runtime_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -57,7 +185,7 @@ func (x *UpdateTaskRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateTaskRequest.ProtoReflect.Descriptor instead.
 func (*UpdateTaskRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_proto_rawDescGZIP(), []int{0}
+	return file_runtime_proto_rawDescGZIP(), []int{2}
 }
 
 func (x *UpdateTaskRequest) GetSessionId() string {
@@ -90,7 +218,7 @@ type UpdateTaskResponse struct {
 
 func (x *UpdateTaskResponse) Reset() {
 	*x = UpdateTaskResponse{}
-	mi := &file_runtime_proto_msgTypes[1]
+	mi := &file_runtime_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -102,7 +230,7 @@ func (x *UpdateTaskResponse) String() string {
 func (*UpdateTaskResponse) ProtoMessage() {}
 
 func (x *UpdateTaskResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_proto_msgTypes[1]
+	mi := &file_runtime_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -115,7 +243,7 @@ func (x *UpdateTaskResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateTaskResponse.ProtoReflect.Descriptor instead.
 func (*UpdateTaskResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_proto_rawDescGZIP(), []int{1}
+	return file_runtime_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *UpdateTaskResponse) GetOk() bool {
@@ -134,7 +262,7 @@ type SessionRef struct {
 
 func (x *SessionRef) Reset() {
 	*x = SessionRef{}
-	mi := &file_runtime_proto_msgTypes[2]
+	mi := &file_runtime_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -146,7 +274,7 @@ func (x *SessionRef) String() string {
 func (*SessionRef) ProtoMessage() {}
 
 func (x *SessionRef) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_proto_msgTypes[2]
+	mi := &file_runtime_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -159,7 +287,7 @@ func (x *SessionRef) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SessionRef.ProtoReflect.Descriptor instead.
 func (*SessionRef) Descriptor() ([]byte, []int) {
-	return file_runtime_proto_rawDescGZIP(), []int{2}
+	return file_runtime_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *SessionRef) GetSessionId() string {
@@ -178,7 +306,7 @@ type History struct {
 
 func (x *History) Reset() {
 	*x = History{}
-	mi := &file_runtime_proto_msgTypes[3]
+	mi := &file_runtime_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -190,7 +318,7 @@ func (x *History) String() string {
 func (*History) ProtoMessage() {}
 
 func (x *History) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_proto_msgTypes[3]
+	mi := &file_runtime_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -203,7 +331,7 @@ func (x *History) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use History.ProtoReflect.Descriptor instead.
 func (*History) Descriptor() ([]byte, []int) {
-	return file_runtime_proto_rawDescGZIP(), []int{3}
+	return file_runtime_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *History) GetEvents() []*Event {
@@ -222,7 +350,7 @@ type PermRequest struct {
 
 func (x *PermRequest) Reset() {
 	*x = PermRequest{}
-	mi := &file_runtime_proto_msgTypes[4]
+	mi := &file_runtime_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -234,7 +362,7 @@ func (x *PermRequest) String() string {
 func (*PermRequest) ProtoMessage() {}
 
 func (x *PermRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_proto_msgTypes[4]
+	mi := &file_runtime_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -247,7 +375,7 @@ func (x *PermRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PermRequest.ProtoReflect.Descriptor instead.
 func (*PermRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_proto_rawDescGZIP(), []int{4}
+	return file_runtime_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *PermRequest) GetSessionId() string {
@@ -267,7 +395,7 @@ type PermRule struct {
 
 func (x *PermRule) Reset() {
 	*x = PermRule{}
-	mi := &file_runtime_proto_msgTypes[5]
+	mi := &file_runtime_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -279,7 +407,7 @@ func (x *PermRule) String() string {
 func (*PermRule) ProtoMessage() {}
 
 func (x *PermRule) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_proto_msgTypes[5]
+	mi := &file_runtime_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -292,7 +420,7 @@ func (x *PermRule) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PermRule.ProtoReflect.Descriptor instead.
 func (*PermRule) Descriptor() ([]byte, []int) {
-	return file_runtime_proto_rawDescGZIP(), []int{5}
+	return file_runtime_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *PermRule) GetEffect() string {
@@ -319,7 +447,7 @@ type PermConfig struct {
 
 func (x *PermConfig) Reset() {
 	*x = PermConfig{}
-	mi := &file_runtime_proto_msgTypes[6]
+	mi := &file_runtime_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -331,7 +459,7 @@ func (x *PermConfig) String() string {
 func (*PermConfig) ProtoMessage() {}
 
 func (x *PermConfig) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_proto_msgTypes[6]
+	mi := &file_runtime_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -344,7 +472,7 @@ func (x *PermConfig) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PermConfig.ProtoReflect.Descriptor instead.
 func (*PermConfig) Descriptor() ([]byte, []int) {
-	return file_runtime_proto_rawDescGZIP(), []int{6}
+	return file_runtime_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *PermConfig) GetMode() string {
@@ -370,7 +498,7 @@ type GetAgentRequest struct {
 
 func (x *GetAgentRequest) Reset() {
 	*x = GetAgentRequest{}
-	mi := &file_runtime_proto_msgTypes[7]
+	mi := &file_runtime_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -382,7 +510,7 @@ func (x *GetAgentRequest) String() string {
 func (*GetAgentRequest) ProtoMessage() {}
 
 func (x *GetAgentRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_proto_msgTypes[7]
+	mi := &file_runtime_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -395,7 +523,7 @@ func (x *GetAgentRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetAgentRequest.ProtoReflect.Descriptor instead.
 func (*GetAgentRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_proto_rawDescGZIP(), []int{7}
+	return file_runtime_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *GetAgentRequest) GetAgentId() string {
@@ -416,7 +544,7 @@ type McpServer struct {
 
 func (x *McpServer) Reset() {
 	*x = McpServer{}
-	mi := &file_runtime_proto_msgTypes[8]
+	mi := &file_runtime_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -428,7 +556,7 @@ func (x *McpServer) String() string {
 func (*McpServer) ProtoMessage() {}
 
 func (x *McpServer) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_proto_msgTypes[8]
+	mi := &file_runtime_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -441,7 +569,7 @@ func (x *McpServer) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use McpServer.ProtoReflect.Descriptor instead.
 func (*McpServer) Descriptor() ([]byte, []int) {
-	return file_runtime_proto_rawDescGZIP(), []int{8}
+	return file_runtime_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *McpServer) GetName() string {
@@ -481,7 +609,7 @@ type AgentConfig struct {
 
 func (x *AgentConfig) Reset() {
 	*x = AgentConfig{}
-	mi := &file_runtime_proto_msgTypes[9]
+	mi := &file_runtime_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -493,7 +621,7 @@ func (x *AgentConfig) String() string {
 func (*AgentConfig) ProtoMessage() {}
 
 func (x *AgentConfig) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_proto_msgTypes[9]
+	mi := &file_runtime_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -506,7 +634,7 @@ func (x *AgentConfig) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AgentConfig.ProtoReflect.Descriptor instead.
 func (*AgentConfig) Descriptor() ([]byte, []int) {
-	return file_runtime_proto_rawDescGZIP(), []int{9}
+	return file_runtime_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *AgentConfig) GetId() string {
@@ -576,7 +704,7 @@ type Skill struct {
 
 func (x *Skill) Reset() {
 	*x = Skill{}
-	mi := &file_runtime_proto_msgTypes[10]
+	mi := &file_runtime_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -588,7 +716,7 @@ func (x *Skill) String() string {
 func (*Skill) ProtoMessage() {}
 
 func (x *Skill) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_proto_msgTypes[10]
+	mi := &file_runtime_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -601,7 +729,7 @@ func (x *Skill) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Skill.ProtoReflect.Descriptor instead.
 func (*Skill) Descriptor() ([]byte, []int) {
-	return file_runtime_proto_rawDescGZIP(), []int{10}
+	return file_runtime_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *Skill) GetName() string {
@@ -636,7 +764,7 @@ type SearchKnowledgeRequest struct {
 
 func (x *SearchKnowledgeRequest) Reset() {
 	*x = SearchKnowledgeRequest{}
-	mi := &file_runtime_proto_msgTypes[11]
+	mi := &file_runtime_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -648,7 +776,7 @@ func (x *SearchKnowledgeRequest) String() string {
 func (*SearchKnowledgeRequest) ProtoMessage() {}
 
 func (x *SearchKnowledgeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_proto_msgTypes[11]
+	mi := &file_runtime_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -661,7 +789,7 @@ func (x *SearchKnowledgeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SearchKnowledgeRequest.ProtoReflect.Descriptor instead.
 func (*SearchKnowledgeRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_proto_rawDescGZIP(), []int{11}
+	return file_runtime_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *SearchKnowledgeRequest) GetKbIds() []string {
@@ -697,7 +825,7 @@ type KHit struct {
 
 func (x *KHit) Reset() {
 	*x = KHit{}
-	mi := &file_runtime_proto_msgTypes[12]
+	mi := &file_runtime_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -709,7 +837,7 @@ func (x *KHit) String() string {
 func (*KHit) ProtoMessage() {}
 
 func (x *KHit) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_proto_msgTypes[12]
+	mi := &file_runtime_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -722,7 +850,7 @@ func (x *KHit) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use KHit.ProtoReflect.Descriptor instead.
 func (*KHit) Descriptor() ([]byte, []int) {
-	return file_runtime_proto_rawDescGZIP(), []int{12}
+	return file_runtime_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *KHit) GetContent() string {
@@ -762,7 +890,7 @@ type SearchKnowledgeResponse struct {
 
 func (x *SearchKnowledgeResponse) Reset() {
 	*x = SearchKnowledgeResponse{}
-	mi := &file_runtime_proto_msgTypes[13]
+	mi := &file_runtime_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -774,7 +902,7 @@ func (x *SearchKnowledgeResponse) String() string {
 func (*SearchKnowledgeResponse) ProtoMessage() {}
 
 func (x *SearchKnowledgeResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_proto_msgTypes[13]
+	mi := &file_runtime_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -787,7 +915,7 @@ func (x *SearchKnowledgeResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SearchKnowledgeResponse.ProtoReflect.Descriptor instead.
 func (*SearchKnowledgeResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_proto_rawDescGZIP(), []int{13}
+	return file_runtime_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *SearchKnowledgeResponse) GetHits() []*KHit {
@@ -814,7 +942,7 @@ type Event struct {
 
 func (x *Event) Reset() {
 	*x = Event{}
-	mi := &file_runtime_proto_msgTypes[14]
+	mi := &file_runtime_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -826,7 +954,7 @@ func (x *Event) String() string {
 func (*Event) ProtoMessage() {}
 
 func (x *Event) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_proto_msgTypes[14]
+	mi := &file_runtime_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -839,7 +967,7 @@ func (x *Event) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Event.ProtoReflect.Descriptor instead.
 func (*Event) Descriptor() ([]byte, []int) {
-	return file_runtime_proto_rawDescGZIP(), []int{14}
+	return file_runtime_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *Event) GetSessionId() string {
@@ -895,7 +1023,7 @@ type Command struct {
 
 func (x *Command) Reset() {
 	*x = Command{}
-	mi := &file_runtime_proto_msgTypes[15]
+	mi := &file_runtime_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -907,7 +1035,7 @@ func (x *Command) String() string {
 func (*Command) ProtoMessage() {}
 
 func (x *Command) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_proto_msgTypes[15]
+	mi := &file_runtime_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -920,7 +1048,7 @@ func (x *Command) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Command.ProtoReflect.Descriptor instead.
 func (*Command) Descriptor() ([]byte, []int) {
-	return file_runtime_proto_rawDescGZIP(), []int{15}
+	return file_runtime_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *Command) GetType() string {
@@ -941,7 +1069,19 @@ var File_runtime_proto protoreflect.FileDescriptor
 
 const file_runtime_proto_rawDesc = "" +
 	"\n" +
-	"\rruntime.proto\x12\aruntime\"b\n" +
+	"\rruntime.proto\x12\aruntime\".\n" +
+	"\x0fRegisterRequest\x12\x1b\n" +
+	"\tworker_id\x18\x01 \x01(\tR\bworkerId\"\xa3\x01\n" +
+	"\n" +
+	"Assignment\x12\x1d\n" +
+	"\n" +
+	"session_id\x18\x01 \x01(\tR\tsessionId\x12\x12\n" +
+	"\x04task\x18\x02 \x01(\tR\x04task\x12\x19\n" +
+	"\bagent_id\x18\x03 \x01(\tR\aagentId\x12\x12\n" +
+	"\x04chat\x18\x04 \x01(\bR\x04chat\x12\x12\n" +
+	"\x04gate\x18\x05 \x01(\bR\x04gate\x12\x1f\n" +
+	"\vloop_prompt\x18\x06 \x01(\tR\n" +
+	"loopPrompt\"b\n" +
 	"\x11UpdateTaskRequest\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x12\x16\n" +
@@ -1009,7 +1149,7 @@ const file_runtime_proto_rawDesc = "" +
 	"\x02ts\x18\x06 \x01(\x01R\x02ts\"7\n" +
 	"\aCommand\x12\x12\n" +
 	"\x04type\x18\x01 \x01(\tR\x04type\x12\x18\n" +
-	"\apayload\x18\x02 \x01(\tR\apayload2\x85\x03\n" +
+	"\apayload\x18\x02 \x01(\tR\apayload2\xc0\x03\n" +
 	"\aRuntime\x12/\n" +
 	"\aSession\x12\x0e.runtime.Event\x1a\x10.runtime.Command(\x010\x01\x12:\n" +
 	"\bGetAgent\x12\x18.runtime.GetAgentRequest\x1a\x14.runtime.AgentConfig\x12T\n" +
@@ -1018,7 +1158,8 @@ const file_runtime_proto_rawDesc = "" +
 	"\n" +
 	"GetHistory\x12\x13.runtime.SessionRef\x1a\x10.runtime.History\x12E\n" +
 	"\n" +
-	"UpdateTask\x12\x1a.runtime.UpdateTaskRequest\x1a\x1b.runtime.UpdateTaskResponseB\x16Z\x14aapcp/internal/pb;pbb\x06proto3"
+	"UpdateTask\x12\x1a.runtime.UpdateTaskRequest\x1a\x1b.runtime.UpdateTaskResponse\x129\n" +
+	"\bRegister\x12\x18.runtime.RegisterRequest\x1a\x13.runtime.AssignmentB\x16Z\x14aapcp/internal/pb;pbb\x06proto3"
 
 var (
 	file_runtime_proto_rawDescOnce sync.Once
@@ -1032,47 +1173,51 @@ func file_runtime_proto_rawDescGZIP() []byte {
 	return file_runtime_proto_rawDescData
 }
 
-var file_runtime_proto_msgTypes = make([]protoimpl.MessageInfo, 17)
+var file_runtime_proto_msgTypes = make([]protoimpl.MessageInfo, 19)
 var file_runtime_proto_goTypes = []any{
-	(*UpdateTaskRequest)(nil),       // 0: runtime.UpdateTaskRequest
-	(*UpdateTaskResponse)(nil),      // 1: runtime.UpdateTaskResponse
-	(*SessionRef)(nil),              // 2: runtime.SessionRef
-	(*History)(nil),                 // 3: runtime.History
-	(*PermRequest)(nil),             // 4: runtime.PermRequest
-	(*PermRule)(nil),                // 5: runtime.PermRule
-	(*PermConfig)(nil),              // 6: runtime.PermConfig
-	(*GetAgentRequest)(nil),         // 7: runtime.GetAgentRequest
-	(*McpServer)(nil),               // 8: runtime.McpServer
-	(*AgentConfig)(nil),             // 9: runtime.AgentConfig
-	(*Skill)(nil),                   // 10: runtime.Skill
-	(*SearchKnowledgeRequest)(nil),  // 11: runtime.SearchKnowledgeRequest
-	(*KHit)(nil),                    // 12: runtime.KHit
-	(*SearchKnowledgeResponse)(nil), // 13: runtime.SearchKnowledgeResponse
-	(*Event)(nil),                   // 14: runtime.Event
-	(*Command)(nil),                 // 15: runtime.Command
-	nil,                             // 16: runtime.Skill.ScriptsEntry
+	(*RegisterRequest)(nil),         // 0: runtime.RegisterRequest
+	(*Assignment)(nil),              // 1: runtime.Assignment
+	(*UpdateTaskRequest)(nil),       // 2: runtime.UpdateTaskRequest
+	(*UpdateTaskResponse)(nil),      // 3: runtime.UpdateTaskResponse
+	(*SessionRef)(nil),              // 4: runtime.SessionRef
+	(*History)(nil),                 // 5: runtime.History
+	(*PermRequest)(nil),             // 6: runtime.PermRequest
+	(*PermRule)(nil),                // 7: runtime.PermRule
+	(*PermConfig)(nil),              // 8: runtime.PermConfig
+	(*GetAgentRequest)(nil),         // 9: runtime.GetAgentRequest
+	(*McpServer)(nil),               // 10: runtime.McpServer
+	(*AgentConfig)(nil),             // 11: runtime.AgentConfig
+	(*Skill)(nil),                   // 12: runtime.Skill
+	(*SearchKnowledgeRequest)(nil),  // 13: runtime.SearchKnowledgeRequest
+	(*KHit)(nil),                    // 14: runtime.KHit
+	(*SearchKnowledgeResponse)(nil), // 15: runtime.SearchKnowledgeResponse
+	(*Event)(nil),                   // 16: runtime.Event
+	(*Command)(nil),                 // 17: runtime.Command
+	nil,                             // 18: runtime.Skill.ScriptsEntry
 }
 var file_runtime_proto_depIdxs = []int32{
-	14, // 0: runtime.History.events:type_name -> runtime.Event
-	5,  // 1: runtime.PermConfig.rules:type_name -> runtime.PermRule
-	8,  // 2: runtime.AgentConfig.mcp_servers:type_name -> runtime.McpServer
-	10, // 3: runtime.AgentConfig.skills:type_name -> runtime.Skill
-	16, // 4: runtime.Skill.scripts:type_name -> runtime.Skill.ScriptsEntry
-	12, // 5: runtime.SearchKnowledgeResponse.hits:type_name -> runtime.KHit
-	14, // 6: runtime.Runtime.Session:input_type -> runtime.Event
-	7,  // 7: runtime.Runtime.GetAgent:input_type -> runtime.GetAgentRequest
-	11, // 8: runtime.Runtime.SearchKnowledge:input_type -> runtime.SearchKnowledgeRequest
-	4,  // 9: runtime.Runtime.GetPermissions:input_type -> runtime.PermRequest
-	2,  // 10: runtime.Runtime.GetHistory:input_type -> runtime.SessionRef
-	0,  // 11: runtime.Runtime.UpdateTask:input_type -> runtime.UpdateTaskRequest
-	15, // 12: runtime.Runtime.Session:output_type -> runtime.Command
-	9,  // 13: runtime.Runtime.GetAgent:output_type -> runtime.AgentConfig
-	13, // 14: runtime.Runtime.SearchKnowledge:output_type -> runtime.SearchKnowledgeResponse
-	6,  // 15: runtime.Runtime.GetPermissions:output_type -> runtime.PermConfig
-	3,  // 16: runtime.Runtime.GetHistory:output_type -> runtime.History
-	1,  // 17: runtime.Runtime.UpdateTask:output_type -> runtime.UpdateTaskResponse
-	12, // [12:18] is the sub-list for method output_type
-	6,  // [6:12] is the sub-list for method input_type
+	16, // 0: runtime.History.events:type_name -> runtime.Event
+	7,  // 1: runtime.PermConfig.rules:type_name -> runtime.PermRule
+	10, // 2: runtime.AgentConfig.mcp_servers:type_name -> runtime.McpServer
+	12, // 3: runtime.AgentConfig.skills:type_name -> runtime.Skill
+	18, // 4: runtime.Skill.scripts:type_name -> runtime.Skill.ScriptsEntry
+	14, // 5: runtime.SearchKnowledgeResponse.hits:type_name -> runtime.KHit
+	16, // 6: runtime.Runtime.Session:input_type -> runtime.Event
+	9,  // 7: runtime.Runtime.GetAgent:input_type -> runtime.GetAgentRequest
+	13, // 8: runtime.Runtime.SearchKnowledge:input_type -> runtime.SearchKnowledgeRequest
+	6,  // 9: runtime.Runtime.GetPermissions:input_type -> runtime.PermRequest
+	4,  // 10: runtime.Runtime.GetHistory:input_type -> runtime.SessionRef
+	2,  // 11: runtime.Runtime.UpdateTask:input_type -> runtime.UpdateTaskRequest
+	0,  // 12: runtime.Runtime.Register:input_type -> runtime.RegisterRequest
+	17, // 13: runtime.Runtime.Session:output_type -> runtime.Command
+	11, // 14: runtime.Runtime.GetAgent:output_type -> runtime.AgentConfig
+	15, // 15: runtime.Runtime.SearchKnowledge:output_type -> runtime.SearchKnowledgeResponse
+	8,  // 16: runtime.Runtime.GetPermissions:output_type -> runtime.PermConfig
+	5,  // 17: runtime.Runtime.GetHistory:output_type -> runtime.History
+	3,  // 18: runtime.Runtime.UpdateTask:output_type -> runtime.UpdateTaskResponse
+	1,  // 19: runtime.Runtime.Register:output_type -> runtime.Assignment
+	13, // [13:20] is the sub-list for method output_type
+	6,  // [6:13] is the sub-list for method input_type
 	6,  // [6:6] is the sub-list for extension type_name
 	6,  // [6:6] is the sub-list for extension extendee
 	0,  // [0:6] is the sub-list for field type_name
@@ -1089,7 +1234,7 @@ func file_runtime_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_runtime_proto_rawDesc), len(file_runtime_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   17,
+			NumMessages:   19,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

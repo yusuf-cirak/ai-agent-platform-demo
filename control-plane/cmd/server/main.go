@@ -15,6 +15,7 @@ import (
 	"aapcp/internal/embed"
 	"aapcp/internal/k8s"
 	"aapcp/internal/pb"
+	"aapcp/internal/pool"
 	"aapcp/internal/runtimesvc"
 	"aapcp/internal/scheduler"
 	"aapcp/internal/store"
@@ -84,6 +85,8 @@ func main() {
 	}
 	gs := grpc.NewServer()
 	rtServer := runtimesvc.NewServer(st, router, broker, reaper, embed.Default()) // events→Redis; agent/kb over gRPC
+	warmPool := pool.New() // pre-warmed workers Register here; empty pool -> sessions fall back to Jobs
+	rtServer.SetPool(warmPool)
 	if sched != nil {
 		rtServer.SetAdvancer(sched) // advance the work DAG when a task session ends
 	}
@@ -97,7 +100,7 @@ func main() {
 
 	// HTTP server: REST + WebSocket viewer hub
 	httpAddr := env("HTTP_ADDR", ":8080")
-	apiSrv := api.New(st).WithEmbedder(embed.Default())
+	apiSrv := api.New(st).WithEmbedder(embed.Default()).WithPool(warmPool)
 	if apiLauncher != nil {
 		apiSrv = apiSrv.WithLauncher(apiLauncher)
 	}

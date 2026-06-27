@@ -48,6 +48,12 @@ type Reaper interface {
 	ReapWorker(ctx context.Context, sessionID string) error
 }
 
+// Pool is the warm-worker pool: Register blocks an idle worker here until assigned.
+// nil = no pre-warm (every session launches a fresh Job).
+type Pool interface {
+	Wait(ctx context.Context) (*pb.Assignment, error)
+}
+
 type Server struct {
 	pb.UnimplementedRuntimeServer
 	store    Store
@@ -56,6 +62,18 @@ type Server struct {
 	reaper   Reaper
 	embedder Embedder
 	advancer Advancer
+	pool     Pool
+}
+
+// SetPool wires the warm-worker pool (optional).
+func (s *Server) SetPool(p Pool) { s.pool = p }
+
+// Register parks an idle (pre-warmed) worker until the control plane assigns it a session.
+func (s *Server) Register(ctx context.Context, _ *pb.RegisterRequest) (*pb.Assignment, error) {
+	if s.pool == nil {
+		return nil, errors.New("warm pool not enabled")
+	}
+	return s.pool.Wait(ctx)
 }
 
 func NewServer(store Store, router *CommandRouter, sink EventSink, reaper Reaper, embedder Embedder) *Server {

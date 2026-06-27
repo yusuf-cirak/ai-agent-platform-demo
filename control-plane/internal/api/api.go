@@ -70,11 +70,17 @@ type Embedder interface {
 	Embed(text string) ([]float64, error)
 }
 
+// Pool assigns a session to a pre-warmed worker (nil = always launch a fresh Job).
+type Pool interface {
+	Assign(a *pb.Assignment) bool
+}
+
 type API struct {
 	store     Store
 	launcher  Launcher
 	embedder  Embedder
 	scheduler Scheduler
+	pool      Pool
 }
 
 func New(store Store) *API { return &API{store: store} }
@@ -82,6 +88,7 @@ func New(store Store) *API { return &API{store: store} }
 func (a *API) WithLauncher(l Launcher) *API   { a.launcher = l; return a }
 func (a *API) WithEmbedder(e Embedder) *API   { a.embedder = e; return a }
 func (a *API) WithScheduler(s Scheduler) *API { a.scheduler = s; return a }
+func (a *API) WithPool(p Pool) *API           { a.pool = p; return a }
 
 func (a *API) Routes() *http.ServeMux {
 	mux := http.NewServeMux()
@@ -144,7 +151,13 @@ func (a *API) createSession(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	resp := map[string]string{"session_id": id, "work_id": body.WorkID}
-	if a.launcher != nil {
+	// Prefer a pre-warmed worker (no cold start); fall back to launching a fresh Job.
+	asg := &pb.Assignment{SessionId: id, Task: body.Task, AgentId: body.AgentID,
+		Chat: body.Chat, Gate: settings.GateAll, LoopPrompt: settings.EffectiveLoopPrompt()}
+	switch {
+	case a.pool != nil && a.pool.Assign(asg):
+		resp["worker"] = "pool"
+	case a.launcher != nil:
 		job, err := a.launcher.LaunchWorker(r.Context(), k8s.LaunchSpec{
 			SessionID: id, WorkID: body.WorkID, Task: body.Task, AgentID: body.AgentID,
 			Chat: body.Chat, Gate: settings.GateAll, LoopPrompt: settings.EffectiveLoopPrompt()})

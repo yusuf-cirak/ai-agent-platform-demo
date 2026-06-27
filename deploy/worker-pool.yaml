@@ -1,0 +1,46 @@
+# Warm worker pool: pre-started idle workers that Register with the control plane
+# and block until assigned a session (no pod cold-start). A worker runs one session
+# then exits; the Deployment restarts it -> it re-registers, so the pool self-replenishes.
+#
+# Apply for low-latency session start. Empty pool -> the control plane falls back to
+# launching a per-session Job (the default path). Adjust replicas = warm buffer size.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: agent-worker-pool
+  labels: { app: agent-worker-pool }
+spec:
+  replicas: 2
+  selector:
+    matchLabels: { app: agent-worker-pool }
+  template:
+    metadata:
+      labels: { app: agent-worker-pool }
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        fsGroup: 1000
+        seccompProfile: { type: RuntimeDefault }
+      volumes:
+        - { name: tmp, emptyDir: {} }
+        - { name: workspace, emptyDir: {} }
+      containers:
+        - name: worker
+          image: aap-worker:latest
+          imagePullPolicy: Never
+          env:
+            - { name: WAIT_FOR_ASSIGNMENT, value: "1" }
+            - { name: CONTROL_PLANE_ADDR, value: "host.docker.internal:9090" }
+            - { name: LITELLM_URL, value: "http://host.docker.internal:4010" }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            capabilities: { drop: ["ALL"] }
+          resources:
+            requests: { cpu: "100m", memory: "128Mi" }
+            limits: { cpu: "1", memory: "512Mi" }
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }
+            - { name: workspace, mountPath: /workspace }

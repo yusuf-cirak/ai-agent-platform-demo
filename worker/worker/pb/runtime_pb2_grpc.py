@@ -67,6 +67,11 @@ class RuntimeStub:
                 request_serializer=runtime__pb2.UpdateTaskRequest.SerializeToString,
                 response_deserializer=runtime__pb2.UpdateTaskResponse.FromString,
                 _registered_method=True)
+        self.Register = channel.unary_unary(
+                '/runtime.Runtime/Register',
+                request_serializer=runtime__pb2.RegisterRequest.SerializeToString,
+                response_deserializer=runtime__pb2.Assignment.FromString,
+                _registered_method=True)
 
 
 class RuntimeServicer:
@@ -115,6 +120,13 @@ class RuntimeServicer:
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
+    def Register(self, request, context):
+        """warm pool: block until assigned a session
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
 
 def add_RuntimeServicer_to_server(servicer, server):
     rpc_method_handlers = {
@@ -147,6 +159,11 @@ def add_RuntimeServicer_to_server(servicer, server):
                     servicer.UpdateTask,
                     request_deserializer=runtime__pb2.UpdateTaskRequest.FromString,
                     response_serializer=runtime__pb2.UpdateTaskResponse.SerializeToString,
+            ),
+            'Register': grpc.unary_unary_rpc_method_handler(
+                    servicer.Register,
+                    request_deserializer=runtime__pb2.RegisterRequest.FromString,
+                    response_serializer=runtime__pb2.Assignment.SerializeToString,
             ),
     }
     generic_handler = grpc.method_handlers_generic_handler(
@@ -314,6 +331,33 @@ class Runtime:
             '/runtime.Runtime/UpdateTask',
             runtime__pb2.UpdateTaskRequest.SerializeToString,
             runtime__pb2.UpdateTaskResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def Register(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/runtime.Runtime/Register',
+            runtime__pb2.RegisterRequest.SerializeToString,
+            runtime__pb2.Assignment.FromString,
             options,
             channel_credentials,
             insecure,

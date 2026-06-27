@@ -18,7 +18,31 @@ from .loop import run
 from .store import LocalFirstSink, LocalStore
 
 
+def _await_assignment() -> None:
+    """Warm-pool mode: block in Register until the control plane assigns a session,
+    then populate the env the rest of main() reads (SESSION_ID, TASK, ...)."""
+    import grpc
+
+    from .pb import runtime_pb2 as rpb
+    from .pb import runtime_pb2_grpc as rgrpc
+
+    stub = rgrpc.RuntimeStub(grpc.insecure_channel(os.environ["CONTROL_PLANE_ADDR"]))
+    a = stub.Register(rpb.RegisterRequest(worker_id=os.environ.get("HOSTNAME", "")))
+    os.environ["SESSION_ID"] = a.session_id
+    os.environ["TASK"] = a.task
+    if a.agent_id:
+        os.environ["AGENT_ID"] = a.agent_id
+    if a.chat:
+        os.environ["CHAT"] = "1"
+    if a.gate:
+        os.environ["GATE"] = "1"
+    if a.loop_prompt:
+        os.environ["LOOP_PROMPT"] = a.loop_prompt
+
+
 def main() -> int:
+    if os.environ.get("WAIT_FOR_ASSIGNMENT", "").lower() in ("1", "true", "yes"):
+        _await_assignment()  # blocks until the pool hands us a session
     session_id = os.environ.get("SESSION_ID", "local-session")
     work_id = os.environ.get("WORK_ID", "local-work")
     store = LocalStore(os.environ.get("LOCAL_DB", f"/tmp/{session_id}.db"))
