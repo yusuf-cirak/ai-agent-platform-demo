@@ -60,6 +60,7 @@ def run(
     chat: bool = False,
     idle_timeout: float = 60.0,
     context_tokens: int = 12000,
+    perm=None,
 ) -> str:
     """Execute one session. Returns final status: completed | cancelled | failed.
 
@@ -88,7 +89,7 @@ def run(
                 system_prompt=system_prompt, model=model, tool_names=tool_names or [],
                 client=client, gate=gate, poll_interval=poll_interval, step_delay=step_delay,
                 chat=chat, idle_timeout=idle_timeout, max_turns=100 if chat else 10,
-                context_tokens=context_tokens, session_allow=session_allow)
+                context_tokens=context_tokens, session_allow=session_allow, perm=perm)
         with otel.span("llm.make_plan"):
             plan = llm.make_plan(task)
         emitter.emit(EventType.PLAN_CREATED, {"steps": [s.description for s in plan.steps]})
@@ -104,7 +105,7 @@ def run(
                 if step.tool:
                     try:
                         result = tools.dispatch(emitter, control, step.tool, step.args,
-                                                gate=gate, poll_interval=poll_interval, session_allow=session_allow)
+                                                gate=gate, perm=perm, poll_interval=poll_interval, session_allow=session_allow)
                     except tools.ToolRejected as e:  # reject + feedback -> skip tool, keep going
                         result = {"rejected_by_human": True, "feedback": str(e) or "no reason given"}
                     results.append(result)
@@ -157,7 +158,7 @@ def _await_user(control, emitter, injected, idle_timeout, poll_interval):
 
 def _run_agentic(task, emitter, control, injected, *, system_prompt, model, tool_names,
                  client, gate, poll_interval, step_delay, chat=False, idle_timeout=60.0,
-                 max_turns=10, context_tokens=12000, session_allow=None) -> str:
+                 max_turns=10, context_tokens=12000, session_allow=None, perm=None) -> str:
     """Real OpenAI/LiteLLM tool-calling loop. Same events as the mock path, so the
     UI / event store / intervention are unchanged. Tools run through the gated
     dispatch, so approval + audit + search_kb/MCP all apply."""
@@ -198,7 +199,7 @@ def _run_agentic(task, emitter, control, injected, *, system_prompt, model, tool
                     args = {}
                 try:
                     result = tools.dispatch(emitter, control, tc.function.name, args,
-                                            gate=gate, poll_interval=poll_interval, session_allow=session_allow)
+                                            gate=gate, perm=perm, poll_interval=poll_interval, session_allow=session_allow)
                 except tools.ToolRejected as e:  # reject + feedback -> continue with guidance
                     result = {"rejected_by_human": True,
                               "feedback": str(e) or "no reason given",

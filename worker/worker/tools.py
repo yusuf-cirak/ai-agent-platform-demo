@@ -13,7 +13,7 @@ import operator
 import time
 from typing import Any, Callable
 
-from . import otel
+from . import otel, permission
 from .control import Command, CommandType, ControlChannel, CancelledError
 from .events import Emitter, EventType
 
@@ -106,6 +106,7 @@ def dispatch(
     args: dict[str, Any],
     *,
     gate: bool = False,
+    perm: "permission.PermissionConfig | None" = None,
     poll_interval: float = 0.05,
     session_allow: set[str] | None = None,
 ) -> Any:
@@ -113,12 +114,20 @@ def dispatch(
     # caller (run/_run_agentic). Per-session by construction -> no cross-session leak.
     if session_allow is None:
         session_allow = set()
-    request_id = next(_ids)
-    needs_approval = gate and tool not in session_allow
-    emitter.emit(EventType.TOOL_REQUESTED,
-                 {"request_id": request_id, "tool": tool, "args": args, "gated": needs_approval})
+    if perm is None:  # back-compat: gate=True means "ask for everything"
+        perm = (permission.PermissionConfig(mode="ask", rules=[permission.Rule("ask", "*")])
+                if gate else permission.PermissionConfig(mode="auto"))
 
-    if needs_approval:
+    request_id = next(_ids)
+    decision = permission.resolve(tool, perm, session_allow)
+    emitter.emit(EventType.TOOL_REQUESTED,
+                 {"request_id": request_id, "tool": tool, "args": args,
+                  "gated": decision == "ask", "decision": decision, "read_only": permission.is_read_only(tool)})
+
+    if decision == "deny":
+        emitter.emit(EventType.TOOL_EXECUTED, {"request_id": request_id, "tool": tool, "error": "denied by policy"})
+        raise ToolRejected(f"'{tool}' denied by permission policy")
+    if decision == "ask":
         _await_decision(emitter, control, request_id, tool, poll_interval, session_allow)
 
     fn = REGISTRY.get(tool)
