@@ -22,19 +22,39 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         n = int(self.headers.get("Content-Length", 0))
         req = json.loads(self.rfile.read(n) or b"{}")
+
+        if self.path.endswith("/embeddings"):
+            text = req.get("input", "")
+            if isinstance(text, list):
+                text = " ".join(map(str, text))
+            vec = [0.0] * 16  # 16-dim to match EMBED_DIM default (mock) in the test stack
+            for i, ch in enumerate(text):
+                vec[i % 16] += (ord(ch) % 17) / 17.0
+            self._json({"data": [{"embedding": vec, "index": 0}], "model": req.get("model")})
+            return
+
         msgs = req.get("messages", [])
+        tools = req.get("tools", [])
+        user = next((m["content"] for m in reversed(msgs) if m.get("role") == "user"), "")
         tool_results = [m for m in msgs if m.get("role") == "tool"]
-        if tool_results:
-            retrieved = tool_results[-1].get("content", "")
-            msg = {"role": "assistant", "content": "Based on the knowledge base: " + retrieved[:200]}
+        if tool_results or not tools:
+            # answer using the latest tool result (if any)
+            ctx = tool_results[-1].get("content", "")[:200] if tool_results else ""
+            msg = {"role": "assistant", "content": (("Based on tool output: " + ctx) if ctx else f"Answer to: {user[:80]}")}
         else:
-            user = next((m["content"] for m in reversed(msgs) if m.get("role") == "user"), "")
+            # call the FIRST offered tool with synthesized args (exercises any agent's tools)
+            fn = tools[0]["function"]
+            props = fn.get("parameters", {}).get("properties", {})
+            args = {}
+            for k, spec in props.items():
+                args[k] = "6*7" if k == "expr" else (user if k == "query" else ("test" if spec.get("type") == "string" else 1))
             msg = {"role": "assistant", "content": None, "tool_calls": [
-                {"id": "call_1", "type": "function",
-                 "function": {"name": "search_kb", "arguments": json.dumps({"query": user})}}]}
-        body = {"id": "x", "object": "chat.completion", "created": 0, "model": req.get("model"),
-                "choices": [{"index": 0, "message": msg, "finish_reason": "stop"}],
-                "usage": {"prompt_tokens": 20, "completion_tokens": 8, "total_tokens": 28}}
+                {"id": "call_1", "type": "function", "function": {"name": fn["name"], "arguments": json.dumps(args)}}]}
+        self._json({"id": "x", "object": "chat.completion", "created": 0, "model": req.get("model"),
+                    "choices": [{"index": 0, "message": msg, "finish_reason": "stop"}],
+                    "usage": {"prompt_tokens": 20, "completion_tokens": 8, "total_tokens": 28}})
+
+    def _json(self, body):
         data = json.dumps(body).encode()
         self.send_response(200)
         self.send_header("Content-Type", "application/json")
