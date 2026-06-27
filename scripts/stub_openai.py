@@ -54,7 +54,14 @@ class Handler(BaseHTTPRequestHandler):
                 props = fn.get("parameters", {}).get("properties", {})
                 args = {}
                 for k, spec in props.items():
-                    args[k] = "6*7" if k == "expr" else (user if k == "query" else ("test" if spec.get("type") == "string" else 1))
+                    if k == "expr":
+                        args[k] = "6*7"
+                    elif k == "command":
+                        args[k] = "echo durable-exec && pwd && git --version | head -1"
+                    elif k == "query":
+                        args[k] = user
+                    else:
+                        args[k] = "test" if spec.get("type") == "string" else 1
             msg = {"role": "assistant", "content": None, "tool_calls": [
                 {"id": "call_1", "type": "function", "function": {"name": fn_name, "arguments": json.dumps(args)}}]}
         self._json({"id": "x", "object": "chat.completion", "created": 0, "model": req.get("model"),

@@ -111,6 +111,13 @@ SCHEMAS: dict[str, dict] = {
 }
 
 
+# Sandbox terminal tools (bash + file ops). Read-only ones auto-allow under ask mode.
+from . import exectools  # noqa: E402
+REGISTRY.update(exectools.TOOLS)
+SCHEMAS.update(exectools.SCHEMAS)
+permission.READ_ONLY.update(exectools.READ_ONLY)
+
+
 def schemas_for(names: list[str]) -> list[dict]:
     return [SCHEMAS[n] for n in names if n in SCHEMAS]
 

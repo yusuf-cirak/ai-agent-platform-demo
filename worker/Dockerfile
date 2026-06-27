@@ -7,12 +7,16 @@ RUN pip install --no-cache-dir --target=/deps -r requirements.txt
 
 FROM python:3.13-slim
 WORKDIR /app
+# git + ca-certificates for the agent's exec/git tools (run in the sandbox /workspace).
+RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
 # PYTHONDONTWRITEBYTECODE: no .pyc writes (root fs is read-only). LOCAL_DB on the
-# writable /tmp emptyDir. /workspace is the writable scratch (skill-driven later).
+# writable /tmp emptyDir. /workspace is the writable sandbox scratch.
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PYTHONPATH=/deps \
-    LOCAL_DB=/tmp/session.db
+    LOCAL_DB=/tmp/session.db \
+    WORKSPACE=/workspace
 COPY --from=build /deps /deps
 COPY worker/ ./worker/
 # Non-root uid 1000 (matches the pod securityContext).
