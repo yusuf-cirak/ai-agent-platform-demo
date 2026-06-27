@@ -46,7 +46,42 @@ def _tool_calc(args: dict[str, Any]) -> Any:
     return {"expr": expr, "value": _safe_arith(ast.parse(expr, mode="eval"))}
 
 
-REGISTRY: dict[str, ToolFn] = {"search": _tool_search, "calc": _tool_calc}
+# RAG retrieval goes through the control plane (worker has no DB) over the SAME
+# gRPC channel. __main__ injects a search function bound to the agent's kb_ids.
+_kb_search: Callable[[str, int], list[dict]] | None = None
+
+
+def set_kb_search(fn: Callable[[str, int], list[dict]] | None) -> None:
+    global _kb_search
+    _kb_search = fn
+
+
+def _tool_search_kb(args: dict[str, Any]) -> Any:
+    if _kb_search is None:
+        return {"hits": [], "note": "no knowledge base bound"}
+    return {"hits": _kb_search(args.get("query", ""), int(args.get("k", 4)))}
+
+
+REGISTRY: dict[str, ToolFn] = {"search": _tool_search, "calc": _tool_calc, "search_kb": _tool_search_kb}
+
+# OpenAI function-calling schemas, exposed to the LLM per the agent's bound tools.
+SCHEMAS: dict[str, dict] = {
+    "search": {"type": "function", "function": {
+        "name": "search", "description": "Search notes/web for a query.",
+        "parameters": {"type": "object", "properties": {"query": {"type": "string"}}, "required": ["query"]}}},
+    "calc": {"type": "function", "function": {
+        "name": "calc", "description": "Evaluate a basic arithmetic expression (+,-,*,/).",
+        "parameters": {"type": "object", "properties": {"expr": {"type": "string"}}, "required": ["expr"]}}},
+    "search_kb": {"type": "function", "function": {
+        "name": "search_kb", "description": "Search the agent's knowledge base for relevant passages.",
+        "parameters": {"type": "object", "properties": {
+            "query": {"type": "string"}, "k": {"type": "integer", "description": "max results"}},
+            "required": ["query"]}}},
+}
+
+
+def schemas_for(names: list[str]) -> list[dict]:
+    return [SCHEMAS[n] for n in names if n in SCHEMAS]
 
 _ids = itertools.count(1)
 

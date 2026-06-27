@@ -55,6 +55,7 @@
 </main>
 <script>
 const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let ws = null, role = "viewer", lastReq = null, seen = -1;
 
 const params = new URLSearchParams(location.search);
@@ -111,8 +112,9 @@ $("#search").onclick=async()=>{
   $("#hits").innerHTML=(hits||[]).map(h=>
     `<div style="padding:3px 0;border-bottom:1px solid #1c2128">
        <span style="color:var(--acc)">${h.distance.toFixed(3)}</span>
-       <span style="cursor:pointer;text-decoration:underline" onclick="document.querySelector('#sid').value='${h.session_id}'">${h.session_id.slice(0,8)}</span>
-       <div>${h.content.slice(0,60)}</div></div>`).join("")||"no results";
+       <span class="hit" data-sid="${esc(h.session_id)}" style="cursor:pointer;text-decoration:underline">${esc(h.session_id.slice(0,8))}</span>
+       <div>${esc(h.content.slice(0,60))}</div></div>`).join("")||"no results";
+  document.querySelectorAll("#hits .hit").forEach(el=>el.onclick=()=>{$("#sid").value=el.dataset.sid;});
 };
 
 if($("#sid").value) connect();
