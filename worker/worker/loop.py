@@ -17,7 +17,7 @@ from . import context as ctxmgr
 from . import otel, tools
 from .control import CommandType, ControlChannel, NullChannel, CancelledError
 from .events import Emitter, EventSink, EventType, StdoutSink
-from .llm import LLM, MockLLM, default_llm
+from .llm import LLM, MockLLM
 
 
 def _drain(emitter: Emitter, control: ControlChannel, injected: list[str], poll_interval: float) -> None:
@@ -69,7 +69,10 @@ def run(
     """
     sink = sink or StdoutSink()
     control = control or NullChannel()
-    llm = llm or default_llm()
+    # The mock-plan brain is ALWAYS MockLLM (deterministic). Agentless sessions
+    # (no agent/model, e.g. the live `/` demo) use it; real agents go agentic via
+    # `client`+`model`. ProxyLLM.make_plan is invalid — no model emits our plan JSON.
+    llm = llm or MockLLM()
     emitter = Emitter(session_id, work_id, sink)
     injected: list[str] = []
 
