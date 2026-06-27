@@ -6,6 +6,7 @@ import (
 	"sync"
 	"testing"
 
+	"aapcp/internal/k8s"
 	"aapcp/internal/pb"
 	"aapcp/internal/scheduler"
 	"aapcp/internal/store"
@@ -18,11 +19,11 @@ type fakeLauncher struct {
 	launched []launchRec
 }
 
-func (f *fakeLauncher) LaunchWorker(_ context.Context, sid, _, task, agentID string, _, _ bool) (string, error) {
+func (f *fakeLauncher) LaunchWorker(_ context.Context, spec k8s.LaunchSpec) (string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.launched = append(f.launched, launchRec{sid, task, agentID})
-	return "job-" + sid, nil
+	f.launched = append(f.launched, launchRec{spec.SessionID, spec.Task, spec.AgentID})
+	return "job-" + spec.SessionID, nil
 }
 
 func (f *fakeLauncher) recs() []launchRec {

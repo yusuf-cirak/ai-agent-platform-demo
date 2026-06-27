@@ -10,6 +10,21 @@ type Settings struct {
 	BudgetUSD      float64 `json:"budget_usd"`      // 0 = unlimited
 	GateAll        bool    `json:"gate_all"`        // legacy: require approval for every tool
 	PermissionMode string  `json:"permission_mode"` // auto | ask | readonly | plan
+	LoopPrompt     string  `json:"loop_prompt"`     // base loop system prompt (injected per container)
+}
+
+// DefaultLoopPrompt (Ralph-loop style) is the system-wide base loop prompt used
+// when the org hasn't customized it.
+const DefaultLoopPrompt = "You are running as part of an autonomous loop. Work " +
+	"persistently toward the goal: break it down, use your tools step by step, verify " +
+	"your work, and call update_task when the task is done (or report a blocker). Do not " +
+	"stop until the task is complete or you are genuinely blocked."
+
+func (st Settings) EffectiveLoopPrompt() string {
+	if st.LoopPrompt == "" {
+		return DefaultLoopPrompt
+	}
+	return st.LoopPrompt
 }
 
 type PermRule struct {
@@ -21,22 +36,23 @@ type PermRule struct {
 // GetSettings returns the org's governance settings (zero-value if unset).
 func (s *Store) GetSettings(ctx context.Context, orgID string) (Settings, error) {
 	var st Settings
-	err := s.pool.QueryRow(ctx, `SELECT budget_usd, gate_all, permission_mode FROM org_settings WHERE org_id=$1`, orgID).
-		Scan(&st.BudgetUSD, &st.GateAll, &st.PermissionMode)
+	err := s.pool.QueryRow(ctx, `SELECT budget_usd, gate_all, permission_mode, loop_prompt FROM org_settings WHERE org_id=$1`, orgID).
+		Scan(&st.BudgetUSD, &st.GateAll, &st.PermissionMode, &st.LoopPrompt)
 	if err != nil {
 		return Settings{PermissionMode: "auto"}, nil // no row -> defaults
 	}
 	return st, nil
 }
 
-func (s *Store) SetSettings(ctx context.Context, orgID string, budget float64, gateAll bool, mode string) error {
+func (s *Store) SetSettings(ctx context.Context, orgID string, budget float64, gateAll bool, mode, loopPrompt string) error {
 	if mode == "" {
 		mode = "auto"
 	}
 	_, err := s.pool.Exec(ctx, `
-		INSERT INTO org_settings (org_id, budget_usd, gate_all, permission_mode, updated_at) VALUES ($1,$2,$3,$4, now())
-		ON CONFLICT (org_id) DO UPDATE SET budget_usd=$2, gate_all=$3, permission_mode=$4, updated_at=now()`,
-		orgID, budget, gateAll, mode)
+		INSERT INTO org_settings (org_id, budget_usd, gate_all, permission_mode, loop_prompt, updated_at)
+		VALUES ($1,$2,$3,$4,$5, now())
+		ON CONFLICT (org_id) DO UPDATE SET budget_usd=$2, gate_all=$3, permission_mode=$4, loop_prompt=$5, updated_at=now()`,
+		orgID, budget, gateAll, mode, loopPrompt)
 	return err
 }
 

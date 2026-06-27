@@ -77,7 +77,19 @@ func jobName(sessionID string) string {
 // Completed state until ReapWorker deletes it — and the control plane only
 // reaps AFTER the session's data is durably persisted. (GameLift/Agones model:
 // the platform reaps the server once it confirms the session ended cleanly.)
-func (l *Launcher) LaunchWorker(ctx context.Context, sessionID, workID, task, agentID string, chat, gate bool) (string, error) {
+// LaunchSpec is everything a worker Job needs (struct to avoid positional creep).
+type LaunchSpec struct {
+	SessionID  string
+	WorkID     string
+	Task       string
+	AgentID    string
+	Chat       bool
+	Gate       bool
+	LoopPrompt string // base loop system prompt, injected as LOOP_PROMPT env
+}
+
+func (l *Launcher) LaunchWorker(ctx context.Context, spec LaunchSpec) (string, error) {
+	sessionID, workID, task, agentID, chat, gate := spec.SessionID, spec.WorkID, spec.Task, spec.AgentID, spec.Chat, spec.Gate
 	name := jobName(sessionID)
 	// backoffLimit > 0: on a TRUE crash (non-zero exit / OOM / node death) k8s relaunches
 	// a pod with the same SESSION_ID; the worker resumes from the event log. Graceful
@@ -100,6 +112,9 @@ func (l *Launcher) LaunchWorker(ctx context.Context, sessionID, workID, task, ag
 	}
 	if chat {
 		env = append(env, corev1.EnvVar{Name: "CHAT", Value: "1"})
+	}
+	if spec.LoopPrompt != "" {
+		env = append(env, corev1.EnvVar{Name: "LOOP_PROMPT", Value: spec.LoopPrompt})
 	}
 	if l.cfg.LiteLLMURL != "" {
 		env = append(env, corev1.EnvVar{Name: "LITELLM_URL", Value: l.cfg.LiteLLMURL})

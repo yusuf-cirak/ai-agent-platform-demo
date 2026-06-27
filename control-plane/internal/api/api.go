@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"strconv"
 
+	"aapcp/internal/k8s"
 	"aapcp/internal/pb"
 	"aapcp/internal/store"
 )
@@ -42,7 +43,7 @@ type Store interface {
 	ForkLoop(ctx context.Context, workID string) (string, error)
 	// governance
 	GetSettings(ctx context.Context, orgID string) (store.Settings, error)
-	SetSettings(ctx context.Context, orgID string, budget float64, gateAll bool, mode string) error
+	SetSettings(ctx context.Context, orgID string, budget float64, gateAll bool, mode, loopPrompt string) error
 	ListRules(ctx context.Context, orgID string) ([]store.PermRule, error)
 	CreateRule(ctx context.Context, orgID, effect, pattern string) (string, error)
 	DeleteRule(ctx context.Context, id string) error
@@ -56,7 +57,7 @@ type Scheduler interface {
 // Launcher spins up the per-session worker (k8s Job). nil = host-only mode
 // (worker started manually), which keeps local dev/tests simple.
 type Launcher interface {
-	LaunchWorker(ctx context.Context, sessionID, workID, task, agentID string, chat, gate bool) (string, error)
+	LaunchWorker(ctx context.Context, spec k8s.LaunchSpec) (string, error)
 }
 
 // Embedder turns a search query into a vector. nil disables /memory/search.
@@ -136,7 +137,9 @@ func (a *API) createSession(w http.ResponseWriter, r *http.Request) {
 	}
 	resp := map[string]string{"session_id": id, "work_id": body.WorkID}
 	if a.launcher != nil {
-		job, err := a.launcher.LaunchWorker(r.Context(), id, body.WorkID, body.Task, body.AgentID, body.Chat, settings.GateAll)
+		job, err := a.launcher.LaunchWorker(r.Context(), k8s.LaunchSpec{
+			SessionID: id, WorkID: body.WorkID, Task: body.Task, AgentID: body.AgentID,
+			Chat: body.Chat, Gate: settings.GateAll, LoopPrompt: settings.EffectiveLoopPrompt()})
 		if err != nil {
 			http.Error(w, "launch worker: "+err.Error(), http.StatusInternalServerError)
 			return

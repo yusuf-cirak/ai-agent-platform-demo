@@ -38,12 +38,13 @@ func (a *API) setGovernance(w http.ResponseWriter, r *http.Request) {
 		BudgetUSD      float64 `json:"budget_usd"`
 		GateAll        bool    `json:"gate_all"`
 		PermissionMode string  `json:"permission_mode"`
+		LoopPrompt     string  `json:"loop_prompt"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&b); err != nil {
 		http.Error(w, "bad body", http.StatusBadRequest)
 		return
 	}
-	if err := a.store.SetSettings(r.Context(), store.DefaultOrgID, b.BudgetUSD, b.GateAll, b.PermissionMode); err != nil {
+	if err := a.store.SetSettings(r.Context(), store.DefaultOrgID, b.BudgetUSD, b.GateAll, b.PermissionMode, b.LoopPrompt); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}

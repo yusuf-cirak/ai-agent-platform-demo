@@ -10,11 +10,12 @@ import (
 	"strings"
 	"sync"
 
+	"aapcp/internal/k8s"
 	"aapcp/internal/store"
 )
 
 type Launcher interface {
-	LaunchWorker(ctx context.Context, sessionID, workID, task, agentID string, chat, gate bool) (string, error)
+	LaunchWorker(ctx context.Context, spec k8s.LaunchSpec) (string, error)
 }
 
 type Store interface {
@@ -28,13 +29,6 @@ type Store interface {
 	TaskForSession(ctx context.Context, sessionID string) (taskID, workID string, err error)
 	LoopCounts(ctx context.Context, workID string) (pending, running, done, failed int, err error)
 }
-
-// loopPrompt (Ralph-loop style) is prepended to each loop task so the agent works
-// persistently toward the goal until done or genuinely blocked.
-const loopPrompt = "You are running as part of an autonomous loop. Work persistently " +
-	"toward the goal: break it down, use your tools step by step, verify your work, and " +
-	"call update_task when the task is done (or report a blocker). Do not stop until the " +
-	"task is complete or you are genuinely blocked.\n\nTask: "
 
 type Scheduler struct {
 	store    Store
@@ -76,9 +70,9 @@ func (sc *Scheduler) advance(ctx context.Context, workID string) {
 		log.Printf("scheduler ready %s: %v", workID, err)
 		return
 	}
-	settings, _ := sc.store.GetSettings(ctx, store.DefaultOrgID) // gate_all policy
+	settings, _ := sc.store.GetSettings(ctx, store.DefaultOrgID) // gate_all + loop prompt
 	for _, t := range ready {
-		task := loopPrompt + t.Title
+		task := t.Title
 		if sums, _ := sc.store.UpstreamSummaries(ctx, t.DependsOn); len(sums) > 0 {
 			task += "\n\nContext from prior tasks:\n- " + strings.Join(sums, "\n- ")
 		}
@@ -88,7 +82,10 @@ func (sc *Scheduler) advance(ctx context.Context, workID string) {
 			continue
 		}
 		_ = sc.store.SetTaskStatus(ctx, t.ID, "running")
-		if _, err := sc.launcher.LaunchWorker(ctx, sid, workID, task, t.AgentID, false, settings.GateAll); err != nil {
+		_, err = sc.launcher.LaunchWorker(ctx, k8s.LaunchSpec{
+			SessionID: sid, WorkID: workID, Task: task, AgentID: t.AgentID,
+			Gate: settings.GateAll, LoopPrompt: settings.EffectiveLoopPrompt()})
+		if err != nil {
 			log.Printf("scheduler launch %s: %v", t.ID, err)
 			_ = sc.store.SetTaskStatus(ctx, t.ID, "failed")
 		}

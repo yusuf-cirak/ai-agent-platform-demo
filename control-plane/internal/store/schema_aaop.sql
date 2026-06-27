@@ -111,6 +111,7 @@ CREATE TABLE IF NOT EXISTS org_settings (
 
 -- permission mode + rules (Claude-Code-style tool gating)
 ALTER TABLE org_settings ADD COLUMN IF NOT EXISTS permission_mode TEXT NOT NULL DEFAULT 'auto';
+ALTER TABLE org_settings ADD COLUMN IF NOT EXISTS loop_prompt TEXT NOT NULL DEFAULT '';
 CREATE TABLE IF NOT EXISTS permission_rules (
     id         UUID PRIMARY KEY,
     org_id     UUID NOT NULL REFERENCES organizations(id),

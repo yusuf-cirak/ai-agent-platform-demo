@@ -63,6 +63,12 @@ def main() -> int:
                     print(f"mcp server {m.name} unavailable: {exc}", file=sys.stderr)
         except Exception as exc:  # noqa: BLE001
             print(f"agent config fetch failed: {exc}", file=sys.stderr)
+    # Base loop system prompt, injected as LOOP_PROMPT env by the launcher (configurable,
+    # stored in the system). It's the foundation; the agent's own prompt builds on it.
+    loop_prompt = os.environ.get("LOOP_PROMPT", "")
+    if loop_prompt:
+        system_prompt = loop_prompt + (("\n\n" + system_prompt) if system_prompt else "")
+
     client = openai_client()  # None unless LITELLM_URL set -> stays mock
 
     # Permission config (mode + rules) over gRPC -> Claude-Code-style gating.

@@ -59,6 +59,11 @@
     </div>
   </div>
   <div class="card">
+    <h2>Base loop prompt (injected into every worker)</h2>
+    <textarea id="loopprompt" placeholder="(empty = system default Ralph-loop prompt)" style="width:100%;min-height:90px;font:inherit;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:8px 10px"></textarea>
+    <div style="margin-top:8px"><button id="saveloop">Save loop prompt</button> <span id="loopmsg" style="color:var(--ok)"></span></div>
+  </div>
+  <div class="card">
     <h2>Autonomous report</h2>
     <button id="report">Generate status report</button>
     <pre id="out" style="margin-top:12px;display:none"></pre>
@@ -73,6 +78,7 @@ async function load(){
   $("#spend").textContent="$"+spend.toFixed(4);
   $("#budget").value=s.budget_usd||0; $("#gate").checked=!!s.gate_all;
   $("#mode").value=s.permission_mode||"auto";
+  $("#loopprompt").value=s.loop_prompt||"";
   $("#rules").innerHTML=(d.rules||[]).map(r=>
     `<div style="padding:3px 0;border-bottom:1px solid #1c2128">
        <b style="color:${r.effect==='deny'?'var(--err)':r.effect==='allow'?'var(--ok)':'var(--warn)'}">${esc(r.effect)}</b>
@@ -87,8 +93,10 @@ async function load(){
 }
 async function saveSettings(){
   await fetch("/governance",{method:"PUT",body:JSON.stringify({
-    budget_usd:+$("#budget").value, gate_all:$("#gate").checked, permission_mode:$("#mode").value})});
+    budget_usd:+$("#budget").value, gate_all:$("#gate").checked, permission_mode:$("#mode").value,
+    loop_prompt:$("#loopprompt").value})});
 }
+$("#saveloop").onclick=async()=>{ await saveSettings(); $("#loopmsg").textContent="saved"; setTimeout(()=>$("#loopmsg").textContent="",1500); };
 $("#save").onclick=async()=>{ await saveSettings(); $("#msg").textContent="saved"; setTimeout(()=>$("#msg").textContent="",1500); load(); };
 $("#savemode").onclick=async()=>{ await saveSettings(); $("#modemsg").textContent="saved"; setTimeout(()=>$("#modemsg").textContent="",1500); load(); };
 $("#addrule").onclick=async()=>{
