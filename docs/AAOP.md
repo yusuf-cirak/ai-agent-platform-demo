@@ -67,9 +67,10 @@ service Runtime {
 
 - **A — single-agent vertical (DONE):** A1 data model · A2 agent builder · A3 knowledge/RAG ·
   A4 real LLM tool-calling (fully gRPC) · A5 multi-turn chat · A6 observability dashboard.
-- **B — multi-agent + graph:** MCP client · Work DAG + scheduler · execution graph · replay/rollback.
-- **C — governance + analytics + autonomy:** auth/RBAC · policy + secrets + cost budgets ·
-  analytics · autonomous reporting · org dashboards.
+- **B — multi-agent + graph (B1-B3 DONE):** B1 MCP tools · B2 Work DAG + scheduler ·
+  B3 execution graph + time-travel + fork. (B4 replay/rollback: deferred.)
+- **C — governance + autonomy (DONE):** cost budgets (402 over-budget) · gate_all approval
+  policy · autonomous reporting (`POST /report`). (Auth/RBAC + secrets: deferred.)
 
 ## Run (with a real LLM)
 

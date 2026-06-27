@@ -34,14 +34,31 @@ All 8 phases complete and verified. Each phase left a runnable check.
 | A5 — Multi-turn chat | interactive loop (wait for next msg, idle-end); `/chat.html` | `test_chat`; 2-turn e2e |
 | A6 — Observability | token/cost/tool read-model over events; `/dashboard.html` (totals + agent health) | `/dashboard` aggregates real usage |
 
-UI pages: `/` (live runtime) · `/chat` · `/agents` · `/knowledge` · `/dashboard`.
+UI pages: `/` live · `/chat` · `/agents` · `/knowledge` · `/dashboard` · `/works` · `/graph` · `/governance`.
 
-### AAOP next — Phase B / C
-- **B1 MCP client** — assign MCP servers to an agent → their tools become agent tools (reuse gated dispatch).
-- **B2 Multi-agent** — Work decomposition → `work_tasks` DAG → scheduler launches a worker per task when deps met; handoffs.
-- **B3 Execution graph** — read-model from work_tasks + events; UI time-travel / fork / compare.
-- **B4 Replay + rollback** — checkpoints (state snapshots) + per-tool compensation.
-- **C** — auth/RBAC + tenant enforcement; policy engine (approval/permissions) + secrets + cost budgets; analytics; autonomous reporting (state→LLM); org dashboards.
+## AAOP Phase B done (multi-agent + graph)
+
+| Phase | Delivered | Verification |
+|---|---|---|
+| B1 — MCP tools | bind MCP servers to an agent; worker connects (Streamable HTTP/JSON-RPC), lists tools, exposes each via gated dispatch | `test_mcp`; bind → GetAgent resolves servers |
+| B2 — Multi-agent | Work → `work_tasks` DAG; scheduler launches a worker per task when deps complete, hands results down, marks work done | `TestSchedulerDAG` (A→B order + handoff + completion) |
+| B3 — Execution graph | read-model (nodes=tasks w/ status/agent/session/metrics, edges=deps); SVG DAG UI + drill-in time-travel slider + fork | graph endpoint + fork (deps remapped) |
+
+## AAOP Phase C done (governance + autonomy)
+
+| Phase | Delivered | Verification |
+|---|---|---|
+| C — Governance | per-org cost budget (402 over-budget), `gate_all` approval policy (→ launcher + scheduler), autonomous reporting (`POST /report`, LLM-summarized) | budget → 402; report renders org state |
+
+### AAOP remaining (optional)
+- **B4 Replay + rollback** — checkpoints + per-tool compensation (low value while tools are read-only).
+- **C1 Auth + RBAC** + real tenant enforcement (schema is multi-tenant; enforcement is the gap).
+- Secrets store; deeper analytics/trends.
+
+### B/C key facts (don't break)
+- **Worker→CP fully gRPC** includes MCP-fed tools (worker's only outbound HTTP is to the MCP server URL + the LLM proxy).
+- **Multi-agent = DAG over ephemeral workers**: the scheduler reuses the single-session launcher; a task session links to its `work_task_id` so the runtime advances the DAG on terminal events.
+- **Governance reads, doesn't store**: spend is summed from events; budget/gate live in `org_settings`. MCP URLs are http(s)-validated + worker disables redirects (SSRF).
 
 ### AAOP key facts (don't break)
 - **Agent = config row**, becomes a process only at session start; tools/knowledge/MCP are bindings loaded by the worker over gRPC.

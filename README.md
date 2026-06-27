@@ -11,12 +11,15 @@ and one controller at a time can intervene (pause / inject / approve tool calls)
 ## Status
 
 - **Runtime (8 phases):** complete and verified.
-- **AAOP layer (Autonomous AI Organization Platform):** Phase A complete — build agents in
-  a UI, give them knowledge (RAG) + tools, chat with a real LLM (Claude via LiteLLM, 100+
-  models), watch every step live + intervene, and see token/cost on a dashboard. Phase B/C next.
+- **AAOP layer (Autonomous AI Organization Platform):** Phases A, B (1-3), and C done — build
+  agents in a UI with knowledge (RAG) + built-in/MCP tools, chat with a real LLM (Claude via
+  LiteLLM, 100+ models), orchestrate multi-agent Work DAGs, watch the execution graph with
+  time-travel, observe token/cost, and govern with cost budgets + approval policy + autonomous
+  reporting. (B4 replay/rollback, auth/RBAC: deferred.)
 
 UI pages (served by the control plane): `/` live runtime · `/chat` · `/agents` builder ·
-`/knowledge` RAG · `/dashboard` observability.
+`/knowledge` RAG · `/works` multi-agent · `/graph` execution graph · `/dashboard` observability ·
+`/governance` budgets & policy.
 
 See [docs/PROGRESS.md](docs/PROGRESS.md) for per-phase status, [docs/AAOP.md](docs/AAOP.md)
 for the platform design, [docs/PLAN.md](docs/PLAN.md) for the runtime design, and
