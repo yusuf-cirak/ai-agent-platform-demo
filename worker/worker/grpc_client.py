@@ -75,6 +75,11 @@ class GrpcSession:
         pc = self._stub.GetPermissions(rpb.PermRequest(session_id=self._session_id))
         return {"mode": pc.mode, "rules": [{"effect": r.effect, "pattern": r.pattern} for r in pc.rules]}
 
+    def get_history(self) -> list[dict]:
+        h = self._stub.GetHistory(rpb.SessionRef(session_id=self._session_id))
+        return [{"seq": e.seq, "type": e.type, "payload": json.loads(e.payload or "{}"), "ts": e.ts}
+                for e in h.events]
+
     # --- EventSink ---
     def emit(self, event: Event) -> None:
         self._send_q.put(rpb.Event(

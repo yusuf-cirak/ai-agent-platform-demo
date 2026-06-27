@@ -61,6 +61,7 @@ def run(
     idle_timeout: float = 60.0,
     context_tokens: int = 12000,
     perm=None,
+    resume=None,
 ) -> str:
     """Execute one session. Returns final status: completed | cancelled | failed.
 
@@ -74,14 +75,17 @@ def run(
     # (no agent/model, e.g. the live `/` demo) use it; real agents go agentic via
     # `client`+`model`. ProxyLLM.make_plan is invalid — no model emits our plan JSON.
     llm = llm or MockLLM()
-    emitter = Emitter(session_id, work_id, sink)
+    emitter = Emitter(session_id, work_id, sink, seq_start=resume.last_seq if resume else 0)
     injected: list[str] = []
     session_allow: set[str] = set()  # per-session "approve & don't ask again"
 
     otel.setup(session_id=session_id)
     session_span = otel.span("agent.session", **{"session.id": session_id, "task": task})
     session_span.__enter__()
-    emitter.emit(EventType.TASK_STARTED, {"task": task})
+    if resume:
+        emitter.emit(EventType.HUMAN_INTERVENTION, {"action": "resumed", "from_seq": resume.last_seq})
+    else:
+        emitter.emit(EventType.TASK_STARTED, {"task": task})
     try:  # noqa: PLR1702
         if client is not None and model:
             return _run_agentic(
@@ -89,7 +93,7 @@ def run(
                 system_prompt=system_prompt, model=model, tool_names=tool_names or [],
                 client=client, gate=gate, poll_interval=poll_interval, step_delay=step_delay,
                 chat=chat, idle_timeout=idle_timeout, max_turns=100 if chat else 10,
-                context_tokens=context_tokens, session_allow=session_allow, perm=perm)
+                context_tokens=context_tokens, session_allow=session_allow, perm=perm, resume=resume)
         with otel.span("llm.make_plan"):
             plan = llm.make_plan(task)
         emitter.emit(EventType.PLAN_CREATED, {"steps": [s.description for s in plan.steps]})
@@ -158,19 +162,35 @@ def _await_user(control, emitter, injected, idle_timeout, poll_interval):
 
 def _run_agentic(task, emitter, control, injected, *, system_prompt, model, tool_names,
                  client, gate, poll_interval, step_delay, chat=False, idle_timeout=60.0,
-                 max_turns=10, context_tokens=12000, session_allow=None, perm=None) -> str:
+                 max_turns=10, context_tokens=12000, session_allow=None, perm=None, resume=None) -> str:
     """Real OpenAI/LiteLLM tool-calling loop. Same events as the mock path, so the
     UI / event store / intervention are unchanged. Tools run through the gated
     dispatch, so approval + audit + search_kb/MCP all apply."""
     if session_allow is None:
         session_allow = set()
-    messages = [
-        {"role": "system", "content": system_prompt or "You are a helpful agent. Use tools when useful."},
-        {"role": "user", "content": task},
-    ]
+    if resume and resume.messages:
+        messages = resume.messages
+        if resume.pending_tool:  # a tool was requested but never finished -> re-run (same idem key)
+            rid, ptool, pargs = resume.pending_tool
+            try:
+                result = tools.dispatch(emitter, control, ptool, pargs, gate=gate, perm=perm,
+                                        poll_interval=poll_interval, session_allow=session_allow,
+                                        idem_key=f"{emitter.session_id}:{rid}")
+            except tools.ToolRejected as e:
+                result = {"rejected_by_human": True, "feedback": str(e)}
+            cid = f"call_{rid}"
+            messages.append({"role": "assistant", "content": "", "tool_calls": [
+                {"id": cid, "type": "function", "function": {"name": ptool, "arguments": json.dumps(pargs, ensure_ascii=False)}}]})
+            messages.append({"role": "tool", "tool_call_id": cid, "content": json.dumps(result, ensure_ascii=False)})
+    else:
+        messages = [
+            {"role": "system", "content": system_prompt or "You are a helpful agent. Use tools when useful."},
+            {"role": "user", "content": task},
+        ]
     offered = tool_names + (["ask_user"] if "ask_user" not in tool_names else [])  # always allow asking the human
     schemas = tools.schemas_for(offered)
-    emitter.emit(EventType.PLAN_CREATED, {"model": model, "tools": offered})
+    if not resume:
+        emitter.emit(EventType.PLAN_CREATED, {"model": model, "tools": offered})
 
     for turn in range(max_turns):
         _drain(emitter, control, injected, poll_interval)

@@ -13,7 +13,11 @@ service Runtime {
   rpc GetAgent(GetAgentRequest) returns (AgentConfig);
   rpc SearchKnowledge(SearchKnowledgeRequest) returns (SearchKnowledgeResponse);
   rpc GetPermissions(PermRequest) returns (PermConfig);  // mode + rules for the session
+  rpc GetHistory(SessionRef) returns (History);          // event log for crash-resume
 }
+
+message SessionRef { string session_id = 1; }
+message History { repeated Event events = 1; }
 
 message PermRequest { string session_id = 1; }
 message PermRule { string effect = 1; string pattern = 2; }  // effect: allow|deny|ask

@@ -73,6 +73,25 @@ def main() -> int:
         except Exception as exc:  # noqa: BLE001
             print(f"permission fetch failed: {exc}", file=sys.stderr)
 
+    # Crash-resume: if this session already has events (a restarted pod), rebuild
+    # state from the control plane's log and continue. Terminal already -> nothing to do.
+    resume = None
+    if session and client and model:
+        try:
+            hist = session.get_history()
+            if hist:
+                from .resume import rebuild_agentic
+                rs = rebuild_agentic(hist, system_prompt, os.environ.get("TASK", ""))
+                if rs.terminal:
+                    print("session already complete; nothing to resume", file=sys.stderr)
+                    session.close()
+                    store.close()
+                    return 0
+                resume = rs
+                print(f"resuming from seq {rs.last_seq}", file=sys.stderr)
+        except Exception as exc:  # noqa: BLE001
+            print(f"history fetch failed: {exc}", file=sys.stderr)
+
     try:
         status = run(
             os.environ.get("TASK", "demo task"),
@@ -90,12 +109,16 @@ def main() -> int:
             idle_timeout=float(os.environ.get("IDLE_TIMEOUT", "60") or "60"),
             context_tokens=int(os.environ.get("CONTEXT_TOKENS", "12000") or "12000"),
             perm=perm,
+            resume=resume,
         )
     finally:
         if session:
             session.close()
         store.close()
-    return 0 if status == "completed" else 1
+    # Graceful terminals (completed/failed/cancelled) all emitted a terminal event ->
+    # return 0 so the k8s Job's backoffLimit only retries on a TRUE crash (non-zero exit).
+    _ = status
+    return 0
 
 
 if __name__ == "__main__":

@@ -75,7 +75,10 @@ func jobName(sessionID string) string {
 // the platform reaps the server once it confirms the session ended cleanly.)
 func (l *Launcher) LaunchWorker(ctx context.Context, sessionID, workID, task, agentID string, chat, gate bool) (string, error) {
 	name := jobName(sessionID)
-	var backoff int32 = 0
+	// backoffLimit > 0: on a TRUE crash (non-zero exit / OOM / node death) k8s relaunches
+	// a pod with the same SESSION_ID; the worker resumes from the event log. Graceful
+	// terminals exit 0, so they don't retry.
+	var backoff int32 = 3
 	gateVal := l.cfg.Gate
 	if gate { // policy (gate_all) forces approval for this launch
 		gateVal = "1"

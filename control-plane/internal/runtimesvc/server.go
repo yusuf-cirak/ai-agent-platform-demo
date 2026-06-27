@@ -30,6 +30,7 @@ type Store interface {
 	SearchKnowledge(ctx context.Context, kbIDs []string, embedding []float64, k int) ([]store.KHit, error)
 	GetSettings(ctx context.Context, orgID string) (store.Settings, error)
 	ListRules(ctx context.Context, orgID string) ([]store.PermRule, error)
+	ListEvents(ctx context.Context, sessionID string, afterSeq int64) ([]*pb.Event, error)
 }
 
 // Advancer advances a Work's task DAG when a task session ends (scheduler). nil
@@ -76,6 +77,16 @@ func (s *Server) GetAgent(ctx context.Context, req *pb.GetAgentRequest) (*pb.Age
 		cfg.McpServers = append(cfg.McpServers, &pb.McpServer{Name: m.Name, Url: m.URL, Transport: m.Transport})
 	}
 	return cfg, nil
+}
+
+// GetHistory returns the session's event log so a restarted worker can rebuild
+// state and resume without re-doing completed work.
+func (s *Server) GetHistory(ctx context.Context, req *pb.SessionRef) (*pb.History, error) {
+	events, err := s.store.ListEvents(ctx, req.SessionId, 0)
+	if err != nil {
+		return nil, err
+	}
+	return &pb.History{Events: events}, nil
 }
 
 // GetPermissions serves the session's permission mode + rules over gRPC.

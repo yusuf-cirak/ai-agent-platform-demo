@@ -1,0 +1,60 @@
+"""Crash-resume: rebuild the agent's conversation state from the event log so a
+restarted worker continues without re-doing completed work.
+
+The control plane's event store is the durable source of truth (a restarted pod
+has a fresh local fs). We reconstruct messages[] from events, find the last seq
+(so the emitter keeps numbering forward), spot a tool that was requested but never
+finished (re-run it with an idempotency key), and detect a terminal event (already
+done -> nothing to resume).
+"""
+
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass
+
+
+@dataclass
+class ResumeState:
+    messages: list[dict]
+    last_seq: int
+    pending_tool: tuple | None  # (request_id, tool, args) requested but not executed
+    terminal: bool
+
+
+def rebuild_agentic(events: list[dict], system_prompt: str | None, task: str) -> ResumeState:
+    messages: list[dict] = [
+        {"role": "system", "content": system_prompt or "You are a helpful agent. Use tools when useful."},
+        {"role": "user", "content": task},
+    ]
+    last_seq = 0
+    terminal = False
+    requested: dict[int, tuple] = {}  # request_id -> (tool, args)
+
+    for e in sorted(events, key=lambda x: x["seq"]):
+        last_seq = max(last_seq, e["seq"])
+        t, p = e["type"], e.get("payload", {})
+        if t == "ToolRequested":
+            requested[p["request_id"]] = (p.get("tool"), p.get("args", {}))
+        elif t == "ToolExecuted":
+            rid = p["request_id"]
+            tool, args = requested.pop(rid, (p.get("tool"), {}))
+            call_id = f"call_{rid}"
+            messages.append({"role": "assistant", "content": "", "tool_calls": [
+                {"id": call_id, "type": "function",
+                 "function": {"name": tool, "arguments": json.dumps(args, ensure_ascii=False)}}]})
+            result = p.get("result", {"error": p["error"]} if "error" in p else {})
+            messages.append({"role": "tool", "tool_call_id": call_id,
+                             "content": json.dumps(result, ensure_ascii=False)})
+        elif t == "StepCompleted" and p.get("answer"):
+            messages.append({"role": "assistant", "content": p.get("assistant", "")})
+        elif t == "HumanIntervention" and p.get("action") in ("inject_message", "user_message"):
+            messages.append({"role": "user", "content": p.get("message", "")})
+        elif t in ("TaskCompleted", "TaskFailed"):
+            terminal = True
+
+    pending = None
+    if requested:  # a ToolRequested with no matching ToolExecuted -> re-run on resume
+        rid, (tool, args) = next(iter(requested.items()))
+        pending = (rid, tool, args)
+    return ResumeState(messages, last_seq, pending, terminal)

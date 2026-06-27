@@ -76,12 +76,13 @@ class CallbackSink:
 class Emitter:
     """Stamps monotonically increasing seq + ts and forwards to a sink."""
 
-    def __init__(self, session_id: str, work_id: str, sink: EventSink, *, clock: Callable[[], float] = time.time) -> None:
+    def __init__(self, session_id: str, work_id: str, sink: EventSink, *,
+                 clock: Callable[[], float] = time.time, seq_start: int = 0) -> None:
         self.session_id = session_id
         self.work_id = work_id
         self._sink = sink
         self._clock = clock
-        self._seq = 0
+        self._seq = seq_start  # on resume, continue numbering past the recorded history
 
     def emit(self, type: EventType, payload: dict[str, Any] | None = None) -> Event:
         self._seq += 1

@@ -117,6 +117,7 @@ def dispatch(
     perm: "permission.PermissionConfig | None" = None,
     poll_interval: float = 0.05,
     session_allow: set[str] | None = None,
+    idem_key: str | None = None,
 ) -> Any:
     # session_allow is the per-session "approve & don't ask again" set, owned by the
     # caller (run/_run_agentic). Per-session by construction -> no cross-session leak.
@@ -151,8 +152,11 @@ def dispatch(
         emitter.emit(EventType.TOOL_EXECUTED, {"request_id": request_id, "tool": tool, "error": "unknown tool"})
         raise KeyError(f"unknown tool: {tool}")
 
+    # Deterministic idempotency key: a re-run after a crash carries the same key so
+    # side-effecting tools / MCP servers can dedupe (at-least-once delivery).
+    call_args = {**args, "_idempotency_key": idem_key or f"{emitter.session_id}:{request_id}"}
     with otel.span(f"tool.{tool}", **{"tool.name": tool, "tool.request_id": request_id, "tool.gated": gate}):
-        result = fn(args)
+        result = fn(call_args)
     emitter.emit(EventType.TOOL_EXECUTED, {"request_id": request_id, "tool": tool, "result": result})
     return result
 
