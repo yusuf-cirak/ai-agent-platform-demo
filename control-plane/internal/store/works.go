@@ -1,0 +1,162 @@
+package store
+
+import (
+	"context"
+
+	"github.com/google/uuid"
+)
+
+type Work struct {
+	ID     string `json:"id"`
+	OrgID  string `json:"org_id"`
+	Goal   string `json:"goal"`
+	Status string `json:"status"`
+	Tasks  []Task `json:"tasks"`
+}
+
+type Task struct {
+	ID        string   `json:"id"`
+	WorkID    string   `json:"work_id"`
+	AgentID   string   `json:"agent_id"`
+	AgentName string   `json:"agent_name"`
+	Title     string   `json:"title"`
+	DependsOn []string `json:"depends_on"`
+	Status    string   `json:"status"`
+}
+
+func (s *Store) CreateWork(ctx context.Context, orgID, goal string) (string, error) {
+	id := uuid.NewString()
+	_, err := s.pool.Exec(ctx, `INSERT INTO works (id, org_id, goal) VALUES ($1,$2,$3)`, id, orgID, goal)
+	return id, err
+}
+
+func (s *Store) SetWorkStatus(ctx context.Context, workID, status string) error {
+	_, err := s.pool.Exec(ctx, `UPDATE works SET status=$2 WHERE id=$1`, workID, status)
+	return err
+}
+
+func (s *Store) CreateTask(ctx context.Context, workID, agentID, title string, dependsOn []string) (string, error) {
+	id := uuid.NewString()
+	var agent any
+	if agentID != "" {
+		agent = agentID
+	}
+	if dependsOn == nil {
+		dependsOn = []string{}
+	}
+	_, err := s.pool.Exec(ctx,
+		`INSERT INTO work_tasks (id, work_id, agent_id, title, depends_on) VALUES ($1,$2,$3,$4,$5::uuid[])`,
+		id, workID, agent, title, dependsOn)
+	return id, err
+}
+
+func (s *Store) SetTaskStatus(ctx context.Context, taskID, status string) error {
+	_, err := s.pool.Exec(ctx, `UPDATE work_tasks SET status=$2 WHERE id=$1`, taskID, status)
+	return err
+}
+
+func (s *Store) GetWork(ctx context.Context, workID string) (*Work, error) {
+	w := &Work{}
+	if err := s.pool.QueryRow(ctx, `SELECT id, org_id, goal, status FROM works WHERE id=$1`, workID).
+		Scan(&w.ID, &w.OrgID, &w.Goal, &w.Status); err != nil {
+		return nil, err
+	}
+	tasks, err := s.listTasks(ctx, `WHERE t.work_id=$1 ORDER BY t.created_at`, workID)
+	if err != nil {
+		return nil, err
+	}
+	w.Tasks = tasks
+	return w, nil
+}
+
+// ReadyTasks: pending tasks whose dependencies are all completed (empty deps = ready).
+func (s *Store) ReadyTasks(ctx context.Context, workID string) ([]Task, error) {
+	return s.listTasks(ctx, `WHERE t.work_id=$1 AND t.status='pending'
+		AND NOT EXISTS (
+			SELECT 1 FROM unnest(t.depends_on) dep
+			JOIN work_tasks d ON d.id = dep WHERE d.status <> 'completed')
+		ORDER BY t.created_at`, workID)
+}
+
+func (s *Store) listTasks(ctx context.Context, where string, args ...any) ([]Task, error) {
+	rows, err := s.pool.Query(ctx, `
+		SELECT t.id, t.work_id, coalesce(t.agent_id::text,''), coalesce(a.name,''),
+		       t.title, t.depends_on::text[], t.status
+		  FROM work_tasks t LEFT JOIN agents a ON a.id = t.agent_id `+where, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []Task{}
+	for rows.Next() {
+		var t Task
+		if err := rows.Scan(&t.ID, &t.WorkID, &t.AgentID, &t.AgentName, &t.Title, &t.DependsOn, &t.Status); err != nil {
+			return nil, err
+		}
+		out = append(out, t)
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) WorkCounts(ctx context.Context, workID string) (pending, running, done, failed int, err error) {
+	err = s.pool.QueryRow(ctx, `
+		SELECT count(*) FILTER (WHERE status='pending'), count(*) FILTER (WHERE status='running'),
+		       count(*) FILTER (WHERE status='completed'), count(*) FILTER (WHERE status='failed')
+		  FROM work_tasks WHERE work_id=$1`, workID).Scan(&pending, &running, &done, &failed)
+	return
+}
+
+// CreateTaskSession inserts a session linked to a work_task (so the runtime can
+// advance the DAG when it finishes).
+func (s *Store) CreateTaskSession(ctx context.Context, orgID, workID, taskID, agentID, task string) (string, error) {
+	id := uuid.NewString()
+	var agent any
+	if agentID != "" {
+		agent = agentID
+	}
+	_, err := s.pool.Exec(ctx,
+		`INSERT INTO sessions (id, work_id, task, status, org_id, agent_id, work_task_id)
+		 VALUES ($1,$2,$3,'pending',$4,$5,$6)`,
+		id, workID, task, orgID, agent, taskID)
+	return id, err
+}
+
+// TaskForSession returns the work_task + work this session belongs to (if any).
+func (s *Store) TaskForSession(ctx context.Context, sessionID string) (taskID, workID string, err error) {
+	var t, w *string
+	err = s.pool.QueryRow(ctx, `SELECT work_task_id::text, work_id FROM sessions WHERE id=$1`, sessionID).Scan(&t, &w)
+	if t != nil {
+		taskID = *t
+	}
+	if w != nil {
+		workID = *w
+	}
+	return
+}
+
+// UpstreamSummaries returns the final answers of a task's completed dependencies,
+// so they can be handed to the downstream agent as context.
+func (s *Store) UpstreamSummaries(ctx context.Context, dependsOn []string) ([]string, error) {
+	if len(dependsOn) == 0 {
+		return nil, nil
+	}
+	rows, err := s.pool.Query(ctx, `
+		SELECT coalesce(e.payload->>'summary','')
+		  FROM sessions s JOIN events e ON e.session_id = s.id AND e.type='TaskCompleted'
+		 WHERE s.work_task_id = ANY($1::uuid[])`, dependsOn)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var sum string
+		if err := rows.Scan(&sum); err != nil {
+			return nil, err
+		}
+		if sum != "" {
+			out = append(out, sum)
+		}
+	}
+	return out, rows.Err()
+}

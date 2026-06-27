@@ -34,6 +34,15 @@ type Store interface {
 	CreateMCPServer(ctx context.Context, orgID, name, url, transport string) (string, error)
 	ListMCPServers(ctx context.Context, orgID string) ([]store.MCPServer, error)
 	SetAgentMCP(ctx context.Context, agentID string, mcpIDs []string) error
+	// works (multi-agent DAG)
+	CreateWork(ctx context.Context, orgID, goal string) (string, error)
+	CreateTask(ctx context.Context, workID, agentID, title string, dependsOn []string) (string, error)
+	GetWork(ctx context.Context, workID string) (*store.Work, error)
+}
+
+// Scheduler starts a Work's task DAG. nil disables multi-agent runs.
+type Scheduler interface {
+	StartWork(ctx context.Context, workID string) error
 }
 
 // Launcher spins up the per-session worker (k8s Job). nil = host-only mode
@@ -48,16 +57,17 @@ type Embedder interface {
 }
 
 type API struct {
-	store    Store
-	launcher Launcher
-	embedder Embedder
+	store     Store
+	launcher  Launcher
+	embedder  Embedder
+	scheduler Scheduler
 }
 
 func New(store Store) *API { return &API{store: store} }
 
-func (a *API) WithLauncher(l Launcher) *API { a.launcher = l; return a }
-
-func (a *API) WithEmbedder(e Embedder) *API { a.embedder = e; return a }
+func (a *API) WithLauncher(l Launcher) *API   { a.launcher = l; return a }
+func (a *API) WithEmbedder(e Embedder) *API   { a.embedder = e; return a }
+func (a *API) WithScheduler(s Scheduler) *API { a.scheduler = s; return a }
 
 func (a *API) Routes() *http.ServeMux {
 	mux := http.NewServeMux()
@@ -75,6 +85,10 @@ func (a *API) Routes() *http.ServeMux {
 	mux.HandleFunc("POST /kb/search", a.searchKB)
 	mux.HandleFunc("GET /mcp", a.listMCP)
 	mux.HandleFunc("POST /mcp", a.createMCP)
+	mux.HandleFunc("POST /works", a.createWork)
+	mux.HandleFunc("GET /works/{id}", a.getWork)
+	mux.HandleFunc("POST /works/{id}/tasks", a.createTask)
+	mux.HandleFunc("POST /works/{id}/start", a.startWork)
 	mux.HandleFunc("GET /dashboard", a.dashboard)
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { w.Write([]byte("ok")) })
 	return mux

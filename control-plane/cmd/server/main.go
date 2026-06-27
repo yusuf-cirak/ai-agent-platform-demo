@@ -16,6 +16,7 @@ import (
 	"aapcp/internal/k8s"
 	"aapcp/internal/pb"
 	"aapcp/internal/runtimesvc"
+	"aapcp/internal/scheduler"
 	"aapcp/internal/store"
 	"aapcp/internal/ws"
 	"aapcp/web"
@@ -56,6 +57,7 @@ func main() {
 	// and the Reaper (runtime svc reaps the pod after data is persisted).
 	var reaper runtimesvc.Reaper
 	var apiLauncher api.Launcher
+	var sched *scheduler.Scheduler
 	if os.Getenv("LAUNCH_K8S") != "" {
 		launcher, err := k8s.NewLauncher(k8s.Config{
 			Namespace:        env("K8S_NAMESPACE", "default"),
@@ -70,6 +72,7 @@ func main() {
 		}
 		reaper = launcher
 		apiLauncher = launcher
+		sched = scheduler.New(st, launcher)
 		log.Printf("k8s worker launch enabled (image=%s)", env("WORKER_IMAGE", "aap-worker:latest"))
 	}
 
@@ -80,7 +83,11 @@ func main() {
 		log.Fatalf("listen grpc: %v", err)
 	}
 	gs := grpc.NewServer()
-	pb.RegisterRuntimeServer(gs, runtimesvc.NewServer(st, router, broker, reaper, embed.Default())) // events fan out to Redis; agent/kb over gRPC
+	rtServer := runtimesvc.NewServer(st, router, broker, reaper, embed.Default()) // events→Redis; agent/kb over gRPC
+	if sched != nil {
+		rtServer.SetAdvancer(sched) // advance the work DAG when a task session ends
+	}
+	pb.RegisterRuntimeServer(gs, rtServer)
 	go func() {
 		log.Printf("gRPC on %s", grpcAddr)
 		if err := gs.Serve(lis); err != nil {
@@ -93,6 +100,9 @@ func main() {
 	apiSrv := api.New(st).WithEmbedder(embed.Default())
 	if apiLauncher != nil {
 		apiSrv = apiSrv.WithLauncher(apiLauncher)
+	}
+	if sched != nil {
+		apiSrv = apiSrv.WithScheduler(sched)
 	}
 	mux := apiSrv.Routes()
 	hub := ws.NewHub(st, broker, router)

@@ -30,6 +30,12 @@ type Store interface {
 	SearchKnowledge(ctx context.Context, kbIDs []string, embedding []float64, k int) ([]store.KHit, error)
 }
 
+// Advancer advances a Work's task DAG when a task session ends (scheduler). nil
+// = no multi-agent scheduling (single sessions still work).
+type Advancer interface {
+	OnSessionTerminal(ctx context.Context, sessionID, status string)
+}
+
 // Reaper deletes a finished worker's pod. Called ONLY after the terminal event
 // (and thus all data, incl. StoreMemory) is durably persisted. nil = no reaping
 // (host-only mode: the manually-started worker just exits).
@@ -44,11 +50,15 @@ type Server struct {
 	sink     EventSink
 	reaper   Reaper
 	embedder Embedder
+	advancer Advancer
 }
 
 func NewServer(store Store, router *CommandRouter, sink EventSink, reaper Reaper, embedder Embedder) *Server {
 	return &Server{store: store, router: router, sink: sink, reaper: reaper, embedder: embedder}
 }
+
+// SetAdvancer wires the multi-agent scheduler (optional).
+func (s *Server) SetAdvancer(a Advancer) { s.advancer = a }
 
 // GetAgent serves the worker's startup config fetch over gRPC (no HTTP from the worker).
 func (s *Server) GetAgent(ctx context.Context, req *pb.GetAgentRequest) (*pb.AgentConfig, error) {
@@ -157,12 +167,21 @@ func (s *Server) recvLoop(ctx context.Context, stream pb.Runtime_SessionServer, 
 			_ = s.store.SetStatus(ctx, ev.SessionId, "running")
 		case "TaskCompleted":
 			_ = s.store.SetStatus(ctx, ev.SessionId, "completed")
-			s.reap(ev.SessionId)
+			s.onTerminal(ev.SessionId, "completed")
 		case "TaskFailed":
 			_ = s.store.SetStatus(ctx, ev.SessionId, "failed")
-			s.reap(ev.SessionId)
+			s.onTerminal(ev.SessionId, "failed")
 		}
 	}
+}
+
+// onTerminal: data is persisted (terminal event committed), so it's safe to
+// advance the work DAG and reap the pod.
+func (s *Server) onTerminal(sessionID, status string) {
+	if s.advancer != nil {
+		go s.advancer.OnSessionTerminal(context.Background(), sessionID, status)
+	}
+	s.reap(sessionID)
 }
 
 func (s *Server) reap(sessionID string) {
