@@ -142,3 +142,17 @@ When worker code changes: `bash scripts/load_image.sh` (ctr import into Docker D
 When control-plane changes: rebuild `go build -o /tmp/aapcp ./cmd/server` + restart (kill 8080/9090 first).
 Keyless: stub LLM calls the agent's first tool (or ask_user when task says "ask", or bash with a real command).
 Real LLM: bring up litellm/docker-compose.yml with a key, set LITELLM_URL, pick model per agent.
+
+## Skill system + aap CLI + warm pool — DONE (commit 2fa499b)
+
+| Area | What | Verify |
+|---|---|---|
+| **aap CLI** | `worker/aapcli.py` on PATH (non-root); `aap kb search` (RAG over bound KBs), `aap task update` (loop outcome), `aap context`. Unary gRPC wrapper; agent shells out via bash. Default loop prompt advertises it. | in-pod: 3 subcommands reach CP |
+| **Skills** | skills/agent_skills tables; `/skills.html` builder (name/prompt/scripts); bound like MCP/knowledge. GetAgent resolves over gRPC; worker appends each skill prompt + materializes script files into /workspace (path-traversal-guarded). | bound skill's script lands at /workspace/scripts/* |
+| **Warm pool** | `internal/pool` + Register RPC. Idle workers (`deploy/worker-pool.yaml`, WAIT_FOR_ASSIGNMENT) block until assigned; POST /sessions assigns to pool (no Job) else falls back to Job. Worker runs one session, exits, Deployment re-registers → self-replenishing. | 2 warm workers; session "worker":"pool", no Job, TaskCompleted |
+
+Fixed along the way: Work→Loop rename had renamed the worker mount /workspace→/loopspace
+(broke sandbox terminal + skills) — restored. Security review fixes: skill-script path
+traversal guard + skills.html path XSS escape.
+
+All four of the user's planned items (Loop rename, aap CLI, skills, pre-warm pool) are complete.
