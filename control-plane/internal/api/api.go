@@ -35,6 +35,11 @@ type Store interface {
 	CreateMCPServer(ctx context.Context, orgID, name, url, transport string) (string, error)
 	ListMCPServers(ctx context.Context, orgID string) ([]store.MCPServer, error)
 	SetAgentMCP(ctx context.Context, agentID string, mcpIDs []string) error
+	// skills
+	CreateSkill(ctx context.Context, orgID, name, prompt string, scripts map[string]string, isSystem bool) (string, error)
+	ListSkills(ctx context.Context, orgID string) ([]store.Skill, error)
+	DeleteSkill(ctx context.Context, id string) error
+	SetAgentSkills(ctx context.Context, agentID string, skillIDs []string) error
 	// works (multi-agent DAG)
 	CreateLoop(ctx context.Context, orgID, goal string) (string, error)
 	CreateTask(ctx context.Context, workID, agentID, title string, dependsOn []string) (string, error)
@@ -94,6 +99,9 @@ func (a *API) Routes() *http.ServeMux {
 	mux.HandleFunc("POST /kb/search", a.searchKB)
 	mux.HandleFunc("GET /mcp", a.listMCP)
 	mux.HandleFunc("POST /mcp", a.createMCP)
+	mux.HandleFunc("GET /skills", a.listSkills)
+	mux.HandleFunc("POST /skills", a.createSkill)
+	mux.HandleFunc("DELETE /skills/{id}", a.deleteSkill)
 	mux.HandleFunc("POST /loops", a.createWork)
 	mux.HandleFunc("GET /loops/{id}", a.getWork)
 	mux.HandleFunc("GET /loops/{id}/graph", a.workGraph)

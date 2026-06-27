@@ -50,6 +50,13 @@ message AgentConfig {
   repeated string tools        = 5;
   repeated string knowledge    = 6;  // bound knowledge_base ids
   repeated McpServer mcp_servers = 7;  // bound MCP servers -> their tools become agent tools
+  repeated Skill skills = 8;           // bound skills -> prompt + scripts materialized in workspace
+}
+
+message Skill {
+  string name   = 1;
+  string prompt = 2;
+  map<string, string> scripts = 3;  // path -> content, written into the workspace at startup
 }
 
 message SearchKnowledgeRequest {

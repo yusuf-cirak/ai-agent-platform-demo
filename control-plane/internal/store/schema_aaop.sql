@@ -44,6 +44,22 @@ CREATE TABLE IF NOT EXISTS agent_mcp_servers (
     PRIMARY KEY (agent_id, mcp_id)
 );
 
+-- skills: prompt + script bundle (user-authored + system), bound to agents
+CREATE TABLE IF NOT EXISTS skills (
+    id         UUID PRIMARY KEY,
+    org_id     UUID NOT NULL REFERENCES organizations(id),
+    name       TEXT NOT NULL,
+    prompt     TEXT NOT NULL DEFAULT '',
+    scripts    JSONB NOT NULL DEFAULT '{}',   -- path -> content, materialized in workspace
+    is_system  BOOLEAN NOT NULL DEFAULT false,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS agent_skills (
+    agent_id UUID NOT NULL REFERENCES agents(id) ON DELETE CASCADE,
+    skill_id UUID NOT NULL REFERENCES skills(id) ON DELETE CASCADE,
+    PRIMARY KEY (agent_id, skill_id)
+);
+
 CREATE TABLE IF NOT EXISTS tools (
     id         UUID PRIMARY KEY,
     org_id     UUID NOT NULL REFERENCES organizations(id),

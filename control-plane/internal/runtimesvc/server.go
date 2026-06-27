@@ -78,6 +78,9 @@ func (s *Server) GetAgent(ctx context.Context, req *pb.GetAgentRequest) (*pb.Age
 	for _, m := range a.MCPServers {
 		cfg.McpServers = append(cfg.McpServers, &pb.McpServer{Name: m.Name, Url: m.URL, Transport: m.Transport})
 	}
+	for _, sk := range a.Skills {
+		cfg.Skills = append(cfg.Skills, &pb.Skill{Name: sk.Name, Prompt: sk.Prompt, Scripts: sk.Scripts})
+	}
 	return cfg, nil
 }
 

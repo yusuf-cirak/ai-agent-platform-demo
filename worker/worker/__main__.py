@@ -61,6 +61,19 @@ def main() -> int:
                         tool_names.append(key)
                 except Exception as exc:  # noqa: BLE001
                     print(f"mcp server {m.name} unavailable: {exc}", file=sys.stderr)
+            # Bound skills: append each skill's prompt + materialize its scripts into the workspace.
+            from . import exectools
+            for sk in cfg.skills:
+                if sk.prompt:
+                    system_prompt = (system_prompt + "\n\n" if system_prompt else "") + sk.prompt
+                for path, content in sk.scripts.items():
+                    try:
+                        dest = exectools._path(path)
+                        os.makedirs(os.path.dirname(dest) or ".", exist_ok=True)
+                        with open(dest, "w", encoding="utf-8") as f:
+                            f.write(content)
+                    except Exception as exc:  # noqa: BLE001
+                        print(f"skill {sk.name} file {path}: {exc}", file=sys.stderr)
         except Exception as exc:  # noqa: BLE001
             print(f"agent config fetch failed: {exc}", file=sys.stderr)
     # Base loop system prompt, injected as LOOP_PROMPT env by the launcher (configurable,

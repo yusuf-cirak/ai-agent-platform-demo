@@ -15,6 +15,7 @@ type agentBody struct {
 	Tools        []string `json:"tools"`
 	Knowledge    []string `json:"knowledge"`
 	MCP          []string `json:"mcp"`
+	Skills       []string `json:"skills"`
 }
 
 func (a *API) listAgents(w http.ResponseWriter, r *http.Request) {
@@ -89,5 +90,8 @@ func (a *API) applyBindings(r *http.Request, id string, b agentBody) error {
 	if err := a.store.SetAgentKnowledge(r.Context(), id, b.Knowledge); err != nil {
 		return err
 	}
-	return a.store.SetAgentMCP(r.Context(), id, b.MCP)
+	if err := a.store.SetAgentMCP(r.Context(), id, b.MCP); err != nil {
+		return err
+	}
+	return a.store.SetAgentSkills(r.Context(), id, b.Skills)
 }

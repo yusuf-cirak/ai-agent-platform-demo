@@ -165,7 +165,7 @@ func (l *Launcher) LaunchWorker(ctx context.Context, spec LaunchSpec) (string, e
 						},
 						VolumeMounts: []corev1.VolumeMount{
 							{Name: "tmp", MountPath: "/tmp"},
-							{Name: "workspace", MountPath: "/loopspace"},
+							{Name: "workspace", MountPath: "/workspace"},
 						},
 					}},
 				},

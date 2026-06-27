@@ -23,7 +23,8 @@ type Agent struct {
 	Model        string   `json:"model"`
 	Tools        []string `json:"tools"`       // bound built-in/tool keys
 	Knowledge    []string `json:"knowledge"`   // bound knowledge_base ids
-	MCPServers   []MCPRef `json:"mcp_servers"` // bound MCP servers (resolved)
+	MCPServers   []MCPRef   `json:"mcp_servers"` // bound MCP servers (resolved)
+	Skills       []SkillRef `json:"skills"`      // bound skills (resolved: prompt + scripts)
 }
 
 func (s *Store) CreateAgent(ctx context.Context, orgID, name, prompt, model string) (string, error) {
@@ -86,6 +87,10 @@ func (s *Store) GetAgent(ctx context.Context, id string) (*Agent, error) {
 			return nil, err
 		}
 		a.MCPServers = append(a.MCPServers, m)
+	}
+	a.Skills, err = s.agentSkills(ctx, id)
+	if err != nil {
+		return nil, err
 	}
 	return a, nil
 }
