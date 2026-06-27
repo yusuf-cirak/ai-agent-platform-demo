@@ -19,6 +19,8 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     WORKSPACE=/workspace
 COPY --from=build /deps /deps
 COPY worker/ ./worker/
+# `aap` platform CLI on PATH (agent shells out to it via the bash tool).
+RUN printf '#!/bin/sh\nexec python -m worker.aapcli "$@"\n' > /usr/local/bin/aap && chmod +x /usr/local/bin/aap
 # Non-root uid 1000 (matches the pod securityContext).
 RUN useradd -u 1000 -m -s /usr/sbin/nologin appuser
 USER 1000

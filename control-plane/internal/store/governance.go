@@ -18,7 +18,8 @@ type Settings struct {
 const DefaultLoopPrompt = "You are running as part of an autonomous loop. Work " +
 	"persistently toward the goal: break it down, use your tools step by step, verify " +
 	"your work, and call update_task when the task is done (or report a blocker). Do not " +
-	"stop until the task is complete or you are genuinely blocked."
+	"stop until the task is complete or you are genuinely blocked. If you have a shell, the " +
+	"`aap` platform CLI is available (aap kb search \"q\", aap task update --status, aap context)."
 
 func (st Settings) EffectiveLoopPrompt() string {
 	if st.LoopPrompt == "" {
