@@ -1,0 +1,64 @@
+"""Context-window manager: budget trimming, system+recent kept, no tool orphan,
+oversized tool results capped. Run: py worker/tests/test_context.py
+"""
+
+from __future__ import annotations
+
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+from worker.context import est_tokens, fit, trim_tool_result  # noqa: E402
+
+
+def test_fit_budgets_and_keeps_system_and_recent():
+    system = {"role": "system", "content": "SYS"}
+    body = []
+    for i in range(40):
+        body.append({"role": "user", "content": ("u%d " % i) * 60})
+        body.append({"role": "assistant", "content": ("a%d " % i) * 60})
+    msgs = [system] + body
+
+    fitted = fit(msgs, max_tokens=500, keep_recent=6)
+    assert est_tokens(fitted) <= 500, est_tokens(fitted)
+    assert fitted[0] is system                      # system always kept
+    assert any("truncated" in (m.get("content") or "") for m in fitted)  # summary note present
+    assert fitted[-1] is msgs[-1]                   # latest message kept
+    # window starts on a clean boundary (no orphan tool right after system/note)
+    after = [m for m in fitted if m is not system and "truncated" not in (m.get("content") or "")]
+    assert after[0]["role"] != "tool"
+
+
+def test_fit_drops_orphan_tool_lead():
+    system = {"role": "system", "content": "S"}
+    msgs = [
+        system,
+        {"role": "user", "content": "older"},
+        {"role": "assistant", "content": None, "tool_calls": [{"id": "1", "function": {"name": "x", "arguments": "{}"}}]},
+        {"role": "tool", "tool_call_id": "1", "content": "result"},
+        {"role": "user", "content": "newer"},
+        {"role": "assistant", "content": "answer"},
+    ]
+    # force a tight budget + keep_recent that would slice starting at the tool message
+    fitted = fit(msgs, max_tokens=10, keep_recent=3)
+    non_sys = [m for m in fitted if m.get("role") != "system"]
+    assert non_sys[0]["role"] != "tool"  # orphan tool dropped
+
+
+def test_trim_tool_result():
+    out = trim_tool_result("x" * 5000, max_chars=2000)
+    assert len(out) < 2100 and "truncated" in out
+    assert trim_tool_result("short") == "short"
+
+
+def test_under_budget_untouched():
+    msgs = [{"role": "system", "content": "s"}, {"role": "user", "content": "hi"}]
+    assert fit(msgs, max_tokens=10000) is msgs
+
+
+if __name__ == "__main__":
+    for fn in [v for k, v in sorted(globals().items()) if k.startswith("test_")]:
+        fn()
+        print("ok ", fn.__name__)
+    print("\n4 passed")

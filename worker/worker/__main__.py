@@ -79,6 +79,7 @@ def main() -> int:
             client=client,
             chat=os.environ.get("CHAT", "").lower() in ("1", "true", "yes"),
             idle_timeout=float(os.environ.get("IDLE_TIMEOUT", "60") or "60"),
+            context_tokens=int(os.environ.get("CONTEXT_TOKENS", "12000") or "12000"),
         )
     finally:
         if session:

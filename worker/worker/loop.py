@@ -13,6 +13,7 @@ from typing import Any
 
 import json
 
+from . import context as ctxmgr
 from . import otel, tools
 from .control import CommandType, ControlChannel, NullChannel, CancelledError
 from .events import Emitter, EventSink, EventType, StdoutSink
@@ -58,6 +59,7 @@ def run(
     client: Any = None,
     chat: bool = False,
     idle_timeout: float = 60.0,
+    context_tokens: int = 12000,
 ) -> str:
     """Execute one session. Returns final status: completed | cancelled | failed.
 
@@ -81,7 +83,8 @@ def run(
                 task, emitter, control, injected,
                 system_prompt=system_prompt, model=model, tool_names=tool_names or [],
                 client=client, gate=gate, poll_interval=poll_interval, step_delay=step_delay,
-                chat=chat, idle_timeout=idle_timeout, max_turns=100 if chat else 10)
+                chat=chat, idle_timeout=idle_timeout, max_turns=100 if chat else 10,
+                context_tokens=context_tokens)
         with otel.span("llm.make_plan"):
             plan = llm.make_plan(task)
         emitter.emit(EventType.PLAN_CREATED, {"steps": [s.description for s in plan.steps]})
@@ -146,7 +149,7 @@ def _await_user(control, emitter, injected, idle_timeout, poll_interval):
 
 def _run_agentic(task, emitter, control, injected, *, system_prompt, model, tool_names,
                  client, gate, poll_interval, step_delay, chat=False, idle_timeout=60.0,
-                 max_turns=10) -> str:
+                 max_turns=10, context_tokens=12000) -> str:
     """Real OpenAI/LiteLLM tool-calling loop. Same events as the mock path, so the
     UI / event store / intervention are unchanged. Tools run through the gated
     dispatch, so approval + audit + search_kb/MCP all apply."""
@@ -165,8 +168,9 @@ def _run_agentic(task, emitter, control, injected, *, system_prompt, model, tool
         while injected:  # a human-injected message becomes a user turn
             messages.append({"role": "user", "content": injected.pop(0)})
 
-        with otel.span("llm.chat", **{"llm.model": model, "llm.turn": turn}):
-            resp = client.chat.completions.create(model=model, messages=messages, tools=schemas or None)
+        sent = ctxmgr.fit(messages, context_tokens)  # budget the context window
+        with otel.span("llm.chat", **{"llm.model": model, "llm.turn": turn, "ctx.msgs": len(sent)}):
+            resp = client.chat.completions.create(model=model, messages=sent, tools=schemas or None)
         msg = resp.choices[0].message
         usage = _usage(resp)
 
@@ -188,7 +192,7 @@ def _run_agentic(task, emitter, control, injected, *, system_prompt, model, tool
                 except tools.ToolRejected:
                     result = {"error": "rejected by human"}
                 messages.append({"role": "tool", "tool_call_id": tc.id,
-                                 "content": json.dumps(result, ensure_ascii=False)})
+                                 "content": ctxmgr.trim_tool_result(json.dumps(result, ensure_ascii=False))})
             emitter.emit(EventType.STEP_COMPLETED, {"turn": turn, "assistant": msg.content or "", "usage": usage})
         else:
             final = msg.content or ""
