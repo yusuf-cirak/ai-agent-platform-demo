@@ -63,12 +63,19 @@ def main() -> int:
                     print(f"mcp server {m.name} unavailable: {exc}", file=sys.stderr)
             # Bound skills: append each skill's prompt + materialize its scripts into the workspace.
             from . import exectools
+            ws_root = os.path.realpath(exectools.WORKSPACE)
             for sk in cfg.skills:
                 if sk.prompt:
                     system_prompt = (system_prompt + "\n\n" if system_prompt else "") + sk.prompt
                 for path, content in sk.scripts.items():
                     try:
-                        dest = exectools._path(path)
+                        # Reject absolute paths / .. escapes, then confirm containment.
+                        parts = path.replace("\\", "/").split("/")
+                        if os.path.isabs(path) or ".." in parts:
+                            raise ValueError("unsafe skill path")
+                        dest = os.path.realpath(os.path.join(ws_root, path))
+                        if dest != ws_root and not dest.startswith(ws_root + os.sep):
+                            raise ValueError("skill path escapes workspace")
                         os.makedirs(os.path.dirname(dest) or ".", exist_ok=True)
                         with open(dest, "w", encoding="utf-8") as f:
                             f.write(content)

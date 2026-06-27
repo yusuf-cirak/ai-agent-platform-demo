@@ -51,7 +51,7 @@ async function load(){
   $("#list").innerHTML=(sk||[]).map(s=>
     `<div class="sk"><b>${esc(s.name)}</b>${s.is_system?' <span style="color:var(--mut)">⚙ system</span>':''}
        ${s.is_system?'':`<span class="x" data-id="${esc(s.id)}">✕</span>`}
-       <div style="color:var(--mut);font-size:12px">${esc((s.prompt||'').slice(0,120))}${Object.keys(s.scripts||{}).length?' · 📄 '+Object.keys(s.scripts).join(', '):''}</div></div>`).join("")
+       <div style="color:var(--mut);font-size:12px">${esc((s.prompt||'').slice(0,120))}${Object.keys(s.scripts||{}).length?' · 📄 '+Object.keys(s.scripts).map(esc).join(', '):''}</div></div>`).join("")
     || '<span style="color:var(--mut)">no skills yet</span>';
   document.querySelectorAll(".x").forEach(el=>el.onclick=async()=>{ await fetch("/skills/"+el.dataset.id,{method:"DELETE"}); load(); });
 }
