@@ -1,0 +1,128 @@
+package store
+
+import (
+	"context"
+
+	"github.com/google/uuid"
+)
+
+// Agent is a configuration row — the thing users build in the UI. It becomes a
+// running process (worker pod) only when a session starts.
+type Agent struct {
+	ID           string   `json:"id"`
+	OrgID        string   `json:"org_id"`
+	Name         string   `json:"name"`
+	SystemPrompt string   `json:"system_prompt"`
+	Model        string   `json:"model"`
+	Tools        []string `json:"tools"`     // bound built-in/tool keys
+	Knowledge    []string `json:"knowledge"` // bound knowledge_base ids
+}
+
+func (s *Store) CreateAgent(ctx context.Context, orgID, name, prompt, model string) (string, error) {
+	if model == "" {
+		model = "claude"
+	}
+	id := uuid.NewString()
+	_, err := s.pool.Exec(ctx,
+		`INSERT INTO agents (id, org_id, name, system_prompt, model) VALUES ($1,$2,$3,$4,$5)`,
+		id, orgID, name, prompt, model)
+	return id, err
+}
+
+func (s *Store) ListAgents(ctx context.Context, orgID string) ([]Agent, error) {
+	rows, err := s.pool.Query(ctx,
+		`SELECT id, org_id, name, system_prompt, model FROM agents WHERE org_id=$1 ORDER BY created_at DESC`, orgID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Agent
+	for rows.Next() {
+		var a Agent
+		if err := rows.Scan(&a.ID, &a.OrgID, &a.Name, &a.SystemPrompt, &a.Model); err != nil {
+			return nil, err
+		}
+		out = append(out, a)
+	}
+	return out, rows.Err()
+}
+
+// GetAgent returns the agent plus its tool/knowledge bindings (what the worker loads).
+func (s *Store) GetAgent(ctx context.Context, id string) (*Agent, error) {
+	a := &Agent{}
+	err := s.pool.QueryRow(ctx,
+		`SELECT id, org_id, name, system_prompt, model FROM agents WHERE id=$1`, id).
+		Scan(&a.ID, &a.OrgID, &a.Name, &a.SystemPrompt, &a.Model)
+	if err != nil {
+		return nil, err
+	}
+	a.Tools, err = s.scanStrings(ctx, `SELECT tool_key FROM agent_tools WHERE agent_id=$1 ORDER BY tool_key`, id)
+	if err != nil {
+		return nil, err
+	}
+	a.Knowledge, err = s.scanStrings(ctx, `SELECT kb_id::text FROM agent_knowledge WHERE agent_id=$1`, id)
+	if err != nil {
+		return nil, err
+	}
+	return a, nil
+}
+
+func (s *Store) UpdateAgent(ctx context.Context, id, name, prompt, model string) error {
+	_, err := s.pool.Exec(ctx,
+		`UPDATE agents SET name=$2, system_prompt=$3, model=$4 WHERE id=$1`, id, name, prompt, model)
+	return err
+}
+
+func (s *Store) DeleteAgent(ctx context.Context, id string) error {
+	_, err := s.pool.Exec(ctx, `DELETE FROM agents WHERE id=$1`, id)
+	return err
+}
+
+// SetAgentTools / SetAgentKnowledge replace the binding set (simplest semantics).
+func (s *Store) SetAgentTools(ctx context.Context, agentID string, toolKeys []string) error {
+	return s.replaceBindings(ctx, agentID, "agent_tools", "tool_key", toolKeys, false)
+}
+func (s *Store) SetAgentKnowledge(ctx context.Context, agentID string, kbIDs []string) error {
+	return s.replaceBindings(ctx, agentID, "agent_knowledge", "kb_id", kbIDs, true)
+}
+
+func (s *Store) replaceBindings(ctx context.Context, agentID, table, col string, vals []string, isUUID bool) error {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	if _, err := tx.Exec(ctx, "DELETE FROM "+table+" WHERE agent_id=$1", agentID); err != nil {
+		return err
+	}
+	for _, v := range vals {
+		if v == "" {
+			continue
+		}
+		q := "INSERT INTO " + table + " (agent_id, " + col + ") VALUES ($1,$2)"
+		if isUUID {
+			q = "INSERT INTO " + table + " (agent_id, " + col + ") VALUES ($1,$2::uuid)"
+		}
+		if _, err := tx.Exec(ctx, q, agentID, v); err != nil {
+			return err
+		}
+	}
+	return tx.Commit(ctx)
+}
+
+func (s *Store) scanStrings(ctx context.Context, q string, args ...any) ([]string, error) {
+	rows, err := s.pool.Query(ctx, q, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []string{}
+	for rows.Next() {
+		var v string
+		if err := rows.Scan(&v); err != nil {
+			return nil, err
+		}
+		out = append(out, v)
+	}
+	return out, rows.Err()
+}

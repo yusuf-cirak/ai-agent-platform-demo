@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agents — AAOP</title>
+<style>
+  :root { color-scheme: dark; --bg:#0d1117; --panel:#161b22; --line:#30363d; --fg:#e6edf3; --mut:#8b949e; --acc:#2f81f7; --ok:#3fb950; --err:#f85149; }
+  *{box-sizing:border-box;}
+  body{margin:0;font:14px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--bg);color:var(--fg);}
+  header{padding:10px 16px;border-bottom:1px solid var(--line);display:flex;gap:12px;align-items:center;}
+  header h1{font-size:15px;margin:0;} header a{color:var(--acc);text-decoration:none;font-size:13px;}
+  main{display:flex;height:calc(100vh - 53px);}
+  #list{width:280px;border-right:1px solid var(--line);overflow:auto;}
+  .item{padding:10px 14px;border-bottom:1px solid #1c2128;cursor:pointer;}
+  .item:hover{background:var(--panel);} .item.sel{background:var(--panel);border-left:2px solid var(--acc);}
+  .item .n{font-weight:600;} .item .m{color:var(--mut);font-size:12px;}
+  form{flex:1;padding:18px;overflow:auto;max-width:640px;display:flex;flex-direction:column;gap:12px;}
+  label{display:block;color:var(--mut);font-size:12px;text-transform:uppercase;margin-bottom:4px;}
+  input,textarea,select{width:100%;font:inherit;background:var(--panel);color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:8px 10px;}
+  textarea{min-height:120px;resize:vertical;}
+  .tools{display:flex;gap:14px;flex-wrap:wrap;}
+  .tools label{display:flex;gap:6px;align-items:center;text-transform:none;font-size:13px;color:var(--fg);}
+  .tools input{width:auto;}
+  .row{display:flex;gap:10px;}
+  button{font:inherit;background:var(--panel);color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:8px 14px;cursor:pointer;}
+  button:hover{border-color:var(--acc);} button.primary{background:var(--acc);border-color:var(--acc);color:#fff;}
+  button.danger:hover{border-color:var(--err);color:var(--err);}
+</style>
+</head>
+<body>
+<header>
+  <h1>⚙ Agents</h1>
+  <a href="/">← live runtime</a>
+  <span style="flex:1"></span>
+  <button id="new" class="primary">+ New agent</button>
+</header>
+<main>
+  <div id="list"></div>
+  <form id="form" onsubmit="return false">
+    <input type="hidden" id="id">
+    <div><label>Name</label><input id="name" placeholder="Support Bot"></div>
+    <div><label>Model</label>
+      <select id="model"><option>claude</option><option>gpt-4o-mini</option></select></div>
+    <div><label>System prompt</label><textarea id="prompt" placeholder="You are a helpful agent…"></textarea></div>
+    <div><label>Tools</label>
+      <div class="tools" id="tools">
+        <label><input type="checkbox" value="search"> search</label>
+        <label><input type="checkbox" value="calc"> calc</label>
+        <label><input type="checkbox" value="search_kb"> search_kb</label>
+      </div>
+    </div>
+    <div><label>Knowledge base IDs (comma-separated — manage in A3)</label><input id="knowledge" placeholder=""></div>
+    <div class="row">
+      <button id="save" class="primary">Save</button>
+      <button id="del" class="danger">Delete</button>
+      <span id="msg" style="color:var(--ok);align-self:center"></span>
+    </div>
+  </form>
+</main>
+<script>
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let agents=[], curId=null;
+
+async function load(){
+  agents=await (await fetch("/agents")).json();
+  $("#list").innerHTML=agents.map(a=>
+    `<div class="item ${a.id===curId?'sel':''}" data-id="${esc(a.id)}">
+       <div class="n">${esc(a.name)}</div><div class="m">${esc(a.model)}</div></div>`).join("")
+    || '<div class="item m">no agents yet</div>';
+  document.querySelectorAll(".item[data-id]").forEach(el=>el.onclick=()=>select(el.dataset.id));
+}
+async function select(id){
+  const a=await (await fetch("/agents/"+id)).json();
+  curId=a.id; $("#id").value=a.id; $("#name").value=a.name; $("#model").value=a.model;
+  $("#prompt").value=a.system_prompt; $("#knowledge").value=(a.knowledge||[]).join(",");
+  document.querySelectorAll("#tools input").forEach(c=>c.checked=(a.tools||[]).includes(c.value));
+  load(); flash("");
+}
+function blank(){ curId=null;$("#id").value="";$("#name").value="";$("#prompt").value="";$("#knowledge").value="";
+  $("#model").value="claude";document.querySelectorAll("#tools input").forEach(c=>c.checked=false);load(); }
+function body(){
+  return {name:$("#name").value.trim(),system_prompt:$("#prompt").value,model:$("#model").value,
+    tools:[...document.querySelectorAll("#tools input:checked")].map(c=>c.value),
+    knowledge:$("#knowledge").value.split(",").map(s=>s.trim()).filter(Boolean)};
+}
+function flash(t){ $("#msg").textContent=t; if(t) setTimeout(()=>$("#msg").textContent="",1500); }
+
+$("#new").onclick=blank;
+$("#save").onclick=async()=>{
+  const b=body(); if(!b.name){flash("name required");return;}
+  const id=$("#id").value;
+  const r=await fetch(id?("/agents/"+id):"/agents",{method:id?"PUT":"POST",body:JSON.stringify(b)});
+  if(!r.ok){flash("error");return;}
+  const j=await r.json(); curId=j.id||id; flash("saved"); load();
+};
+$("#del").onclick=async()=>{
+  const id=$("#id").value; if(!id) return;
+  await fetch("/agents/"+id,{method:"DELETE"}); blank();
+};
+load();
+</script>
+</body>
+</html>

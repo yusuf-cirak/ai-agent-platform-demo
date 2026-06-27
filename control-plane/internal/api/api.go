@@ -12,15 +12,30 @@ import (
 )
 
 type Store interface {
-	CreateSession(ctx context.Context, workID, task string) (string, error)
+	CreateSession(ctx context.Context, workID, task, agentID string) (string, error)
 	ListEvents(ctx context.Context, sessionID string, afterSeq int64) ([]*pb.Event, error)
 	SearchMemory(ctx context.Context, embedding []float64, k int) ([]store.MemoryHit, error)
+	// agents
+	CreateAgent(ctx context.Context, orgID, name, prompt, model string) (string, error)
+	ListAgents(ctx context.Context, orgID string) ([]store.Agent, error)
+	GetAgent(ctx context.Context, id string) (*store.Agent, error)
+	UpdateAgent(ctx context.Context, id, name, prompt, model string) error
+	DeleteAgent(ctx context.Context, id string) error
+	SetAgentTools(ctx context.Context, agentID string, toolKeys []string) error
+	SetAgentKnowledge(ctx context.Context, agentID string, kbIDs []string) error
+	// knowledge
+	CreateKB(ctx context.Context, orgID, name string) (string, error)
+	ListKBs(ctx context.Context, orgID string) ([]store.KB, error)
+	CreateDoc(ctx context.Context, kbID, title, source string) (string, error)
+	AddChunk(ctx context.Context, kbID, docID, content string, embedding []float64) error
+	SearchKnowledge(ctx context.Context, kbIDs []string, embedding []float64, k int) ([]store.KHit, error)
+	ListSessionsEnriched(ctx context.Context, orgID string, limit int) ([]store.SessionRow, error)
 }
 
 // Launcher spins up the per-session worker (k8s Job). nil = host-only mode
 // (worker started manually), which keeps local dev/tests simple.
 type Launcher interface {
-	LaunchWorker(ctx context.Context, sessionID, workID, task string) (string, error)
+	LaunchWorker(ctx context.Context, sessionID, workID, task, agentID string, chat bool) (string, error)
 }
 
 // Embedder turns a search query into a vector. nil disables /memory/search.
@@ -45,14 +60,26 @@ func (a *API) Routes() *http.ServeMux {
 	mux.HandleFunc("POST /sessions", a.createSession)
 	mux.HandleFunc("GET /sessions/{id}/events", a.listEvents)
 	mux.HandleFunc("POST /memory/search", a.searchMemory)
+	mux.HandleFunc("GET /agents", a.listAgents)
+	mux.HandleFunc("POST /agents", a.createAgent)
+	mux.HandleFunc("GET /agents/{id}", a.getAgent)
+	mux.HandleFunc("PUT /agents/{id}", a.updateAgent)
+	mux.HandleFunc("DELETE /agents/{id}", a.deleteAgent)
+	mux.HandleFunc("GET /kb", a.listKBs)
+	mux.HandleFunc("POST /kb", a.createKB)
+	mux.HandleFunc("POST /kb/{id}/docs", a.ingestDoc)
+	mux.HandleFunc("POST /kb/search", a.searchKB)
+	mux.HandleFunc("GET /dashboard", a.dashboard)
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { w.Write([]byte("ok")) })
 	return mux
 }
 
 func (a *API) createSession(w http.ResponseWriter, r *http.Request) {
 	var body struct {
-		WorkID string `json:"work_id"`
-		Task   string `json:"task"`
+		WorkID  string `json:"work_id"`
+		Task    string `json:"task"`
+		AgentID string `json:"agent_id"`
+		Chat    bool   `json:"chat"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.Task == "" {
 		http.Error(w, "task required", http.StatusBadRequest)
@@ -61,14 +88,14 @@ func (a *API) createSession(w http.ResponseWriter, r *http.Request) {
 	if body.WorkID == "" {
 		body.WorkID = "w-" + body.Task
 	}
-	id, err := a.store.CreateSession(r.Context(), body.WorkID, body.Task)
+	id, err := a.store.CreateSession(r.Context(), body.WorkID, body.Task, body.AgentID)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
 	resp := map[string]string{"session_id": id, "work_id": body.WorkID}
 	if a.launcher != nil {
-		job, err := a.launcher.LaunchWorker(r.Context(), id, body.WorkID, body.Task)
+		job, err := a.launcher.LaunchWorker(r.Context(), id, body.WorkID, body.Task, body.AgentID, body.Chat)
 		if err != nil {
 			http.Error(w, "launch worker: "+err.Error(), http.StatusInternalServerError)
 			return
