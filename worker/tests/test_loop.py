@@ -97,8 +97,36 @@ def test_gate_reject():
 
     threading.Thread(target=rejecter, daemon=True).start()
     status = run("x", session_id="s5", work_id="w5", sink=sink, control=ctrl, gate=True)
-    assert status == "failed"
-    assert any(e.payload.get("action") == "reject_tool" for e in evs if e.type == EventType.HUMAN_INTERVENTION)
+    # reject with no mode = "reject & end the run" -> cancelled
+    assert status == "cancelled"
+    assert any(e.payload.get("action") == "reject_end" for e in evs if e.type == EventType.HUMAN_INTERVENTION)
+
+
+def test_gate_approve_remember():
+    """approve_tool {remember:true} -> tool approved once, then skips the gate."""
+    import worker.tools as toolsmod
+    toolsmod.reset_allowlist()
+    evs, sink = _collect()
+    ctrl = QueueChannel()
+
+    def approver():
+        seen: set[int] = set()
+        for _ in range(400):
+            reqs = [e for e in evs if e.type == EventType.TOOL_REQUESTED and e.payload.get("gated")]
+            done = [e for e in evs if e.type == EventType.TOOL_EXECUTED]
+            if len(reqs) > len(done):
+                rid = reqs[-1].payload["request_id"]
+                if rid not in seen:
+                    ctrl.push(Command(CommandType.APPROVE_TOOL, {"request_id": rid, "remember": len(seen) == 0}))
+                    seen.add(rid)
+            if any(e.type == EventType.TASK_COMPLETED for e in evs):
+                return
+            time.sleep(0.01)
+
+    threading.Thread(target=approver, daemon=True).start()
+    status = run("x", session_id="s6", work_id="w6", sink=sink, control=ctrl, gate=True)
+    assert status == "completed"
+    assert any(e.payload.get("action") == "approve_always" for e in evs if e.type == EventType.HUMAN_INTERVENTION)
 
 
 if __name__ == "__main__":

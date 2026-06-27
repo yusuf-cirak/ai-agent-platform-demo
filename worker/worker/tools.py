@@ -64,6 +64,13 @@ def _tool_search_kb(args: dict[str, Any]) -> Any:
 
 REGISTRY: dict[str, ToolFn] = {"search": _tool_search, "calc": _tool_calc, "search_kb": _tool_search_kb}
 
+# Session-scoped allow-list: tools the human said "approve & don't ask again" for.
+_ALLOW: set[str] = set()
+
+
+def reset_allowlist() -> None:
+    _ALLOW.clear()
+
 # OpenAI function-calling schemas, exposed to the LLM per the agent's bound tools.
 SCHEMAS: dict[str, dict] = {
     "search": {"type": "function", "function": {
@@ -109,9 +116,11 @@ def dispatch(
     poll_interval: float = 0.05,
 ) -> Any:
     request_id = next(_ids)
-    emitter.emit(EventType.TOOL_REQUESTED, {"request_id": request_id, "tool": tool, "args": args, "gated": gate})
+    needs_approval = gate and tool not in _ALLOW
+    emitter.emit(EventType.TOOL_REQUESTED,
+                 {"request_id": request_id, "tool": tool, "args": args, "gated": needs_approval})
 
-    if gate:
+    if needs_approval:
         _await_decision(emitter, control, request_id, tool, poll_interval)
 
     fn = REGISTRY.get(tool)
@@ -126,10 +135,11 @@ def dispatch(
 
 
 def _await_decision(emitter: Emitter, control: ControlChannel, request_id: int, tool: str, poll_interval: float) -> None:
-    """Block until approve_tool / reject_tool / cancel arrives for this request.
-
-    ponytail: during the wait only these three commands are honoured; pause/inject
-    are not meaningful while already blocked on a human. Revisit if the demo needs it.
+    """Block until the human decides on this tool. Decision options (Claude-Code-style):
+      - approve_tool                         -> run once
+      - approve_tool {remember:true}         -> run + don't ask again for this tool (session)
+      - reject_tool {mode:"feedback", feedback} -> skip tool, hand feedback to the agent, CONTINUE
+      - reject_tool {mode:"end"} / cancel    -> end the run
     """
     while True:
         for cmd in control.poll():
@@ -138,9 +148,18 @@ def _await_decision(emitter: Emitter, control: ControlChannel, request_id: int, 
             if cmd.payload.get("request_id") not in (None, request_id):
                 continue
             if cmd.type == CommandType.APPROVE_TOOL:
-                emitter.emit(EventType.HUMAN_INTERVENTION, {"action": "approve_tool", "request_id": request_id, "tool": tool})
+                if cmd.payload.get("remember"):
+                    _ALLOW.add(tool)
+                    emitter.emit(EventType.HUMAN_INTERVENTION, {"action": "approve_always", "request_id": request_id, "tool": tool})
+                else:
+                    emitter.emit(EventType.HUMAN_INTERVENTION, {"action": "approve_tool", "request_id": request_id, "tool": tool})
                 return
             if cmd.type == CommandType.REJECT_TOOL:
-                emitter.emit(EventType.HUMAN_INTERVENTION, {"action": "reject_tool", "request_id": request_id, "tool": tool})
-                raise ToolRejected(f"{tool} rejected by human")
+                if cmd.payload.get("mode") == "feedback":
+                    fb = cmd.payload.get("feedback", "")
+                    emitter.emit(EventType.HUMAN_INTERVENTION,
+                                 {"action": "reject_feedback", "request_id": request_id, "tool": tool, "feedback": fb})
+                    raise ToolRejected(fb)
+                emitter.emit(EventType.HUMAN_INTERVENTION, {"action": "reject_end", "request_id": request_id, "tool": tool})
+                raise CancelledError()  # reject & end the run
         time.sleep(poll_interval)

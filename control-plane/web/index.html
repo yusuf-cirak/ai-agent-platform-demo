@@ -10,6 +10,8 @@
   body { margin:0; font:14px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace; background:var(--bg); color:var(--fg); }
   header { padding:10px 16px; border-bottom:1px solid var(--line); display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
   header h1 { font-size:15px; margin:0 12px 0 0; }
+  header nav a { color:var(--acc); text-decoration:none; font-size:12px; }
+  header nav a:hover { text-decoration:underline; }
   input,button,select { font:inherit; background:var(--panel); color:var(--fg); border:1px solid var(--line); border-radius:6px; padding:5px 9px; }
   button { cursor:pointer; } button:hover:not(:disabled){ border-color:var(--acc); } button:disabled{ opacity:.4; cursor:not-allowed; }
   .pill { padding:2px 8px; border-radius:999px; font-size:12px; border:1px solid var(--line); }
@@ -28,8 +30,12 @@
 </head>
 <body>
 <header>
-  <h1>⚙ Agent Runtime</h1>
-  <input id="sid" placeholder="session id" size="36">
+  <h1>⚙ Runtime</h1>
+  <nav style="display:flex;gap:8px">
+    <a href="/chat.html">chat</a><a href="/agents.html">agents</a><a href="/knowledge.html">knowledge</a>
+    <a href="/works.html">works</a><a href="/dashboard.html">dashboard</a><a href="/governance.html">governance</a>
+  </nav>
+  <input id="sid" placeholder="session id" size="30">
   <button id="connect">Watch</button>
   <span id="role" class="pill off">disconnected</span>
   <span style="flex:1"></span>
@@ -46,8 +52,10 @@
     <h2>Inject message</h2>
     <div class="row" style="gap:6px"><input id="msg" placeholder="message"><button id="inject">Send</button></div>
     <h2>Tool gate</h2>
-    <div>last request: <b id="lastreq">—</b></div>
-    <div class="row"><button id="approve">Approve</button><button id="reject">Reject</button></div>
+    <div>pending: <b id="lastreq">—</b></div>
+    <div class="row"><button id="approve">✓ Approve</button><button id="approveAll">✓✓ Approve &amp; don't ask</button></div>
+    <input id="feedback" placeholder="feedback to agent (on reject)" style="margin-top:4px">
+    <div class="row"><button id="rejectFb">✗ Reject + feedback</button><button id="rejectEnd">✗ Reject &amp; end</button></div>
     <h2>Memory search (pgvector)</h2>
     <div class="row" style="gap:6px"><input id="q" placeholder="semantic query"><button id="search">Search</button></div>
     <div id="hits" style="font-size:12px;color:var(--mut)"></div>
@@ -62,8 +70,8 @@ const params = new URLSearchParams(location.search);
 if (params.get("session")) $("#sid").value = params.get("session");
 
 function setRole(r){ role = r; const el=$("#role"); el.textContent=r; el.className="pill "+r;
-  document.querySelectorAll(".iv,#inject,#approve,#reject").forEach(b=>b.disabled = r!=="controller"); }
-setRole("viewer"); document.querySelectorAll(".iv,#inject,#approve,#reject").forEach(b=>b.disabled=true);
+  document.querySelectorAll(".iv,#inject,#approve,#approveAll,#rejectFb,#rejectEnd").forEach(b=>b.disabled = r!=="controller"); }
+setRole("viewer"); document.querySelectorAll(".iv,#inject,#approve,#approveAll,#rejectFb,#rejectEnd").forEach(b=>b.disabled=true);
 
 function addEvent(f){
   if (f.seq<=seen) return; seen=f.seq;
@@ -97,7 +105,9 @@ $("#release").onclick=()=>send({action:"release"});
 document.querySelectorAll(".iv").forEach(b=>b.onclick=()=>intervene(b.dataset.cmd));
 $("#inject").onclick=()=>{ intervene("inject_message",{message:$("#msg").value}); $("#msg").value=""; };
 $("#approve").onclick=()=>intervene("approve_tool",{request_id:lastReq});
-$("#reject").onclick=()=>intervene("reject_tool",{request_id:lastReq});
+$("#approveAll").onclick=()=>intervene("approve_tool",{request_id:lastReq,remember:true});
+$("#rejectFb").onclick=()=>{ intervene("reject_tool",{request_id:lastReq,mode:"feedback",feedback:$("#feedback").value}); $("#feedback").value=""; };
+$("#rejectEnd").onclick=()=>intervene("reject_tool",{request_id:lastReq,mode:"end"});
 $("#newsess").onclick=async()=>{
   const task=$("#task").value.trim(); if(!task) return;
   const r=await fetch("/sessions",{method:"POST",body:JSON.stringify({task})});

@@ -101,7 +101,10 @@ def run(
             result: Any = None
             with otel.span(f"step.{i}", **{"step.index": i, "step.tool": step.tool or ""}):
                 if step.tool:
-                    result = tools.dispatch(emitter, control, step.tool, step.args, gate=gate, poll_interval=poll_interval)
+                    try:
+                        result = tools.dispatch(emitter, control, step.tool, step.args, gate=gate, poll_interval=poll_interval)
+                    except tools.ToolRejected as e:  # reject + feedback -> skip tool, keep going
+                        result = {"rejected_by_human": True, "feedback": str(e) or "no reason given"}
                     results.append(result)
             emitter.emit(EventType.STEP_COMPLETED, {"step": i, "description": step.description, "result": result})
 
@@ -192,8 +195,10 @@ def _run_agentic(task, emitter, control, injected, *, system_prompt, model, tool
                 try:
                     result = tools.dispatch(emitter, control, tc.function.name, args,
                                             gate=gate, poll_interval=poll_interval)
-                except tools.ToolRejected:
-                    result = {"error": "rejected by human"}
+                except tools.ToolRejected as e:  # reject + feedback -> continue with guidance
+                    result = {"rejected_by_human": True,
+                              "feedback": str(e) or "no reason given",
+                              "instruction": "Do not retry this tool; adapt to the human's feedback."}
                 messages.append({"role": "tool", "tool_call_id": tc.id,
                                  "content": ctxmgr.trim_tool_result(json.dumps(result, ensure_ascii=False))})
             emitter.emit(EventType.STEP_COMPLETED, {"turn": turn, "assistant": msg.content or "", "usage": usage})
