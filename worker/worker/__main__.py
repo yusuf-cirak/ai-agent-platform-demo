@@ -27,7 +27,9 @@ def _await_assignment() -> None:
     from .pb import runtime_pb2_grpc as rgrpc
 
     stub = rgrpc.RuntimeStub(grpc.insecure_channel(os.environ["CONTROL_PLANE_ADDR"]))
-    a = stub.Register(rpb.RegisterRequest(worker_id=os.environ.get("HOSTNAME", "")))
+    token = os.environ.get("WORKER_TOKEN", "")
+    md = [("x-worker-token", token)] if token else []
+    a = stub.Register(rpb.RegisterRequest(worker_id=os.environ.get("HOSTNAME", "")), metadata=md)
     os.environ["SESSION_ID"] = a.session_id
     os.environ["TASK"] = a.task
     if a.agent_id:
