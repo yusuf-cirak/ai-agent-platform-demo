@@ -45,7 +45,8 @@
       <div class="row" style="margin-top:6px"><span class="deps">depends on:</span><span id="deps"></span></div>
     </div>
     <div><h2>Tasks (DAG)</h2><div id="tasks" style="display:flex;flex-direction:column;gap:6px"></div></div>
-    <div><button id="start" class="primary">▶ Start work</button></div>
+    <div class="row"><button id="start" class="primary">▶ Start work</button>
+      <a id="graphlink" class="lnk" style="color:var(--acc)" target="_blank">🕸 execution graph ↗</a></div>
   </div>
 </main>
 <script>
@@ -78,7 +79,7 @@ async function refresh(){
 $("#newwork").onclick=async()=>{
   const goal=$("#goal").value.trim(); if(!goal) return;
   const j=await (await fetch("/works",{method:"POST",body:JSON.stringify({goal})})).json();
-  wid=j.id; $("#panel").style.display="flex"; await refresh();
+  wid=j.id; $("#panel").style.display="flex"; $("#graphlink").href="/graph.html?work="+wid; await refresh();
   if(timer) clearInterval(timer); timer=setInterval(refresh,2000);
 };
 $("#addtask").onclick=async()=>{

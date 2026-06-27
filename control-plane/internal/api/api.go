@@ -38,6 +38,8 @@ type Store interface {
 	CreateWork(ctx context.Context, orgID, goal string) (string, error)
 	CreateTask(ctx context.Context, workID, agentID, title string, dependsOn []string) (string, error)
 	GetWork(ctx context.Context, workID string) (*store.Work, error)
+	WorkGraph(ctx context.Context, workID string) (*store.WorkGraph, error)
+	ForkWork(ctx context.Context, workID string) (string, error)
 }
 
 // Scheduler starts a Work's task DAG. nil disables multi-agent runs.
@@ -87,8 +89,10 @@ func (a *API) Routes() *http.ServeMux {
 	mux.HandleFunc("POST /mcp", a.createMCP)
 	mux.HandleFunc("POST /works", a.createWork)
 	mux.HandleFunc("GET /works/{id}", a.getWork)
+	mux.HandleFunc("GET /works/{id}/graph", a.workGraph)
 	mux.HandleFunc("POST /works/{id}/tasks", a.createTask)
 	mux.HandleFunc("POST /works/{id}/start", a.startWork)
+	mux.HandleFunc("POST /works/{id}/fork", a.forkWork)
 	mux.HandleFunc("GET /dashboard", a.dashboard)
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { w.Write([]byte("ok")) })
 	return mux

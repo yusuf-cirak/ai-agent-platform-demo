@@ -106,6 +106,106 @@ func (s *Store) WorkCounts(ctx context.Context, workID string) (pending, running
 	return
 }
 
+// GraphNode is one task in the execution graph, enriched with its session + metrics.
+type GraphNode struct {
+	TaskID    string   `json:"task_id"`
+	Title     string   `json:"title"`
+	AgentName string   `json:"agent_name"`
+	Status    string   `json:"status"`
+	DependsOn []string `json:"depends_on"`
+	SessionID string   `json:"session_id"`
+	Tokens    int      `json:"tokens"`
+	ToolCalls int      `json:"tool_calls"`
+}
+
+type WorkGraph struct {
+	Goal   string      `json:"goal"`
+	Status string      `json:"status"`
+	Nodes  []GraphNode `json:"nodes"`
+}
+
+// WorkGraph is a read-model over work_tasks + sessions + events — nodes (tasks
+// with status/agent/session/metrics) and edges (depends_on). No new tables.
+func (s *Store) WorkGraph(ctx context.Context, workID string) (*WorkGraph, error) {
+	g := &WorkGraph{}
+	if err := s.pool.QueryRow(ctx, `SELECT goal, status FROM works WHERE id=$1`, workID).
+		Scan(&g.Goal, &g.Status); err != nil {
+		return nil, err
+	}
+	rows, err := s.pool.Query(ctx, `
+		SELECT t.id, t.title, coalesce(a.name,''), t.status, t.depends_on::text[],
+		       coalesce(s.id::text,''),
+		       coalesce(sum((e.payload->'usage'->>'prompt_tokens')::int)
+		              + sum((e.payload->'usage'->>'completion_tokens')::int), 0),
+		       count(*) FILTER (WHERE e.type='ToolExecuted')
+		  FROM work_tasks t
+		  LEFT JOIN agents a ON a.id = t.agent_id
+		  LEFT JOIN sessions s ON s.work_task_id = t.id
+		  LEFT JOIN events e ON e.session_id = s.id
+		 WHERE t.work_id = $1
+		 GROUP BY t.id, a.name, s.id
+		 ORDER BY t.created_at`, workID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	g.Nodes = []GraphNode{}
+	for rows.Next() {
+		var n GraphNode
+		if err := rows.Scan(&n.TaskID, &n.Title, &n.AgentName, &n.Status, &n.DependsOn,
+			&n.SessionID, &n.Tokens, &n.ToolCalls); err != nil {
+			return nil, err
+		}
+		g.Nodes = append(g.Nodes, n)
+	}
+	return g, rows.Err()
+}
+
+// ForkWork duplicates a work + its task DAG (new ids, remapped deps) so it can be
+// re-run with edits. The fork starts fresh (all tasks pending).
+func (s *Store) ForkWork(ctx context.Context, workID string) (string, error) {
+	src, err := s.GetWork(ctx, workID)
+	if err != nil {
+		return "", err
+	}
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return "", err
+	}
+	defer tx.Rollback(ctx)
+
+	newWork := uuid.NewString()
+	if _, err := tx.Exec(ctx, `INSERT INTO works (id, org_id, goal) VALUES ($1,$2,$3)`,
+		newWork, src.OrgID, src.Goal+" (fork)"); err != nil {
+		return "", err
+	}
+	idMap := map[string]string{}
+	for _, t := range src.Tasks {
+		idMap[t.ID] = uuid.NewString()
+	}
+	for _, t := range src.Tasks {
+		deps := make([]string, 0, len(t.DependsOn))
+		for _, d := range t.DependsOn {
+			if nd, ok := idMap[d]; ok {
+				deps = append(deps, nd)
+			}
+		}
+		var agent any
+		if t.AgentID != "" {
+			agent = t.AgentID
+		}
+		if _, err := tx.Exec(ctx,
+			`INSERT INTO work_tasks (id, work_id, agent_id, title, depends_on) VALUES ($1,$2,$3,$4,$5::uuid[])`,
+			idMap[t.ID], newWork, agent, t.Title, deps); err != nil {
+			return "", err
+		}
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return "", err
+	}
+	return newWork, nil
+}
+
 // CreateTaskSession inserts a session linked to a work_task (so the runtime can
 // advance the DAG when it finishes).
 func (s *Store) CreateTaskSession(ctx context.Context, orgID, workID, taskID, agentID, task string) (string, error) {

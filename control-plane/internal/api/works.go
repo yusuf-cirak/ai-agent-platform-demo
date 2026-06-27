@@ -51,6 +51,24 @@ func (a *API) getWork(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, work)
 }
 
+func (a *API) workGraph(w http.ResponseWriter, r *http.Request) {
+	g, err := a.store.WorkGraph(r.Context(), r.PathValue("id"))
+	if err != nil {
+		http.Error(w, "not found", http.StatusNotFound)
+		return
+	}
+	writeJSON(w, http.StatusOK, g)
+}
+
+func (a *API) forkWork(w http.ResponseWriter, r *http.Request) {
+	id, err := a.store.ForkWork(r.Context(), r.PathValue("id"))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	writeJSON(w, http.StatusCreated, map[string]string{"id": id})
+}
+
 func (a *API) startWork(w http.ResponseWriter, r *http.Request) {
 	if a.scheduler == nil {
 		http.Error(w, "scheduler disabled (no k8s launcher)", http.StatusServiceUnavailable)
