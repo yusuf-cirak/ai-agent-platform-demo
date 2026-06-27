@@ -8,6 +8,8 @@ set -euo pipefail
 IMAGE="${1:-aap-worker:latest}"
 NODE="${2:-desktop-control-plane}"
 
+bash "$(dirname "$0")/gen_certs.sh"  # ensure mTLS certs exist before they're baked into the image
+
 echo "building $IMAGE ..."
 ( cd "$(dirname "$0")/../worker" && docker build -t "$IMAGE" . >/dev/null )
 

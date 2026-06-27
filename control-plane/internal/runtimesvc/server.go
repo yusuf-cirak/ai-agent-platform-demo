@@ -9,6 +9,10 @@ import (
 
 	"aapcp/internal/pb"
 	"aapcp/internal/store"
+
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/metadata"
+	"google.golang.org/grpc/status"
 )
 
 // EventSink is the live fan-out hook (Redis Streams + WS hub in Faz 4). nil = no fan-out.
@@ -35,6 +39,7 @@ type Store interface {
 	SetTaskResult(ctx context.Context, taskID, status, result string) error
 	ValidWorkerToken(ctx context.Context, token string) bool
 	RevokeWorkerToken(ctx context.Context, sessionID string) error
+	WorkerTokenSession(ctx context.Context, token string) (string, bool)
 }
 
 // Advancer advances a Work's task DAG when a task session ends (scheduler). nil
@@ -194,11 +199,15 @@ func (s *Server) Session(stream pb.Runtime_SessionServer) error {
 }
 
 func (s *Server) recvLoop(ctx context.Context, stream pb.Runtime_SessionServer, ready chan<- string) error {
+	bound := s.tokenSession(ctx) // session this worker's token authorizes ("" = insecure dev, no binding)
 	first := true
 	for {
 		ev, err := stream.Recv()
 		if err != nil {
 			return err
+		}
+		if bound != "" && ev.SessionId != bound {
+			return status.Errorf(codes.PermissionDenied, "token not authorized for session %s", ev.SessionId)
 		}
 		if first {
 			ready <- ev.SessionId
@@ -240,11 +249,25 @@ func (s *Server) recvLoop(ctx context.Context, stream pb.Runtime_SessionServer, 
 // onTerminal: data is persisted (terminal event committed), so it's safe to
 // advance the work DAG and reap the pod.
 func (s *Server) onTerminal(sessionID, status string) {
-	_ = s.store.RevokeWorkerToken(context.Background(), sessionID) // work done -> soft-delete the pod's token
+	if err := s.store.RevokeWorkerToken(context.Background(), sessionID); err != nil {
+		log.Printf("WARN revoke worker token for %s failed: %v (token still expires via expires_at)", sessionID, err)
+	}
 	if s.advancer != nil {
 		go s.advancer.OnSessionTerminal(context.Background(), sessionID, status)
 	}
 	s.reap(sessionID)
+}
+
+// tokenSession returns the session a request's worker token is bound to (or "" when
+// no/invalid token, i.e. insecure dev). Used to lock the Session stream to its session.
+func (s *Server) tokenSession(ctx context.Context) string {
+	md, _ := metadata.FromIncomingContext(ctx)
+	t := md.Get("x-worker-token")
+	if len(t) == 0 {
+		return ""
+	}
+	sid, _ := s.store.WorkerTokenSession(ctx, t[0])
+	return sid
 }
 
 func (s *Server) reap(sessionID string) {

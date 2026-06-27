@@ -125,8 +125,10 @@ CREATE TABLE IF NOT EXISTS worker_tokens (
     pod_id     TEXT NOT NULL,
     session_id TEXT NOT NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-    revoked_at TIMESTAMPTZ
+    revoked_at TIMESTAMPTZ,
+    expires_at TIMESTAMPTZ
 );
+ALTER TABLE worker_tokens ADD COLUMN IF NOT EXISTS expires_at TIMESTAMPTZ;
 CREATE INDEX IF NOT EXISTS worker_tokens_session ON worker_tokens(session_id);
 
 -- governance settings (one row per org)

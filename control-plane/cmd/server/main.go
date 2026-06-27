@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"io/fs"
 	"log"
 	"net"
@@ -23,7 +25,31 @@ import (
 	"aapcp/web"
 
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/credentials"
 )
+
+// serverTLS builds mTLS server credentials from dir (server.crt/key + ca.crt for
+// client verification). Returns ok=false when certs are absent -> caller runs insecure.
+func serverTLS(dir string) (credentials.TransportCredentials, bool) {
+	cert, err := tls.LoadX509KeyPair(dir+"/server.crt", dir+"/server.key")
+	if err != nil {
+		return nil, false
+	}
+	ca, err := os.ReadFile(dir + "/ca.crt")
+	if err != nil {
+		return nil, false
+	}
+	cp := x509.NewCertPool()
+	if !cp.AppendCertsFromPEM(ca) {
+		return nil, false
+	}
+	return credentials.NewTLS(&tls.Config{
+		Certificates: []tls.Certificate{cert},
+		ClientAuth:   tls.RequireAndVerifyClientCert,
+		ClientCAs:    cp,
+		MinVersion:   tls.VersionTLS12,
+	}), true
+}
 
 func must(fsys fs.FS, err error) fs.FS {
 	if err != nil {
@@ -83,8 +109,20 @@ func main() {
 	if err != nil {
 		log.Fatalf("listen grpc: %v", err)
 	}
-	authmw := runtimesvc.NewAuth(st, env("WORKER_AUTH", "") == "1") // per-pod token auth (opt-in)
-	gs := grpc.NewServer(grpc.UnaryInterceptor(authmw.Unary), grpc.StreamInterceptor(authmw.Stream))
+	// Secure mode = mTLS certs present -> require client certs AND enforce per-pod tokens.
+	// No certs -> insecure + no enforcement (keyless dev/tests). Automatic, not a flag.
+	opts := []grpc.ServerOption{}
+	secure := false
+	if creds, ok := serverTLS(env("CERTS_DIR", "worker/certs")); ok {
+		opts = append(opts, grpc.Creds(creds))
+		secure = true
+		log.Printf("gRPC mTLS enabled (client cert required + token auth)")
+	} else {
+		log.Printf("gRPC insecure (no certs found — dev mode)")
+	}
+	authmw := runtimesvc.NewAuth(st, secure)
+	opts = append(opts, grpc.UnaryInterceptor(authmw.Unary), grpc.StreamInterceptor(authmw.Stream))
+	gs := grpc.NewServer(opts...)
 	rtServer := runtimesvc.NewServer(st, router, broker, reaper, embed.Default()) // events→Redis; agent/kb over gRPC
 	warmPool := pool.New() // pre-warmed workers Register here; empty pool -> sessions fall back to Jobs
 	rtServer.SetPool(warmPool)

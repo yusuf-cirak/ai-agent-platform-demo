@@ -21,12 +21,11 @@ from .store import LocalFirstSink, LocalStore
 def _await_assignment() -> None:
     """Warm-pool mode: block in Register until the control plane assigns a session,
     then populate the env the rest of main() reads (SESSION_ID, TASK, ...)."""
-    import grpc
-
+    from . import authchan
     from .pb import runtime_pb2 as rpb
     from .pb import runtime_pb2_grpc as rgrpc
 
-    stub = rgrpc.RuntimeStub(grpc.insecure_channel(os.environ["CONTROL_PLANE_ADDR"]))
+    stub = rgrpc.RuntimeStub(authchan.channel(os.environ["CONTROL_PLANE_ADDR"]))
     token = os.environ.get("WORKER_TOKEN", "")
     md = [("x-worker-token", token)] if token else []
     a = stub.Register(rpb.RegisterRequest(worker_id=os.environ.get("HOSTNAME", "")), metadata=md)

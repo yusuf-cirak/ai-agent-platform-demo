@@ -45,6 +45,20 @@ class _TokenInterceptor(
 
 
 def channel(addr: str) -> grpc.Channel:
-    ch = grpc.insecure_channel(addr)
+    """mTLS channel when client certs are present (automatic), else insecure (dev).
+    Token (when set) is attached on top via the interceptor."""
+    certs = os.environ.get("CERTS_DIR", "/certs")
+    ca, crt, key = (os.path.join(certs, f) for f in ("ca.crt", "client.crt", "client.key"))
+    if os.path.exists(ca) and os.path.exists(crt) and os.path.exists(key):
+        with open(ca, "rb") as f:
+            ca_b = f.read()
+        with open(crt, "rb") as f:
+            crt_b = f.read()
+        with open(key, "rb") as f:
+            key_b = f.read()
+        creds = grpc.ssl_channel_credentials(root_certificates=ca_b, private_key=key_b, certificate_chain=crt_b)
+        ch = grpc.secure_channel(addr, creds)
+    else:
+        ch = grpc.insecure_channel(addr)
     token = os.environ.get("WORKER_TOKEN", "")
     return grpc.intercept_channel(ch, _TokenInterceptor(token)) if token else ch
