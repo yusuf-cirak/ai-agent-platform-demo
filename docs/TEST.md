@@ -27,7 +27,7 @@ Expect: all green.
 | 3 | Bind knowledge to agent | `/agents.html` → put the KB id in "Knowledge base IDs" → Save. | Agent's `search_kb` will hit that KB. |
 | 4 | Chat (RAG) | `/chat.html` → pick the agent → ask about the ingested doc. | Live bubbles: 🔧 search_kb chip → answer "Based on tool output: …" |
 | 5 | Chat multi-turn | send a follow-up message. | Second answer appears; conversation continues (no new session). |
-| 6 | Live runtime + intervene | `/` → type a task → +Session → **Acquire** → on a gated run, Approve/Reject; Pause/Inject. | Events stream live; HumanIntervention events appear; controls work only after Acquire. |
+| 6 | Live runtime + intervene | **First turn ON gate:** `/governance.html` → check "gate_all" → Save. Then `/` → task → +Session → **Acquire** → flow STOPS at each 🔧 ToolRequested → Approve/Reject; Pause/Inject between steps. | Run halts at each tool until you Approve; HumanIntervention events appear. (Acquire alone = lock only, doesn't pause. Without gate_all nothing blocks.) Toggle gate_all OFF for free-running features (works/dashboard). |
 | 7 | Multi-viewer | open `/` in two tabs, same `?session=` → one **Acquire**. | Both see the live stream; the second tab is read-only (acquire denied). |
 | 8 | Memory search | `/` → bottom-right semantic search after a few sessions. | Past sessions ranked by distance; click loads one. |
 | 9 | Ephemeral pod | terminal: `kubectl get pods -l app=agent-worker -w` while a session runs. | Pod Pending→Running→(gone). `kubectl get jobs` empty after = reaped. |
