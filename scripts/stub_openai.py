@@ -42,14 +42,21 @@ class Handler(BaseHTTPRequestHandler):
             ctx = tool_results[-1].get("content", "")[:200] if tool_results else ""
             msg = {"role": "assistant", "content": (("Based on tool output: " + ctx) if ctx else f"Answer to: {user[:80]}")}
         else:
-            # call the FIRST offered tool with synthesized args (exercises any agent's tools)
-            fn = tools[0]["function"]
-            props = fn.get("parameters", {}).get("properties", {})
-            args = {}
-            for k, spec in props.items():
-                args[k] = "6*7" if k == "expr" else (user if k == "query" else ("test" if spec.get("type") == "string" else 1))
+            names = [t["function"]["name"] for t in tools]
+            if "ask_user" in names and "ask" in user.lower():
+                # demo the ask_user flow when the task mentions "ask"
+                args = {"question": user or "Pick one", "options": ["Option A", "Option B", "Option C"], "multi": "multi" in user.lower()}
+                fn_name = "ask_user"
+            else:
+                # call the FIRST offered NON-ask tool with synthesized args
+                fn = next((t["function"] for t in tools if t["function"]["name"] != "ask_user"), tools[0]["function"])
+                fn_name = fn["name"]
+                props = fn.get("parameters", {}).get("properties", {})
+                args = {}
+                for k, spec in props.items():
+                    args[k] = "6*7" if k == "expr" else (user if k == "query" else ("test" if spec.get("type") == "string" else 1))
             msg = {"role": "assistant", "content": None, "tool_calls": [
-                {"id": "call_1", "type": "function", "function": {"name": fn["name"], "arguments": json.dumps(args)}}]}
+                {"id": "call_1", "type": "function", "function": {"name": fn_name, "arguments": json.dumps(args)}}]}
         self._json({"id": "x", "object": "chat.completion", "created": 0, "model": req.get("model"),
                     "choices": [{"index": 0, "message": msg, "finish_reason": "stop"}],
                     "usage": {"prompt_tokens": 20, "completion_tokens": 8, "total_tokens": 28}})

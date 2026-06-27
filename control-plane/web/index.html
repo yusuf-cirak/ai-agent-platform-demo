@@ -39,6 +39,7 @@
   <button id="connect">Watch</button>
   <span id="role" class="pill off">disconnected</span>
   <span style="flex:1"></span>
+  <select id="agentSel" title="agent (optional)"><option value="">(agentless)</option></select>
   <input id="task" placeholder="new task…" size="20">
   <button id="newsess">+ Session</button>
 </header>
@@ -126,9 +127,13 @@ $("#asksubmit").onclick=()=>{ const sel=[...document.querySelectorAll('input[nam
   intervene("answer",{request_id:askReq,selected:sel}); $("#askq").textContent="— none —"; $("#askopts").innerHTML=""; $("#asksubmit").disabled=true; };
 $("#rejectFb").onclick=()=>{ intervene("reject_tool",{request_id:lastReq,mode:"feedback",feedback:$("#feedback").value}); $("#feedback").value=""; };
 $("#rejectEnd").onclick=()=>intervene("reject_tool",{request_id:lastReq,mode:"end"});
+fetch("/agents").then(r=>r.json()).then(a=>{
+  $("#agentSel").innerHTML='<option value="">(agentless)</option>'+(a||[]).map(x=>`<option value="${esc(x.id)}">${esc(x.name)}</option>`).join("");
+});
 $("#newsess").onclick=async()=>{
   const task=$("#task").value.trim(); if(!task) return;
-  const r=await fetch("/sessions",{method:"POST",body:JSON.stringify({task})});
+  const body={task}; if($("#agentSel").value) body.agent_id=$("#agentSel").value;
+  const r=await fetch("/sessions",{method:"POST",body:JSON.stringify(body)});
   const j=await r.json(); $("#sid").value=j.session_id; $("#task").value="";
   flash("created "+j.session_id.slice(0,8)); connect(); };
 
