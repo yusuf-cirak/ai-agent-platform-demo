@@ -168,8 +168,9 @@ def _run_agentic(task, emitter, control, injected, *, system_prompt, model, tool
         {"role": "system", "content": system_prompt or "You are a helpful agent. Use tools when useful."},
         {"role": "user", "content": task},
     ]
-    schemas = tools.schemas_for(tool_names)
-    emitter.emit(EventType.PLAN_CREATED, {"model": model, "tools": tool_names})
+    offered = tool_names + (["ask_user"] if "ask_user" not in tool_names else [])  # always allow asking the human
+    schemas = tools.schemas_for(offered)
+    emitter.emit(EventType.PLAN_CREATED, {"model": model, "tools": offered})
 
     for turn in range(max_turns):
         _drain(emitter, control, injected, poll_interval)

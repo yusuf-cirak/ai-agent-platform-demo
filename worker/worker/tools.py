@@ -77,6 +77,14 @@ SCHEMAS: dict[str, dict] = {
         "parameters": {"type": "object", "properties": {
             "query": {"type": "string"}, "k": {"type": "integer", "description": "max results"}},
             "required": ["query"]}}},
+    "ask_user": {"type": "function", "function": {
+        "name": "ask_user",
+        "description": "Ask the human a question with choices and wait for their selection. Use when you need a decision or clarification.",
+        "parameters": {"type": "object", "properties": {
+            "question": {"type": "string"},
+            "options": {"type": "array", "items": {"type": "string"}},
+            "multi": {"type": "boolean", "description": "allow multiple selections"}},
+            "required": ["question", "options"]}}},
 }
 
 
@@ -119,6 +127,14 @@ def dispatch(
                 if gate else permission.PermissionConfig(mode="auto"))
 
     request_id = next(_ids)
+
+    if tool == "ask_user":  # human-interaction primitive, not permission-gated
+        emitter.emit(EventType.TOOL_REQUESTED,
+                     {"request_id": request_id, "tool": tool, "args": args, "ask_user": True, "gated": True})
+        result = _await_answer(emitter, control, request_id, args, poll_interval)
+        emitter.emit(EventType.TOOL_EXECUTED, {"request_id": request_id, "tool": tool, "result": result})
+        return result
+
     decision = permission.resolve(tool, perm, session_allow)
     emitter.emit(EventType.TOOL_REQUESTED,
                  {"request_id": request_id, "tool": tool, "args": args,
@@ -139,6 +155,23 @@ def dispatch(
         result = fn(args)
     emitter.emit(EventType.TOOL_EXECUTED, {"request_id": request_id, "tool": tool, "result": result})
     return result
+
+
+def _await_answer(emitter: Emitter, control: ControlChannel, request_id: int,
+                  args: dict[str, Any], poll_interval: float, timeout: float = 300.0) -> dict:
+    """Block until the human answers an ask_user question (or timeout)."""
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        for cmd in control.poll():
+            if cmd.type == CommandType.CANCEL:
+                raise CancelledError()
+            if cmd.type == CommandType.ANSWER and cmd.payload.get("request_id") in (None, request_id):
+                selected = cmd.payload.get("selected", [])
+                emitter.emit(EventType.HUMAN_INTERVENTION,
+                             {"action": "answer", "request_id": request_id, "selected": selected})
+                return {"question": args.get("question"), "selected": selected}
+        time.sleep(poll_interval)
+    return {"question": args.get("question"), "selected": [], "note": "no answer (timeout)"}
 
 
 def _await_decision(emitter: Emitter, control: ControlChannel, request_id: int, tool: str,

@@ -53,9 +53,14 @@
     <div class="row" style="gap:6px"><input id="msg" placeholder="message"><button id="inject">Send</button></div>
     <h2>Tool gate</h2>
     <div>pending: <b id="lastreq">—</b></div>
-    <div class="row"><button id="approve">✓ Approve</button><button id="approveAll">✓✓ Approve &amp; don't ask</button></div>
+    <div class="row"><button id="approve">✓ Approve</button><button id="approveAll">✓✓ Don't ask (session)</button></div>
+    <div class="row"><button id="approveOrg">✓✓ Allow always (org rule)</button></div>
     <input id="feedback" placeholder="feedback to agent (on reject)" style="margin-top:4px">
     <div class="row"><button id="rejectFb">✗ Reject + feedback</button><button id="rejectEnd">✗ Reject &amp; end</button></div>
+    <h2>Agent question (ask_user)</h2>
+    <div id="askq" style="color:var(--mut)">— none —</div>
+    <div id="askopts" style="margin:4px 0"></div>
+    <button id="asksubmit" disabled>Submit answer</button>
     <h2>Memory search (pgvector)</h2>
     <div class="row" style="gap:6px"><input id="q" placeholder="semantic query"><button id="search">Search</button></div>
     <div id="hits" style="font-size:12px;color:var(--mut)"></div>
@@ -64,14 +69,14 @@
 <script>
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-let ws = null, role = "viewer", lastReq = null, seen = -1;
+let ws = null, role = "viewer", lastReq = null, lastReqTool = null, askReq = null, seen = -1;
 
 const params = new URLSearchParams(location.search);
 if (params.get("session")) $("#sid").value = params.get("session");
 
 function setRole(r){ role = r; const el=$("#role"); el.textContent=r; el.className="pill "+r;
-  document.querySelectorAll(".iv,#inject,#approve,#approveAll,#rejectFb,#rejectEnd").forEach(b=>b.disabled = r!=="controller"); }
-setRole("viewer"); document.querySelectorAll(".iv,#inject,#approve,#approveAll,#rejectFb,#rejectEnd").forEach(b=>b.disabled=true);
+  document.querySelectorAll(".iv,#inject,#approve,#approveAll,#approveOrg,#rejectFb,#rejectEnd").forEach(b=>b.disabled = r!=="controller"); }
+setRole("viewer"); document.querySelectorAll(".iv,#inject,#approve,#approveAll,#approveOrg,#rejectFb,#rejectEnd").forEach(b=>b.disabled=true);
 
 function addEvent(f){
   if (f.seq<=seen) return; seen=f.seq;
@@ -79,8 +84,18 @@ function addEvent(f){
   div.innerHTML=`<span class="seq">${f.seq}</span><span class="t">${f.type}</span><span class="p"></span>`;
   div.querySelector(".p").textContent=JSON.stringify(f.payload);
   $("#log").appendChild(div); $("#log").scrollTop=$("#log").scrollHeight;
-  if (f.type==="ToolRequested" && f.payload && f.payload.request_id!=null){
-    lastReq=f.payload.request_id; $("#lastreq").textContent=lastReq+" ("+f.payload.tool+")"; }
+  if (f.type==="ToolRequested" && f.payload){
+    const p=f.payload;
+    if (p.ask_user){ renderAsk(p); }
+    else if (p.gated){ lastReq=p.request_id; lastReqTool=p.tool; $("#lastreq").textContent=lastReq+" ("+esc(p.tool)+")"; }
+  }
+}
+function renderAsk(p){
+  askReq=p.request_id; const a=p.args||{};
+  $("#askq").textContent=a.question||"?";
+  $("#askopts").innerHTML=(a.options||[]).map(o=>
+    `<label style="display:block"><input type="${a.multi?'checkbox':'radio'}" name="askopt" value="${esc(o)}"> ${esc(o)}</label>`).join("");
+  $("#asksubmit").disabled = role!=="controller";
 }
 
 function connect(){
@@ -106,6 +121,9 @@ document.querySelectorAll(".iv").forEach(b=>b.onclick=()=>intervene(b.dataset.cm
 $("#inject").onclick=()=>{ intervene("inject_message",{message:$("#msg").value}); $("#msg").value=""; };
 $("#approve").onclick=()=>intervene("approve_tool",{request_id:lastReq});
 $("#approveAll").onclick=()=>intervene("approve_tool",{request_id:lastReq,remember:true});
+$("#approveOrg").onclick=async()=>{ if(lastReqTool){ await fetch("/permission_rules",{method:"POST",body:JSON.stringify({effect:"allow",pattern:lastReqTool})}); } intervene("approve_tool",{request_id:lastReq}); };
+$("#asksubmit").onclick=()=>{ const sel=[...document.querySelectorAll('input[name=askopt]:checked')].map(c=>c.value);
+  intervene("answer",{request_id:askReq,selected:sel}); $("#askq").textContent="— none —"; $("#askopts").innerHTML=""; $("#asksubmit").disabled=true; };
 $("#rejectFb").onclick=()=>{ intervene("reject_tool",{request_id:lastReq,mode:"feedback",feedback:$("#feedback").value}); $("#feedback").value=""; };
 $("#rejectEnd").onclick=()=>intervene("reject_tool",{request_id:lastReq,mode:"end"});
 $("#newsess").onclick=async()=>{

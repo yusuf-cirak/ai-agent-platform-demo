@@ -22,6 +22,7 @@ class CommandType(str, Enum):
     INJECT_MESSAGE = "inject_message"
     APPROVE_TOOL = "approve_tool"
     REJECT_TOOL = "reject_tool"
+    ANSWER = "answer"  # response to an ask_user question
 
 
 @dataclass
