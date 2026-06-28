@@ -48,27 +48,42 @@ func (a *API) report(w http.ResponseWriter, r *http.Request) {
 		"Sessions: %d total, %d running, %d completed, %d failed.\nTokens: %d. Cost: $%.4f.\nAgents active: %s.",
 		len(rows), running, completed, failed, tokens, cost, strings.Join(agents, ", "))
 
+	// optional {question}: an overseer Q&A over the org facts, not just a fixed summary.
+	var body struct {
+		Question string `json:"question"`
+	}
+	_ = json.NewDecoder(r.Body).Decode(&body)
+
 	summary := facts
-	if llm := llmSummarize(r.Context(), facts); llm != "" {
+	if llm := llmSummarize(r.Context(), facts, body.Question); llm != "" {
 		summary = llm
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"summary": summary, "facts": facts})
 }
 
-// llmSummarize asks the LiteLLM proxy to summarize the facts; "" if no proxy.
-func llmSummarize(ctx context.Context, facts string) string {
+// llmSummarize asks the LiteLLM proxy to summarize the facts, or to answer a specific
+// question grounded in them; "" if no proxy.
+func llmSummarize(ctx context.Context, facts, question string) string {
 	url := os.Getenv("LITELLM_URL")
 	if url == "" {
 		return ""
 	}
-	body, _ := json.Marshal(map[string]any{
+	system := "You are an ops analyst for an org of AI agents. The facts below are the live state. "
+	user := facts
+	if question != "" {
+		system += "Answer the operator's question grounded ONLY in these facts; be concise; say so if the facts don't cover it."
+		user = "FACTS:\n" + facts + "\n\nQUESTION: " + question
+	} else {
+		system += "Summarize the org's agent activity in 2-3 sentences."
+	}
+	reqBody, _ := json.Marshal(map[string]any{
 		"model": getenv("LLM_MODEL", "claude"),
 		"messages": []map[string]string{
-			{"role": "system", "content": "You are an ops analyst. Summarize the org's agent activity in 2-3 sentences."},
-			{"role": "user", "content": facts},
+			{"role": "system", "content": system},
+			{"role": "user", "content": user},
 		},
 	})
-	req, _ := http.NewRequestWithContext(ctx, "POST", url+"/chat/completions", bytes.NewReader(body))
+	req, _ := http.NewRequestWithContext(ctx, "POST", url+"/chat/completions", bytes.NewReader(reqBody))
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", "Bearer "+getenv("LITELLM_API_KEY", "sk-noauth"))
 	resp, err := (&http.Client{Timeout: 30 * time.Second}).Do(req)
