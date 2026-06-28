@@ -40,20 +40,10 @@
   <form id="form" onsubmit="return false">
     <input type="hidden" id="id">
     <div><label>Name</label><input id="name" placeholder="Support Bot"></div>
-    <div><label>Model</label>
-      <select id="model"><option>gemini</option><option>claude</option><option>gpt-4o-mini</option><option>groq-llama</option><option>local</option></select></div>
+    <div><label>Model (optional — empty = platform default)</label>
+      <select id="model"><option value="">(default: gemini)</option><option>gemini</option><option>claude</option><option>gpt-4o-mini</option><option>groq-llama</option><option>local</option></select></div>
     <div><label>System prompt</label><textarea id="prompt" placeholder="You are a helpful agent…"></textarea></div>
-    <div><label>Tools</label>
-      <div class="tools" id="tools">
-        <label><input type="checkbox" value="search"> search</label>
-        <label><input type="checkbox" value="calc"> calc</label>
-        <label><input type="checkbox" value="search_kb"> search_kb</label>
-        <label><input type="checkbox" value="bash"> bash</label>
-        <label><input type="checkbox" value="read_file"> read_file</label>
-        <label><input type="checkbox" value="write_file"> write_file</label>
-        <label><input type="checkbox" value="edit_file"> edit_file</label>
-      </div>
-    </div>
+    <div style="color:var(--mut);font-size:12px;margin:2px 0 8px">Every agent automatically gets the sandbox terminal (bash + file ops) + RAG. Add capability via <b>Skills</b> below.</div>
     <div><label>Knowledge base IDs (comma-separated — see /knowledge.html)</label><input id="knowledge" placeholder=""></div>
     <div><label>MCP servers</label>
       <div class="tools" id="mcp"></div>
@@ -103,16 +93,14 @@ async function select(id){
   const a=await (await fetch("/agents/"+id)).json();
   curId=a.id; $("#id").value=a.id; $("#name").value=a.name; $("#model").value=a.model;
   $("#prompt").value=a.system_prompt; $("#knowledge").value=(a.knowledge||[]).join(",");
-  document.querySelectorAll("#tools input").forEach(c=>c.checked=(a.tools||[]).includes(c.value));
   loadMCP((a.mcp_servers||[]).map(m=>m.id));
   loadSkills((a.skills||[]).map(s=>s.name));
   load(); flash("");
 }
 function blank(){ curId=null;$("#id").value="";$("#name").value="";$("#prompt").value="";$("#knowledge").value="";
-  $("#model").value="claude";document.querySelectorAll("#tools input").forEach(c=>c.checked=false);loadMCP([]);loadSkills([]);load(); }
+  $("#model").value="";loadMCP([]);loadSkills([]);load(); }
 function body(){
   return {name:$("#name").value.trim(),system_prompt:$("#prompt").value,model:$("#model").value,
-    tools:[...document.querySelectorAll("#tools input:checked")].map(c=>c.value),
     knowledge:$("#knowledge").value.split(",").map(s=>s.trim()).filter(Boolean),
     mcp:[...document.querySelectorAll("#mcp input:checked")].map(c=>c.value),
     skills:[...document.querySelectorAll("#skills input:checked")].map(c=>c.value)};

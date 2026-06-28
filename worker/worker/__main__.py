@@ -72,10 +72,14 @@ def main() -> int:
         try:
             cfg = session.get_agent(agent_id)
             system_prompt = cfg.system_prompt or None
-            model = cfg.model or None
-            tool_names = list(cfg.tools)
+            model = cfg.model or os.environ.get("DEFAULT_MODEL") or None
+            # Every server agent gets the sandbox terminal automatically (no per-agent tool
+            # binding). cfg.tools is ignored; skills + knowledge add capability on top.
+            tool_names = ["bash", "read_file", "write_file", "edit_file"]
             kb_ids = list(cfg.knowledge)
             tools.set_kb_search(lambda q, k: session.search_knowledge(kb_ids, q, k))
+            if kb_ids:  # RAG auto-offered when a knowledge base is bound
+                tool_names.append("search_kb")
             # Bound MCP servers: connect, list tools, expose each as an agent tool.
             from .mcp import MCPClient
             for m in cfg.mcp_servers:

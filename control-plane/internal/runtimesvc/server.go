@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"log"
+	"os"
 
 	"aapcp/internal/pb"
 	"aapcp/internal/store"
@@ -96,8 +97,16 @@ func (s *Server) GetAgent(ctx context.Context, req *pb.GetAgentRequest) (*pb.Age
 	if err != nil {
 		return nil, err
 	}
+	model := a.Model // model is optional -> fall back to the platform default
+	if model == "" {
+		if d := os.Getenv("DEFAULT_MODEL"); d != "" {
+			model = d
+		} else {
+			model = "gemini"
+		}
+	}
 	cfg := &pb.AgentConfig{
-		Id: a.ID, Name: a.Name, SystemPrompt: a.SystemPrompt, Model: a.Model,
+		Id: a.ID, Name: a.Name, SystemPrompt: a.SystemPrompt, Model: model,
 		Tools: a.Tools, Knowledge: a.Knowledge,
 	}
 	for _, m := range a.MCPServers {

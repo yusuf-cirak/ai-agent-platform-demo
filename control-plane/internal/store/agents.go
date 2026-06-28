@@ -28,9 +28,7 @@ type Agent struct {
 }
 
 func (s *Store) CreateAgent(ctx context.Context, orgID, name, prompt, model string) (string, error) {
-	if model == "" {
-		model = "claude"
-	}
+	// model is optional; empty -> the runtime fills the platform default (GetAgent).
 	id := uuid.NewString()
 	_, err := s.pool.Exec(ctx,
 		`INSERT INTO agents (id, org_id, name, system_prompt, model) VALUES ($1,$2,$3,$4,$5)`,
