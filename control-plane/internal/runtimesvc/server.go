@@ -34,7 +34,8 @@ type Store interface {
 	StoreMemory(ctx context.Context, sessionID, content string, embedding []float64) error
 	GetAgent(ctx context.Context, id string) (*store.Agent, error)
 	SearchKnowledge(ctx context.Context, kbIDs []string, embedding []float64, k int) ([]store.KHit, error)
-	RecallMemory(ctx context.Context, agentID string, embedding []float64, k int) ([]store.MemoryHit, error)
+	RecallMemory(ctx context.Context, agentID, orgID string, embedding []float64, k int) ([]store.MemoryHit, error)
+	AgentForWorkerToken(ctx context.Context, token string) (agentID, orgID string, err error)
 	ListFiles(ctx context.Context, kbIDs []string) ([]store.KFile, error)
 	GetFile(ctx context.Context, kbIDs []string, path string) (string, error)
 	GetSettings(ctx context.Context, orgID string) (store.Settings, error)
@@ -186,14 +187,31 @@ func (s *Server) SearchKnowledge(ctx context.Context, req *pb.SearchKnowledgeReq
 // injects into the system prompt at session start). No embedder -> empty (graceful).
 func (s *Server) Recall(ctx context.Context, req *pb.RecallRequest) (*pb.RecallResponse, error) {
 	resp := &pb.RecallResponse{}
-	if s.embedder == nil || req.AgentId == "" || req.Query == "" {
+	if s.embedder == nil || req.Query == "" {
+		return resp, nil
+	}
+	// Derive the caller's agent + org from its authenticated worker token (not from the
+	// client-supplied req.AgentId) so a worker can only recall ITS OWN agent's memory.
+	agentID, orgID := req.AgentId, ""
+	if md, ok := metadata.FromIncomingContext(ctx); ok {
+		if t := md.Get("x-worker-token"); len(t) > 0 && t[0] != "" {
+			aid, oid, e := s.store.AgentForWorkerToken(ctx, t[0])
+			if e == nil && aid != "" {
+				if req.AgentId != "" && req.AgentId != aid {
+					return nil, status.Error(codes.PermissionDenied, "agent mismatch")
+				}
+				agentID, orgID = aid, oid // authoritative identity from the token
+			}
+		}
+	}
+	if agentID == "" {
 		return resp, nil
 	}
 	vec, err := s.embedder.Embed(req.Query)
 	if err != nil {
 		return resp, nil // recall is best-effort; never fail the session over it
 	}
-	hits, err := s.store.RecallMemory(ctx, req.AgentId, vec, int(req.K))
+	hits, err := s.store.RecallMemory(ctx, agentID, orgID, vec, int(req.K))
 	if err != nil {
 		return resp, nil
 	}

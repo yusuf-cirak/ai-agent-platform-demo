@@ -43,6 +43,17 @@ func (s *Store) WorkerTokenSession(ctx context.Context, token string) (string, b
 	return sid, err == nil
 }
 
+// AgentForWorkerToken resolves a live worker token to its bound session's agent + org, so
+// RPCs can derive the caller's identity server-side instead of trusting client-supplied ids.
+func (s *Store) AgentForWorkerToken(ctx context.Context, token string) (agentID, orgID string, err error) {
+	err = s.pool.QueryRow(ctx,
+		`SELECT coalesce(se.agent_id::text,''), se.org_id::text
+		   FROM worker_tokens wt JOIN sessions se ON se.id = wt.session_id
+		  WHERE wt.token=$1 AND wt.revoked_at IS NULL AND (wt.expires_at IS NULL OR wt.expires_at > now())`,
+		token).Scan(&agentID, &orgID)
+	return
+}
+
 // RevokeWorkerToken soft-deletes the session's token(s) when its work is done.
 func (s *Store) RevokeWorkerToken(ctx context.Context, sessionID string) error {
 	_, err := s.pool.Exec(ctx,

@@ -147,15 +147,17 @@ func (s *Store) SearchMemory(ctx context.Context, embedding []float64, k int) ([
 	return out, rows.Err()
 }
 
-// RecallMemory returns an agent's k nearest PAST memories (cross-session recall at start).
-func (s *Store) RecallMemory(ctx context.Context, agentID string, embedding []float64, k int) ([]MemoryHit, error) {
+// RecallMemory returns an agent's k nearest PAST memories (cross-session recall at start),
+// scoped to the agent AND (when given) its org so a guessed agent_id can't cross tenants.
+func (s *Store) RecallMemory(ctx context.Context, agentID, orgID string, embedding []float64, k int) ([]MemoryHit, error) {
 	if k <= 0 {
 		k = 5
 	}
 	rows, err := s.pool.Query(ctx,
 		`SELECT session_id, content, embedding <=> $1::vector AS distance, ts
-		   FROM memory WHERE agent_id = $2 ORDER BY distance LIMIT $3`,
-		vecLiteral(embedding), agentID, k)
+		   FROM memory WHERE agent_id = $2 AND ($4 = '' OR org_id::text = $4)
+		   ORDER BY distance LIMIT $3`,
+		vecLiteral(embedding), agentID, k, orgID)
 	if err != nil {
 		return nil, err
 	}
