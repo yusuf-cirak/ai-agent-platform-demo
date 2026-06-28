@@ -37,6 +37,7 @@ type Store interface {
 	ListFiles(ctx context.Context, kbIDs []string) ([]store.KFile, error)
 	GetFile(ctx context.Context, kbIDs []string, path string) (string, error)
 	GetSettings(ctx context.Context, orgID string) (store.Settings, error)
+	OrgSpendUSD(ctx context.Context, orgID string) (float64, error)
 	ListRules(ctx context.Context, orgID string) ([]store.PermRule, error)
 	ListEvents(ctx context.Context, sessionID string, afterSeq int64) ([]*pb.Event, error)
 	TaskForSession(ctx context.Context, sessionID string) (taskID, workID string, err error)
@@ -283,12 +284,23 @@ func (s *Server) recvLoop(ctx context.Context, stream pb.Runtime_SessionServer, 
 		switch ev.Type {
 		case "TaskStarted":
 			_ = s.store.SetStatus(ctx, ev.SessionId, "running")
+		case "StepCompleted":
+			// credit limit (= USD budget): over budget -> suspend this session resumably
+			if settings, _ := s.store.GetSettings(ctx, store.DefaultOrgID); settings.BudgetUSD > 0 {
+				if spend, _ := s.store.OrgSpendUSD(ctx, store.DefaultOrgID); spend >= settings.BudgetUSD {
+					s.router.Send(ev.SessionId, &pb.Command{Type: "suspend"})
+				}
+			}
 		case "TaskCompleted":
 			_ = s.store.SetStatus(ctx, ev.SessionId, "completed")
 			s.onTerminal(ev.SessionId, "completed")
 		case "TaskFailed":
 			_ = s.store.SetStatus(ctx, ev.SessionId, "failed")
 			s.onTerminal(ev.SessionId, "failed")
+		case "TaskSuspended": // resumable pause: pod exited, reap it, but DON'T advance the DAG as done
+			_ = s.store.SetStatus(ctx, ev.SessionId, "suspended")
+			_ = s.store.RevokeWorkerToken(context.Background(), ev.SessionId)
+			s.reap(ev.SessionId)
 		}
 	}
 }

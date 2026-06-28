@@ -25,6 +25,7 @@ class EventType(str, Enum):
     HUMAN_INTERVENTION = "HumanIntervention"
     TASK_COMPLETED = "TaskCompleted"
     TASK_FAILED = "TaskFailed"
+    TASK_SUSPENDED = "TaskSuspended"  # resumable pause (error/limit/human) — node dies, replay continues
     # internal: ship content+vector up for central pgvector write (Faz 6)
     STORE_MEMORY = "StoreMemory"
 

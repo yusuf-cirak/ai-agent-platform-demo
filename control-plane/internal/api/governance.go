@@ -48,6 +48,7 @@ func (a *API) setGovernance(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
+	a.autoResumeUnderBudget(r.Context()) // a credit top-up resumes sessions suspended for budget
 	w.WriteHeader(http.StatusNoContent)
 }
 

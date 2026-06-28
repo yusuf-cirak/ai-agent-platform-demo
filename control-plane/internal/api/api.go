@@ -20,6 +20,10 @@ type Store interface {
 	CreateSession(ctx context.Context, workID, task, agentID string) (string, error)
 	IssueWorkerToken(ctx context.Context, loopID, podID, sessionID string) (string, error)
 	SetSessionTrace(ctx context.Context, sessionID, traceID string) error
+	GetSessionMeta(ctx context.Context, id string) (workID, agentID, task, status string, err error)
+	SetStatus(ctx context.Context, sessionID, status string) error
+	OrgSpendUSD(ctx context.Context, orgID string) (float64, error)
+	SuspendedSessions(ctx context.Context, orgID string) ([]string, error)
 	ListEvents(ctx context.Context, sessionID string, afterSeq int64) ([]*pb.Event, error)
 	SearchMemory(ctx context.Context, embedding []float64, k int) ([]store.MemoryHit, error)
 	// agents
@@ -106,6 +110,7 @@ func (a *API) Routes() *http.ServeMux {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /sessions", a.createSession)
 	mux.HandleFunc("GET /sessions/{id}/events", a.listEvents)
+	mux.HandleFunc("POST /sessions/{id}/resume", a.resumeSession)
 	mux.HandleFunc("POST /memory/search", a.searchMemory)
 	mux.HandleFunc("GET /agents", a.listAgents)
 	mux.HandleFunc("POST /agents", a.createAgent)

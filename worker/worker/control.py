@@ -23,6 +23,7 @@ class CommandType(str, Enum):
     APPROVE_TOOL = "approve_tool"
     REJECT_TOOL = "reject_tool"
     ANSWER = "answer"  # response to an ask_user question
+    SUSPEND = "suspend"  # pause the session resumably (e.g. credit limit) and let the pod die
 
 
 @dataclass
@@ -62,3 +63,7 @@ class QueueChannel:
 
 class CancelledError(Exception):
     """Raised inside the loop when a cancel command is honoured."""
+
+
+class SuspendRequested(Exception):
+    """Raised inside the loop when a suspend command is honoured (resumable pause)."""

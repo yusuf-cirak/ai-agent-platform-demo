@@ -49,6 +49,7 @@
     <h2>Control</h2>
     <div class="row"><button id="acquire">Acquire</button><button id="release">Release</button></div>
     <div class="row"><button class="iv" data-cmd="pause">Pause</button><button class="iv" data-cmd="resume">Resume</button></div>
+    <div class="row"><button class="iv" data-cmd="suspend">Suspend (resumable)</button><button id="resume">▶ Resume session</button></div>
     <button class="iv" data-cmd="cancel">Cancel</button>
     <h2>Inject message</h2>
     <div class="row" style="gap:6px"><input id="msg" placeholder="message"><button id="inject">Send</button></div>
@@ -126,6 +127,9 @@ function intervene(cmd,payload){ send({action:"intervene",cmd,payload:payload||{
 function flash(t){ const el=$("#role"); const o=el.textContent; el.textContent=t; setTimeout(()=>el.textContent=o,1200); }
 
 $("#connect").onclick=connect;
+$("#resume").onclick=async()=>{ const sid=$("#sid").value.trim(); if(!sid) return;
+  const r=await fetch(`/sessions/${sid}/resume`,{method:"POST"});
+  flash(r.ok?"resumed":(r.status===402?"over budget":"not suspended")); if(r.ok) setTimeout(connect,800); };
 $("#acquire").onclick=()=>send({action:"acquire"});
 $("#release").onclick=()=>send({action:"release"});
 document.querySelectorAll(".iv").forEach(b=>b.onclick=()=>intervene(b.dataset.cmd));

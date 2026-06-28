@@ -15,7 +15,7 @@ import json
 
 from . import context as ctxmgr
 from . import otel, tools
-from .control import CommandType, ControlChannel, NullChannel, CancelledError
+from .control import CommandType, ControlChannel, NullChannel, CancelledError, SuspendRequested
 from .events import Emitter, EventSink, EventType, StdoutSink
 from .llm import LLM, MockLLM, complete
 
@@ -27,6 +27,8 @@ def _drain(emitter: Emitter, control: ControlChannel, injected: list[str], poll_
         for cmd in control.poll():
             if cmd.type == CommandType.CANCEL:
                 raise CancelledError()
+            if cmd.type == CommandType.SUSPEND:  # resumable pause (credit limit / human)
+                raise SuspendRequested()
             if cmd.type == CommandType.INJECT_MESSAGE:
                 msg = cmd.payload.get("message", "")
                 injected.append(msg)
@@ -124,6 +126,9 @@ def run(
     except CancelledError:
         emitter.emit(EventType.TASK_FAILED, {"error": "cancelled by human", "step": "interrupt"})
         return "cancelled"
+    except SuspendRequested:  # resumable pause (e.g. credit limit) — pod dies, replay continues
+        emitter.emit(EventType.TASK_SUSPENDED, {"reason": "suspended"})
+        return "suspended"
     except Exception as exc:  # noqa: BLE001 — runtime must report, not crash silently
         emitter.emit(EventType.TASK_FAILED, {"error": str(exc), "trace": traceback.format_exc()})
         return "failed"
@@ -153,6 +158,28 @@ def _stream_emitter(emitter: Emitter, turn: int, *, min_chars: int = 80, min_int
             last[0] = now
 
     return emit
+
+
+def _suspend_wait(emitter: Emitter, control: ControlChannel, injected: list[str], reason: str,
+                  *, timeout: float = 300.0, poll_interval: float = 0.5) -> str:
+    """On an LLM error/limit: hold the session and ask the human, waiting up to `timeout`.
+    Returns 'continue' (inject_message / resume) or 'suspend' (suspend cmd / timeout).
+    Raises CancelledError on cancel."""
+    emitter.emit(EventType.HUMAN_INTERVENTION, {"action": "needs_input", "reason": reason})
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        for cmd in control.poll():
+            if cmd.type == CommandType.CANCEL:
+                raise CancelledError()
+            if cmd.type == CommandType.SUSPEND:
+                return "suspend"
+            if cmd.type == CommandType.INJECT_MESSAGE:
+                injected.append(cmd.payload.get("message", ""))
+                return "continue"
+            if cmd.type == CommandType.RESUME:
+                return "continue"
+        time.sleep(poll_interval)
+    return "suspend"
 
 
 def _usage(resp) -> dict:
@@ -226,14 +253,23 @@ def _run_agentic(task, emitter, control, injected, *, system_prompt, model, tool
 
         sent = ctxmgr.fit(messages, context_tokens)  # budget the context window
         on_delta = _stream_emitter(emitter, turn)     # throttled StreamDelta -> live view
-        with otel.span("llm.chat", **{"llm.model": model, "llm.turn": turn, "ctx.msgs": len(sent)}) as sp:
-            out = complete(client, model, sent, schemas or None, on_delta=on_delta)  # stream+cache+retry+fallback
-            if sp is not None and out.get("usage"):
-                u = out["usage"]
-                sp.set_attribute("llm.prompt_tokens", u.get("prompt_tokens", 0))
-                sp.set_attribute("llm.completion_tokens", u.get("completion_tokens", 0))
-                sp.set_attribute("llm.total_tokens", u.get("total_tokens", 0))
-                sp.set_attribute("llm.tool_calls", len(out.get("tool_calls", [])))
+        try:
+            with otel.span("llm.chat", **{"llm.model": model, "llm.turn": turn, "ctx.msgs": len(sent)}) as sp:
+                out = complete(client, model, sent, schemas or None, on_delta=on_delta)  # stream+cache+retry+fallback
+                if sp is not None and out.get("usage"):
+                    u = out["usage"]
+                    sp.set_attribute("llm.prompt_tokens", u.get("prompt_tokens", 0))
+                    sp.set_attribute("llm.completion_tokens", u.get("completion_tokens", 0))
+                    sp.set_attribute("llm.total_tokens", u.get("total_tokens", 0))
+                    sp.set_attribute("llm.tool_calls", len(out.get("tool_calls", [])))
+        except (CancelledError, SuspendRequested):
+            raise
+        except Exception as exc:  # LLM error (limit/transient) survived retries -> hold + ask, then suspend
+            on_delta(None)
+            if _suspend_wait(emitter, control, injected, f"{type(exc).__name__}: {exc}") == "continue":
+                continue  # human gave input / asked to retry -> re-run this turn
+            emitter.emit(EventType.TASK_SUSPENDED, {"reason": str(exc)[:300]})
+            return "suspended"
         on_delta(None)  # flush remaining buffered tokens
         content, tcalls, usage = out["content"], out["tool_calls"], out["usage"]
 
