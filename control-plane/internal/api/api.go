@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"strconv"
+	"time"
 
 	"aapcp/internal/k8s"
 	"aapcp/internal/pb"
@@ -45,6 +46,11 @@ type Store interface {
 	ListEvalRuns(ctx context.Context, orgID string) ([]store.EvalRun, error)
 	UnscoredCompleted(ctx context.Context, orgID string) ([]store.PendingEval, error)
 	ScoreEvalRun(ctx context.Context, runID string, score int, verdict string) error
+	CreateTrigger(ctx context.Context, orgID, agentID, name, kind, spec, taskTemplate, secret string, nextRun time.Time) (string, error)
+	ListTriggers(ctx context.Context, orgID string) ([]store.Trigger, error)
+	DeleteTrigger(ctx context.Context, id string) error
+	SetTriggerEnabled(ctx context.Context, id string, enabled bool, nextRun time.Time) error
+	TriggerBySecret(ctx context.Context, secret string) (agentID, taskTemplate string, ok bool)
 	SetAgentTools(ctx context.Context, agentID string, toolKeys []string) error
 	SetAgentKnowledge(ctx context.Context, agentID string, kbIDs []string) error
 	// knowledge
@@ -130,6 +136,11 @@ func (a *API) Routes() *http.ServeMux {
 	mux.HandleFunc("GET /evals/cases", a.listEvalCases)
 	mux.HandleFunc("POST /evals/cases", a.createEvalCase)
 	mux.HandleFunc("DELETE /evals/cases/{id}", a.deleteEvalCase)
+	mux.HandleFunc("GET /triggers", a.listTriggers)
+	mux.HandleFunc("POST /triggers", a.createTrigger)
+	mux.HandleFunc("DELETE /triggers/{id}", a.deleteTrigger)
+	mux.HandleFunc("POST /triggers/{id}/toggle", a.toggleTrigger)
+	mux.HandleFunc("POST /hooks/{secret}", a.webhook)
 	mux.HandleFunc("POST /memory/search", a.searchMemory)
 	mux.HandleFunc("GET /agents", a.listAgents)
 	mux.HandleFunc("POST /agents", a.createAgent)

@@ -23,6 +23,7 @@ import (
 	"aapcp/internal/pool"
 	"aapcp/internal/runtimesvc"
 	"aapcp/internal/scheduler"
+	"aapcp/internal/triggers"
 	"aapcp/internal/store"
 	"aapcp/internal/ws"
 	"aapcp/web"
@@ -185,6 +186,7 @@ func main() {
 		apiSrv = apiSrv.WithScheduler(sched)
 	}
 	mux := apiSrv.Routes()
+	triggers.Start(ctx, st, apiSrv.LaunchTriggerSession) // cron engine: fires scheduled agent sessions
 	hub := ws.NewHub(st, broker, router)
 	mux.HandleFunc("GET /sessions/{id}/watch", hub.Watch)
 	mux.Handle("/", http.FileServerFS(must(fs.Sub(web.FS, "."))))

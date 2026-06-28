@@ -1,0 +1,111 @@
+package api
+
+import (
+	"context"
+	"encoding/json"
+	"io"
+	"net/http"
+	"strings"
+	"time"
+
+	"aapcp/internal/store"
+	"aapcp/internal/triggers"
+
+	"github.com/google/uuid"
+)
+
+// LaunchTriggerSession launches a session for an agent with a task (used by the cron engine
+// and the webhook endpoint). Exported so the engine can call it.
+func (a *API) LaunchTriggerSession(ctx context.Context, agentID, task string) (string, error) {
+	settings, _ := a.store.GetSettings(ctx, store.DefaultOrgID)
+	return a.launchSession(ctx, "trigger", task, agentID, false, settings)
+}
+
+func (a *API) listTriggers(w http.ResponseWriter, r *http.Request) {
+	ts, err := a.store.ListTriggers(r.Context(), store.DefaultOrgID)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	writeJSON(w, http.StatusOK, ts)
+}
+
+func (a *API) createTrigger(w http.ResponseWriter, r *http.Request) {
+	var b struct {
+		AgentID      string `json:"agent_id"`
+		Name         string `json:"name"`
+		Kind         string `json:"kind"`
+		Spec         string `json:"spec"`
+		TaskTemplate string `json:"task_template"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&b); err != nil || b.Name == "" {
+		http.Error(w, "name required", http.StatusBadRequest)
+		return
+	}
+	var next time.Time
+	secret := ""
+	switch b.Kind {
+	case "cron":
+		if next = triggers.NextRun(b.Spec, time.Now()); next.IsZero() {
+			http.Error(w, "invalid cron spec (try '*/5 * * * *' or '@every 1m')", http.StatusBadRequest)
+			return
+		}
+	case "webhook":
+		secret = strings.ReplaceAll(uuid.NewString(), "-", "")
+	default:
+		http.Error(w, "kind must be 'cron' or 'webhook'", http.StatusBadRequest)
+		return
+	}
+	id, err := a.store.CreateTrigger(r.Context(), store.DefaultOrgID, b.AgentID, b.Name, b.Kind, b.Spec, b.TaskTemplate, secret, next)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	writeJSON(w, http.StatusCreated, map[string]string{"id": id, "secret": secret})
+}
+
+func (a *API) deleteTrigger(w http.ResponseWriter, r *http.Request) {
+	if err := a.store.DeleteTrigger(r.Context(), r.PathValue("id")); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (a *API) toggleTrigger(w http.ResponseWriter, r *http.Request) {
+	var b struct {
+		Enabled bool   `json:"enabled"`
+		Spec    string `json:"spec"`
+	}
+	_ = json.NewDecoder(r.Body).Decode(&b)
+	var next time.Time
+	if b.Enabled && b.Spec != "" { // re-enabling a cron -> schedule the next fire
+		next = triggers.NextRun(b.Spec, time.Now())
+	}
+	if err := a.store.SetTriggerEnabled(r.Context(), r.PathValue("id"), b.Enabled, next); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// webhook: POST /hooks/{secret} — an inbound event fires the bound agent. Public but
+// secret-gated. The request body fills {{body}} in the task template.
+func (a *API) webhook(w http.ResponseWriter, r *http.Request) {
+	agentID, tmpl, ok := a.store.TriggerBySecret(r.Context(), r.PathValue("secret"))
+	if !ok {
+		http.Error(w, "unknown or disabled webhook", http.StatusNotFound)
+		return
+	}
+	body, _ := io.ReadAll(io.LimitReader(r.Body, 1<<20))
+	task := strings.ReplaceAll(tmpl, "{{body}}", string(body))
+	if task == "" {
+		task = string(body)
+	}
+	sid, err := a.LaunchTriggerSession(r.Context(), agentID, task)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	writeJSON(w, http.StatusAccepted, map[string]string{"session_id": sid})
+}

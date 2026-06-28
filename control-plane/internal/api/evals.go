@@ -25,7 +25,11 @@ func (a *API) listEvalCases(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *API) createEvalCase(w http.ResponseWriter, r *http.Request) {
-	var b struct{ AgentID, Task, Rubric string }
+	var b struct {
+		AgentID string `json:"agent_id"`
+		Task    string `json:"task"`
+		Rubric  string `json:"rubric"`
+	}
 	if err := json.NewDecoder(r.Body).Decode(&b); err != nil || b.Task == "" {
 		http.Error(w, "task required", http.StatusBadRequest)
 		return

@@ -77,7 +77,7 @@ def main() -> int:
             model = cfg.model or os.environ.get("DEFAULT_MODEL") or None
             # Every server agent gets the sandbox terminal automatically (no per-agent tool
             # binding). cfg.tools is ignored; skills + knowledge add capability on top.
-            tool_names = ["bash", "read_file", "write_file", "edit_file"]
+            tool_names = ["bash", "read_file", "write_file", "edit_file", "http_request", "send_email"]
             kb_ids = list(cfg.knowledge)
             tools.set_kb_search(lambda q, k: session.search_knowledge(kb_ids, q, k))
             tools.set_kb_browse(lambda: session.list_kb_files(kb_ids), lambda p: session.get_kb_file(kb_ids, p))

@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Triggers — AAOP</title>
+<style>
+  :root{--bg:#0d1117;--card:#161b22;--line:#30363d;--mut:#8b949e;--fg:#e6edf3;--ok:#3fb950;--bad:#f85149;--accent:#a371f7}
+  *{box-sizing:border-box}
+  body{margin:0;font:14px/1.5 ui-sans-serif,system-ui,Segoe UI;background:var(--bg);color:var(--fg);padding:16px}
+  a{color:#58a6ff;text-decoration:none;margin-right:10px}
+  h1{font-size:15px;display:inline} h2{font-size:13px;color:var(--mut);margin:18px 0 8px;text-transform:uppercase;letter-spacing:.04em}
+  .grid{display:grid;grid-template-columns:360px 1fr;gap:20px}
+  input,textarea,select,button{background:var(--card);border:1px solid var(--line);color:var(--fg);border-radius:6px;padding:8px;font:inherit}
+  textarea{width:100%;min-height:50px} input,select{width:100%}
+  label{display:block;font-size:12px;color:var(--mut);margin:8px 0 3px}
+  button{cursor:pointer} button:hover{border-color:var(--accent)} button.primary{background:#1f6feb;border-color:#1f6feb;color:#fff}
+  .trig{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px;margin-bottom:8px}
+  .trig .top{display:flex;align-items:center;gap:8px}
+  .badge{font-size:11px;border:1px solid var(--line);border-radius:8px;padding:0 6px;color:var(--mut)}
+  .on{color:var(--ok)} .off{color:var(--mut)}
+  .meta{color:var(--mut);font-size:12px;margin-top:4px;word-break:break-all}
+  .hook{font-family:ui-monospace,monospace;font-size:12px;background:#0d1117;border:1px solid var(--line);border-radius:6px;padding:4px 6px;display:inline-block;margin-top:4px}
+  .right{margin-left:auto;display:flex;gap:6px}
+</style>
+</head>
+<body>
+  <div style="margin-bottom:14px"><h1>⏰ Triggers</h1> &nbsp; <a href="/">live</a><a href="/dashboard.html">dashboard</a><a href="/agents.html">agents</a><a href="/evals.html">evals</a><a href="/ops.html">ops</a></div>
+  <div class="grid">
+    <div>
+      <h2>New trigger</h2>
+      <label>Name</label><input id="name" placeholder="SRE log watch">
+      <label>Kind</label><select id="kind"><option value="cron">cron (schedule)</option><option value="webhook">webhook (inbound)</option></select>
+      <label>Agent (optional)</label><select id="agent"></select>
+      <div id="cronrow"><label>Cron spec (e.g. <code>*/5 * * * *</code> or <code>@every 1m</code>)</label><input id="spec" placeholder="@every 1m"></div>
+      <label>Task template <span style="color:var(--mut)">(webhook: use {{body}})</span></label>
+      <textarea id="task" placeholder="Poll http://logs/api, summarize errors, email me if any."></textarea>
+      <div style="margin-top:8px"><button class="primary" id="add">Create</button></div>
+    </div>
+    <div>
+      <h2>Triggers</h2><div id="list"></div>
+    </div>
+  </div>
+<script>
+const $=s=>document.querySelector(s), esc=s=>(s||"").replace(/[<>&]/g,c=>({"<":"&lt;",">":"&gt;","&":"&amp;"}[c]));
+$("#kind").onchange=()=>{ $("#cronrow").style.display = $("#kind").value==="cron"?"":"none"; };
+async function loadAgents(){
+  const ags=await (await fetch("/agents")).json();
+  $("#agent").innerHTML='<option value="">— platform default —</option>'+
+    ags.map(a=>`<option value="${esc(a.id)}">${esc(a.name)}</option>`).join("");
+}
+async function load(){
+  const ts=await (await fetch("/triggers")).json();
+  $("#list").innerHTML=(ts||[]).map(t=>{
+    const hook = t.kind==="webhook" ? `<div class="hook">POST ${location.origin}/hooks/${esc(t.secret)}</div>` : "";
+    const sched = t.kind==="cron" ? `<span class="badge">${esc(t.spec)}</span> next: ${esc(t.next_run||"—")}` : "inbound";
+    return `<div class="trig"><div class="top">
+        <b>${esc(t.name)}</b><span class="badge">${esc(t.kind)}</span>
+        <span class="${t.enabled?'on':'off'}">${t.enabled?'● enabled':'○ disabled'}</span>
+        <span class="right">
+          <button data-toggle="${esc(t.id)}" data-en="${t.enabled?0:1}" data-spec="${esc(t.spec)}">${t.enabled?'disable':'enable'}</button>
+          <button data-del="${esc(t.id)}">delete</button></span></div>
+      <div class="meta">${esc(t.agent_name||'(default)')} · ${sched} · last: ${esc(t.last_run||'never')}</div>
+      <div class="meta">${esc(t.task_template)}</div>${hook}</div>`;
+  }).join("") || '<div class="meta">no triggers yet</div>';
+  document.querySelectorAll("[data-del]").forEach(el=>el.onclick=async()=>{ await fetch("/triggers/"+el.dataset.del,{method:"DELETE"}); load(); });
+  document.querySelectorAll("[data-toggle]").forEach(el=>el.onclick=async()=>{
+    await fetch("/triggers/"+el.dataset.toggle+"/toggle",{method:"POST",
+      body:JSON.stringify({enabled:el.dataset.en==="1",spec:el.dataset.spec})}); load(); });
+}
+$("#add").onclick=async()=>{
+  const b={name:$("#name").value.trim(),kind:$("#kind").value,agent_id:$("#agent").value,
+           spec:$("#spec").value.trim(),task_template:$("#task").value};
+  if(!b.name) return;
+  const r=await fetch("/triggers",{method:"POST",body:JSON.stringify(b)});
+  if(!r.ok){ alert(await r.text()); return; }
+  $("#name").value=""; $("#task").value=""; load();
+};
+loadAgents(); load(); setInterval(load,5000);
+</script>
+</body>
+</html>

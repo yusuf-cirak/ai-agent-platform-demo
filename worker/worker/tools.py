@@ -9,11 +9,13 @@ from __future__ import annotations
 
 import ast
 import itertools
+import json
 import operator
+import os
 import time
 from typing import Any, Callable
 
-from . import otel, permission
+from . import guard, otel, permission
 from .control import Command, CommandType, ControlChannel, CancelledError
 from .events import Emitter, EventType
 
@@ -102,9 +104,59 @@ def _tool_update_task(args: dict[str, Any]) -> Any:
     return {"ok": _task_updater(args.get("status", "completed"), args.get("result", ""))}
 
 
+def _tool_http_request(args: dict) -> dict:
+    """Call an external HTTP endpoint (poll an API, post to a webhook). Side-effecting."""
+    import urllib.error
+    import urllib.request
+
+    method = str(args.get("method", "GET")).upper()
+    url = str(args.get("url", ""))
+    if not url.startswith(("http://", "https://")):
+        return {"error": "url must be http(s)"}
+    raw = args.get("body")
+    data = None
+    if raw is not None:
+        data = raw.encode() if isinstance(raw, str) else json.dumps(raw).encode()
+    req = urllib.request.Request(url, data=data, method=method)
+    for k, v in (args.get("headers") or {}).items():
+        req.add_header(str(k), str(v))
+    try:
+        with urllib.request.urlopen(req, timeout=20) as resp:  # noqa: S310 (agent-gated egress)
+            return {"status": resp.status, "body": resp.read(65536).decode("utf-8", "replace")}
+    except urllib.error.HTTPError as e:
+        return {"status": e.code, "body": e.read(8192).decode("utf-8", "replace")}
+    except Exception as e:  # noqa: BLE001
+        return {"error": str(e)}
+
+
+def _tool_send_email(args: dict) -> dict:
+    """Send an email (an agent's outbound action). PII is redacted on egress. Side-effecting."""
+    import smtplib
+    from email.message import EmailMessage
+
+    host = os.environ.get("SMTP_HOST")
+    if not host:
+        return {"ok": False, "note": "email disabled (no SMTP_HOST)"}
+    msg = EmailMessage()
+    msg["From"] = os.environ.get("SMTP_FROM", "agent@aaop.local")
+    msg["To"] = str(args.get("to", ""))
+    msg["Subject"] = str(args.get("subject", ""))
+    msg.set_content(guard.redact(str(args.get("body", ""))))
+    try:
+        with smtplib.SMTP(host, int(os.environ.get("SMTP_PORT", "25")), timeout=20) as s:
+            if os.environ.get("SMTP_USER"):
+                s.starttls()
+                s.login(os.environ["SMTP_USER"], os.environ.get("SMTP_PASS", ""))
+            s.send_message(msg)
+        return {"ok": True, "to": msg["To"]}
+    except Exception as e:  # noqa: BLE001
+        return {"ok": False, "error": str(e)}
+
+
 REGISTRY: dict[str, ToolFn] = {"search": _tool_search, "calc": _tool_calc,
                                "search_kb": _tool_search_kb, "update_task": _tool_update_task,
-                               "kb_list": _tool_kb_list, "kb_read": _tool_kb_read, "kb_index": _tool_kb_index}
+                               "kb_list": _tool_kb_list, "kb_read": _tool_kb_read, "kb_index": _tool_kb_index,
+                               "http_request": _tool_http_request, "send_email": _tool_send_email}
 
 # OpenAI function-calling schemas, exposed to the LLM per the agent's bound tools.
 SCHEMAS: dict[str, dict] = {
@@ -119,6 +171,21 @@ SCHEMAS: dict[str, dict] = {
         "parameters": {"type": "object", "properties": {
             "query": {"type": "string"}, "k": {"type": "integer", "description": "max results"}},
             "required": ["query"]}}},
+    "http_request": {"type": "function", "function": {
+        "name": "http_request",
+        "description": "Call an external HTTP endpoint (poll an API/logs, post to a webhook). Side-effecting.",
+        "parameters": {"type": "object", "properties": {
+            "method": {"type": "string", "enum": ["GET", "POST", "PUT", "DELETE"]},
+            "url": {"type": "string"},
+            "headers": {"type": "object"},
+            "body": {"type": "string"}},
+            "required": ["url"]}}},
+    "send_email": {"type": "function", "function": {
+        "name": "send_email",
+        "description": "Send an email (an outbound action — e.g. alert or report). Side-effecting.",
+        "parameters": {"type": "object", "properties": {
+            "to": {"type": "string"}, "subject": {"type": "string"}, "body": {"type": "string"}},
+            "required": ["to", "subject", "body"]}}},
     "update_task": {"type": "function", "function": {
         "name": "update_task",
         "description": "Record the outcome of your task: set its status and a result summary.",

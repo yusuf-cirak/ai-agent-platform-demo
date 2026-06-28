@@ -198,3 +198,20 @@ CREATE TABLE IF NOT EXISTS eval_runs (
     verdict    TEXT NOT NULL DEFAULT '',
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+-- triggers (T): autonomous launch sources — cron schedule or inbound webhook.
+CREATE TABLE IF NOT EXISTS triggers (
+    id            UUID PRIMARY KEY,
+    org_id        UUID NOT NULL REFERENCES organizations(id),
+    agent_id      UUID REFERENCES agents(id),
+    name          TEXT NOT NULL,
+    kind          TEXT NOT NULL,         -- 'cron' | 'webhook'
+    spec          TEXT NOT NULL DEFAULT '', -- cron expr (cron); unused (webhook)
+    task_template TEXT NOT NULL DEFAULT '', -- the task to run; {{body}} filled for webhooks
+    secret        TEXT NOT NULL DEFAULT '', -- webhook path token
+    enabled       BOOLEAN NOT NULL DEFAULT true,
+    last_run      TIMESTAMPTZ,
+    next_run      TIMESTAMPTZ,
+    created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS triggers_due_idx ON triggers (next_run) WHERE kind='cron' AND enabled;
