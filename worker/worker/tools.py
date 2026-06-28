@@ -106,9 +106,36 @@ SCHEMAS: dict[str, dict] = {
         "parameters": {"type": "object", "properties": {
             "question": {"type": "string"},
             "options": {"type": "array", "items": {"type": "string"}},
-            "multi": {"type": "boolean", "description": "allow multiple selections"}},
+            "multi": {"type": "boolean", "description": "allow multiple selections"},
+            "allow_comment": {"type": "boolean", "description": "let the human add a free-text note with their selection"}},
             "required": ["question", "options"]}}},
 }
+
+
+_TYPES = {"string": str, "number": (int, float), "integer": int,
+          "boolean": bool, "array": list, "object": dict}
+
+
+def validate_args(tool: str, args: dict[str, Any]) -> str | None:
+    """Validate the model's tool args against the tool's JSON schema. Returns an error
+    string (required-missing / wrong-type) or None when valid. Makes the gate reliable
+    regardless of which model produced the call (the model self-repairs on the error)."""
+    sch = SCHEMAS.get(tool)
+    if not sch:
+        return None  # unknown tool -> dispatch handles it
+    params = sch["function"].get("parameters", {})
+    props, required = params.get("properties", {}), params.get("required", [])
+    missing = [r for r in required if r not in args or args[r] in (None, "")]
+    if missing:
+        return f"missing required field(s): {', '.join(missing)}"
+    for k, v in args.items():
+        spec = props.get(k)
+        if not spec:
+            continue
+        py = _TYPES.get(spec.get("type"))
+        if py and not isinstance(v, py):
+            return f"field '{k}' must be {spec.get('type')}, got {type(v).__name__}"
+    return None
 
 
 # Sandbox terminal tools (bash + file ops). Read-only ones auto-allow under ask mode.
@@ -159,6 +186,17 @@ def dispatch(
 
     request_id = next(_ids)
 
+    # Validate the model's args against the tool schema first. On malformed args, don't
+    # execute or prompt the human — return a structured error so the model self-repairs.
+    verr = validate_args(tool, args)
+    if verr:
+        emitter.emit(EventType.TOOL_REQUESTED,
+                     {"request_id": request_id, "tool": tool, "args": args, "gated": False, "invalid": True})
+        result = {"error": "invalid_arguments", "detail": verr,
+                  "expected": SCHEMAS.get(tool, {}).get("function", {}).get("parameters", {})}
+        emitter.emit(EventType.TOOL_EXECUTED, {"request_id": request_id, "tool": tool, "result": result})
+        return result
+
     if tool == "ask_user":  # human-interaction primitive, not permission-gated
         emitter.emit(EventType.TOOL_REQUESTED,
                      {"request_id": request_id, "tool": tool, "args": args, "ask_user": True, "gated": True})
@@ -201,9 +239,13 @@ def _await_answer(emitter: Emitter, control: ControlChannel, request_id: int,
                 raise CancelledError()
             if cmd.type == CommandType.ANSWER and cmd.payload.get("request_id") in (None, request_id):
                 selected = cmd.payload.get("selected", [])
+                comment = cmd.payload.get("comment", "")
                 emitter.emit(EventType.HUMAN_INTERVENTION,
-                             {"action": "answer", "request_id": request_id, "selected": selected})
-                return {"question": args.get("question"), "selected": selected}
+                             {"action": "answer", "request_id": request_id, "selected": selected, "comment": comment})
+                out = {"question": args.get("question"), "selected": selected}
+                if comment:
+                    out["comment"] = comment
+                return out
         time.sleep(poll_interval)
     return {"question": args.get("question"), "selected": [], "note": "no answer (timeout)"}
 

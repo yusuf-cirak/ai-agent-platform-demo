@@ -61,6 +61,7 @@
     <h2>Agent question (ask_user)</h2>
     <div id="askq" style="color:var(--mut)">— none —</div>
     <div id="askopts" style="margin:4px 0"></div>
+    <textarea id="askcomment" placeholder="comment (optional)" style="display:none;width:100%;margin:4px 0;background:var(--panel);color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:5px"></textarea>
     <button id="asksubmit" disabled>Submit answer</button>
     <h2>Memory search (pgvector)</h2>
     <div class="row" style="gap:6px"><input id="q" placeholder="semantic query"><button id="search">Search</button></div>
@@ -104,6 +105,7 @@ function renderAsk(p){
   $("#askq").textContent=a.question||"?";
   $("#askopts").innerHTML=(a.options||[]).map(o=>
     `<label style="display:block"><input type="${a.multi?'checkbox':'radio'}" name="askopt" value="${esc(o)}"> ${esc(o)}</label>`).join("");
+  const c=$("#askcomment"); c.value=""; c.style.display=a.allow_comment?"block":"none";  // commented-select
   $("#asksubmit").disabled = role!=="controller";
 }
 
@@ -132,7 +134,8 @@ $("#approve").onclick=()=>intervene("approve_tool",{request_id:lastReq});
 $("#approveAll").onclick=()=>intervene("approve_tool",{request_id:lastReq,remember:true});
 $("#approveOrg").onclick=async()=>{ if(lastReqTool){ await fetch("/permission_rules",{method:"POST",body:JSON.stringify({effect:"allow",pattern:lastReqTool})}); } intervene("approve_tool",{request_id:lastReq}); };
 $("#asksubmit").onclick=()=>{ const sel=[...document.querySelectorAll('input[name=askopt]:checked')].map(c=>c.value);
-  intervene("answer",{request_id:askReq,selected:sel}); $("#askq").textContent="— none —"; $("#askopts").innerHTML=""; $("#asksubmit").disabled=true; };
+  intervene("answer",{request_id:askReq,selected:sel,comment:$("#askcomment").value});
+  $("#askq").textContent="— none —"; $("#askopts").innerHTML=""; $("#askcomment").value=""; $("#askcomment").style.display="none"; $("#asksubmit").disabled=true; };
 $("#rejectFb").onclick=()=>{ intervene("reject_tool",{request_id:lastReq,mode:"feedback",feedback:$("#feedback").value}); $("#feedback").value=""; };
 $("#rejectEnd").onclick=()=>intervene("reject_tool",{request_id:lastReq,mode:"end"});
 fetch("/agents").then(r=>r.json()).then(a=>{
