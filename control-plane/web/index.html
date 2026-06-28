@@ -53,6 +53,8 @@
     <button class="iv" data-cmd="cancel">Cancel</button>
     <h2>Inject message</h2>
     <div class="row" style="gap:6px"><input id="msg" placeholder="message"><button id="inject">Send</button></div>
+    <h2>Feedback</h2>
+    <div class="row" style="gap:6px"><button id="up">👍</button><button id="down">👎</button><span id="fbmsg" style="color:var(--mut);align-self:center"></span></div>
     <h2>Tool gate</h2>
     <div>pending: <b id="lastreq">—</b></div>
     <div class="row"><button id="approve">✓ Approve</button><button id="approveAll">✓✓ Don't ask (session)</button></div>
@@ -132,6 +134,10 @@ $("#resume").onclick=async()=>{ const sid=$("#sid").value.trim(); if(!sid) retur
   flash(r.ok?"resumed":(r.status===402?"over budget":"not suspended")); if(r.ok) setTimeout(connect,800); };
 $("#acquire").onclick=()=>send({action:"acquire"});
 $("#release").onclick=()=>send({action:"release"});
+async function feedback(rating){ const sid=$("#sid").value.trim(); if(!sid){ $("#fbmsg").textContent="connect a session first"; return; }
+  const r=await fetch(`/sessions/${sid}/feedback`,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({rating})});
+  $("#fbmsg").textContent=r.ok?"thanks!":"error"; }
+$("#up").onclick=()=>feedback(1); $("#down").onclick=()=>feedback(-1);
 document.querySelectorAll(".iv").forEach(b=>b.onclick=()=>intervene(b.dataset.cmd));
 $("#inject").onclick=()=>{ intervene("inject_message",{message:$("#msg").value}); $("#msg").value=""; };
 $("#approve").onclick=()=>intervene("approve_tool",{request_id:lastReq});

@@ -4,6 +4,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"strconv"
 
@@ -35,6 +36,15 @@ type Store interface {
 	CreateGroup(ctx context.Context, orgID, name, color string) (string, error)
 	ListGroups(ctx context.Context, orgID string) ([]store.AgentGroup, error)
 	DeleteGroup(ctx context.Context, id string) error
+	AddFeedback(ctx context.Context, sessionID string, rating int, comment string) error
+	FeedbackByAgent(ctx context.Context, orgID string) ([]store.AgentFeedback, error)
+	CreateEvalCase(ctx context.Context, orgID, agentID, task, rubric string) (string, error)
+	ListEvalCases(ctx context.Context, orgID string) ([]store.EvalCase, error)
+	DeleteEvalCase(ctx context.Context, id string) error
+	CreateEvalRun(ctx context.Context, caseID, sessionID string) (string, error)
+	ListEvalRuns(ctx context.Context, orgID string) ([]store.EvalRun, error)
+	UnscoredCompleted(ctx context.Context, orgID string) ([]store.PendingEval, error)
+	ScoreEvalRun(ctx context.Context, runID string, score int, verdict string) error
 	SetAgentTools(ctx context.Context, agentID string, toolKeys []string) error
 	SetAgentKnowledge(ctx context.Context, agentID string, kbIDs []string) error
 	// knowledge
@@ -114,6 +124,12 @@ func (a *API) Routes() *http.ServeMux {
 	mux.HandleFunc("POST /sessions", a.createSession)
 	mux.HandleFunc("GET /sessions/{id}/events", a.listEvents)
 	mux.HandleFunc("POST /sessions/{id}/resume", a.resumeSession)
+	mux.HandleFunc("POST /sessions/{id}/feedback", a.addFeedback)
+	mux.HandleFunc("GET /evals", a.getEvals)
+	mux.HandleFunc("POST /evals/run", a.runEvals)
+	mux.HandleFunc("GET /evals/cases", a.listEvalCases)
+	mux.HandleFunc("POST /evals/cases", a.createEvalCase)
+	mux.HandleFunc("DELETE /evals/cases/{id}", a.deleteEvalCase)
 	mux.HandleFunc("POST /memory/search", a.searchMemory)
 	mux.HandleFunc("GET /agents", a.listAgents)
 	mux.HandleFunc("POST /agents", a.createAgent)
@@ -173,39 +189,40 @@ func (a *API) createSession(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "org budget exceeded", http.StatusPaymentRequired)
 		return
 	}
-	id, err := a.store.CreateSession(r.Context(), body.WorkID, body.Task, body.AgentID)
+	id, err := a.launchSession(r.Context(), body.WorkID, body.Task, body.AgentID, body.Chat, settings)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	resp := map[string]string{"session_id": id, "work_id": body.WorkID}
-	// Distributed tracing: capture the request's trace context so the worker's session
-	// span joins it, and store the trace id for a UI deep-link.
-	carrier := propagation.MapCarrier{}
-	otel.GetTextMapPropagator().Inject(r.Context(), carrier)
-	traceparent := carrier["traceparent"]
-	if tid := oteltrace.SpanContextFromContext(r.Context()).TraceID(); tid.IsValid() {
-		_ = a.store.SetSessionTrace(r.Context(), id, tid.String())
+	writeJSON(w, http.StatusCreated, map[string]string{"session_id": id, "work_id": body.WorkID})
+}
+
+// launchSession creates a session + launches a worker for it (warm pool, else a fresh Job),
+// wiring the trace context + per-pod token. Shared by createSession and eval runs.
+func (a *API) launchSession(ctx context.Context, workID, task, agentID string, chat bool, settings store.Settings) (string, error) {
+	id, err := a.store.CreateSession(ctx, workID, task, agentID)
+	if err != nil {
+		return "", err
 	}
-	// Per-pod auth token (loop_id-pod_id-...), validated on every worker request.
-	token, _ := a.store.IssueWorkerToken(r.Context(), body.WorkID, id, id)
-	// Prefer a pre-warmed worker (no cold start); fall back to launching a fresh Job.
-	asg := &pb.Assignment{SessionId: id, Task: body.Task, AgentId: body.AgentID,
-		Chat: body.Chat, Gate: settings.GateAll, LoopPrompt: settings.EffectiveLoopPrompt(), Token: token, Traceparent: traceparent}
+	carrier := propagation.MapCarrier{}
+	otel.GetTextMapPropagator().Inject(ctx, carrier)
+	traceparent := carrier["traceparent"]
+	if tid := oteltrace.SpanContextFromContext(ctx).TraceID(); tid.IsValid() {
+		_ = a.store.SetSessionTrace(ctx, id, tid.String())
+	}
+	token, _ := a.store.IssueWorkerToken(ctx, workID, id, id)
+	asg := &pb.Assignment{SessionId: id, Task: task, AgentId: agentID,
+		Chat: chat, Gate: settings.GateAll, LoopPrompt: settings.EffectiveLoopPrompt(), Token: token, Traceparent: traceparent}
 	switch {
 	case a.pool != nil && a.pool.Assign(asg):
-		resp["worker"] = "pool"
 	case a.launcher != nil:
-		job, err := a.launcher.LaunchWorker(r.Context(), k8s.LaunchSpec{
-			SessionID: id, WorkID: body.WorkID, Task: body.Task, AgentID: body.AgentID,
-			Chat: body.Chat, Gate: settings.GateAll, LoopPrompt: settings.EffectiveLoopPrompt(), Token: token, Traceparent: traceparent})
-		if err != nil {
-			http.Error(w, "launch worker: "+err.Error(), http.StatusInternalServerError)
-			return
+		if _, err := a.launcher.LaunchWorker(ctx, k8s.LaunchSpec{
+			SessionID: id, WorkID: workID, Task: task, AgentID: agentID,
+			Chat: chat, Gate: settings.GateAll, LoopPrompt: settings.EffectiveLoopPrompt(), Token: token, Traceparent: traceparent}); err != nil {
+			return id, fmt.Errorf("launch worker: %w", err)
 		}
-		resp["job"] = job
 	}
-	writeJSON(w, http.StatusCreated, resp)
+	return id, nil
 }
 
 func (a *API) listEvents(w http.ResponseWriter, r *http.Request) {

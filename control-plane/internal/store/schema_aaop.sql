@@ -172,3 +172,29 @@ ALTER TABLE sessions ADD COLUMN IF NOT EXISTS org_id       UUID;
 ALTER TABLE sessions ADD COLUMN IF NOT EXISTS agent_id     UUID;
 ALTER TABLE sessions ADD COLUMN IF NOT EXISTS work_task_id UUID;
 ALTER TABLE sessions ADD COLUMN IF NOT EXISTS trace_id     TEXT NOT NULL DEFAULT '';
+
+-- feedback + evals (F): human signal on answers + golden-task LLM-judge scoring.
+CREATE TABLE IF NOT EXISTS feedback (
+    id         BIGSERIAL PRIMARY KEY,
+    session_id UUID NOT NULL REFERENCES sessions(id),
+    org_id     UUID,
+    rating     INT NOT NULL,            -- +1 up / -1 down
+    comment    TEXT NOT NULL DEFAULT '',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS eval_cases (
+    id         UUID PRIMARY KEY,
+    org_id     UUID NOT NULL REFERENCES organizations(id),
+    agent_id   UUID REFERENCES agents(id),
+    task       TEXT NOT NULL,
+    rubric     TEXT NOT NULL DEFAULT '',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS eval_runs (
+    id         UUID PRIMARY KEY,
+    case_id    UUID NOT NULL REFERENCES eval_cases(id),
+    session_id UUID NOT NULL REFERENCES sessions(id),
+    score      INT,                     -- NULL until judged
+    verdict    TEXT NOT NULL DEFAULT '',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);

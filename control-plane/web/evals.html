@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Evals — AAOP</title>
+<style>
+  :root{--bg:#0d1117;--card:#161b22;--line:#30363d;--mut:#8b949e;--fg:#e6edf3;--ok:#3fb950;--bad:#f85149;--accent:#a371f7}
+  *{box-sizing:border-box}
+  body{margin:0;font:14px/1.5 ui-sans-serif,system-ui,Segoe UI;background:var(--bg);color:var(--fg);padding:16px}
+  a{color:#58a6ff;text-decoration:none;margin-right:10px}
+  h1{font-size:15px;display:inline} h2{font-size:13px;color:var(--mut);margin:18px 0 8px;text-transform:uppercase;letter-spacing:.04em}
+  .nav{margin-bottom:14px}
+  .grid{display:grid;grid-template-columns:360px 1fr;gap:20px}
+  input,textarea,select,button{background:var(--card);border:1px solid var(--line);color:var(--fg);border-radius:6px;padding:8px;font:inherit}
+  textarea{width:100%;min-height:54px} input,select{width:100%}
+  label{display:block;font-size:12px;color:var(--mut);margin:8px 0 3px}
+  button{cursor:pointer} button:hover{border-color:var(--accent)}
+  button.primary{background:#1f6feb;border-color:#1f6feb;color:#fff}
+  table{width:100%;border-collapse:collapse;margin-top:6px} th,td{text-align:left;padding:6px 8px;border-bottom:1px solid #1c2128;font-size:13px}
+  th{color:var(--mut);font-weight:600} .r{text-align:right}
+  .case{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px;margin-bottom:8px}
+  .case .t{font-weight:600} .case .rb{color:var(--mut);font-size:12px}
+  .score{font-weight:700} .pass{color:var(--ok)} .fail{color:var(--bad)} .pend{color:var(--mut)}
+  .summary{font-size:22px;font-weight:700}
+</style>
+</head>
+<body>
+  <div class="nav"><h1>⚖ Evals</h1> &nbsp; <a href="/">live</a><a href="/dashboard.html">dashboard</a><a href="/agents.html">agents</a><a href="/ops.html">ops</a></div>
+  <div class="grid">
+    <div>
+      <h2>New golden case</h2>
+      <label>Agent (optional — platform default if blank)</label><select id="agent"></select>
+      <label>Task</label><textarea id="task" placeholder="Summarize the Q3 report in 3 bullets."></textarea>
+      <label>Rubric (what a good answer must do)</label><textarea id="rubric" placeholder="3 bullets, mentions revenue + churn, under 60 words."></textarea>
+      <div style="margin-top:8px"><button class="primary" id="add">Add case</button></div>
+      <h2>Cases</h2><div id="cases"></div>
+    </div>
+    <div>
+      <h2>Runs <button class="primary" id="run" style="margin-left:8px">▶ Run all</button>
+        <button id="refresh" style="margin-left:4px">↻ Refresh + judge</button></h2>
+      <div>Pass rate (≥70): <span class="summary" id="passrate">—</span></div>
+      <table><thead><tr><th>task</th><th>status</th><th class=r>score</th><th>verdict</th></tr></thead>
+        <tbody id="runs"></tbody></table>
+    </div>
+  </div>
+<script>
+const $=s=>document.querySelector(s), esc=s=>(s||"").replace(/[<>&]/g,c=>({"<":"&lt;",">":"&gt;","&":"&amp;"}[c]));
+async function loadAgents(){
+  const ags=await (await fetch("/agents")).json();
+  $("#agent").innerHTML='<option value="">— platform default —</option>'+
+    ags.map(a=>`<option value="${esc(a.id)}">${esc(a.name)}</option>`).join("");
+}
+async function refresh(){
+  const d=await (await fetch("/evals")).json();
+  $("#cases").innerHTML=(d.cases||[]).map(c=>
+    `<div class="case"><div class="t">${esc(c.task)}</div>`+
+    (c.rubric?`<div class="rb">${esc(c.rubric)}</div>`:"")+
+    `<div class="rb">${esc(c.agent_name||"(default)")} · <a href="#" data-del="${esc(c.id)}">delete</a></div></div>`).join("")
+    || '<div class="rb">no cases yet</div>';
+  const runs=d.runs||[];
+  $("#runs").innerHTML=runs.map(r=>{
+    let sc='<span class="pend">…</span>';
+    if(r.score!=null) sc=`<span class="score ${r.score>=70?'pass':'fail'}">${r.score}</span>`;
+    else if(r.status!=='completed') sc=`<span class="pend">${esc(r.status)}</span>`;
+    return `<tr><td>${esc(r.task)}</td><td>${esc(r.status)}</td><td class=r>${sc}</td><td>${esc(r.verdict)}</td></tr>`;
+  }).join("") || '<tr><td colspan=4 class="rb">no runs yet — add a case and Run all</td></tr>';
+  const scored=runs.filter(r=>r.score!=null);
+  $("#passrate").textContent=scored.length? Math.round(100*scored.filter(r=>r.score>=70).length/scored.length)+"%" : "—";
+  document.querySelectorAll("[data-del]").forEach(el=>el.onclick=async e=>{e.preventDefault();
+    await fetch("/evals/cases/"+el.dataset.del,{method:"DELETE"}); refresh(); });
+}
+$("#add").onclick=async()=>{
+  const task=$("#task").value.trim(); if(!task) return;
+  await fetch("/evals/cases",{method:"POST",body:JSON.stringify({agent_id:$("#agent").value,task,rubric:$("#rubric").value})});
+  $("#task").value=""; $("#rubric").value=""; refresh();
+};
+$("#run").onclick=async()=>{ const r=await (await fetch("/evals/run",{method:"POST"})).json();
+  $("#run").textContent=`launched ${r.launched}`; setTimeout(()=>{$("#run").textContent="▶ Run all";refresh();},1500); };
+$("#refresh").onclick=refresh;
+loadAgents(); refresh(); setInterval(refresh,5000);
+</script>
+</body>
+</html>
