@@ -64,6 +64,6 @@ func (s *Store) GetFile(ctx context.Context, kbIDs []string, path string) (strin
 
 // DeleteFile removes a wiki file (chunks cascade).
 func (s *Store) DeleteFile(ctx context.Context, kbID, path string) error {
-	_, err := s.pool.Exec(ctx, `DELETE FROM knowledge_docs WHERE kb_id=$1 AND path=$2`, kbID, path)
+	_, err := s.pool.Exec(ctx, `DELETE FROM knowledge_docs WHERE kb_id=$1 AND path=$2 AND path <> ''`, kbID, path)
 	return err
 }

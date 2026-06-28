@@ -103,8 +103,9 @@ func (a *API) uploadFiles(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	kbID := r.PathValue("id")
+	r.Body = http.MaxBytesReader(w, r.Body, 64<<20) // cap the upload body (pre-decompression)
 	if err := r.ParseMultipartForm(32 << 20); err != nil {
-		http.Error(w, "bad multipart", http.StatusBadRequest)
+		http.Error(w, "upload too large or malformed", http.StatusBadRequest)
 		return
 	}
 	count := 0
@@ -129,22 +130,39 @@ func (a *API) uploadFiles(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, map[string]any{"files": count})
 }
 
+// zip-bomb guards: caps on entries, per-file size, and total decompressed bytes.
+const (
+	maxZipEntries   = 2000
+	maxZipFileBytes = 5 << 20   // 5 MB per .md
+	maxZipTotal     = 100 << 20 // 100 MB decompressed total
+)
+
 func (a *API) ingestZip(ctx context.Context, kbID string, data []byte) int {
 	zr, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
 	if err != nil {
 		return 0
 	}
-	n := 0
-	for _, zf := range zr.File {
+	n, total := 0, int64(0)
+	for i, zf := range zr.File {
+		if i >= maxZipEntries {
+			break
+		}
 		if zf.FileInfo().IsDir() || !strings.HasSuffix(strings.ToLower(zf.Name), ".md") {
+			continue
+		}
+		if zf.UncompressedSize64 > maxZipFileBytes { // reject oversized entry without opening
 			continue
 		}
 		rc, err := zf.Open()
 		if err != nil {
 			continue
 		}
-		content, _ := io.ReadAll(rc)
+		content, _ := io.ReadAll(io.LimitReader(rc, maxZipFileBytes)) // bound even if the header lied
 		rc.Close()
+		total += int64(len(content))
+		if total > maxZipTotal {
+			break
+		}
 		if _, err := a.ingestFile(ctx, kbID, zf.Name, string(content)); err == nil {
 			n++
 		}
@@ -174,7 +192,12 @@ func (a *API) getFileAPI(w http.ResponseWriter, r *http.Request) {
 
 // deleteFileAPI: DELETE /kb/{id}/file?path=...
 func (a *API) deleteFileAPI(w http.ResponseWriter, r *http.Request) {
-	if err := a.store.DeleteFile(r.Context(), r.PathValue("id"), r.URL.Query().Get("path")); err != nil {
+	path := strings.TrimSpace(r.URL.Query().Get("path"))
+	if path == "" {  // empty path would match legacy flat docs (path='') — reject
+		http.Error(w, "path required", http.StatusBadRequest)
+		return
+	}
+	if err := a.store.DeleteFile(r.Context(), r.PathValue("id"), path); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
