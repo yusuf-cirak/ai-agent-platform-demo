@@ -6,7 +6,7 @@ model_list:
   # --- chat models (agent `model` field picks one) ---
   - model_name: gemini                       # Google Gemini
     litellm_params:
-      model: gemini/gemini-2.0-flash
+      model: gemini/gemini-2.5-flash
       api_key: os.environ/GEMINI_API_KEY
   - model_name: claude                       # Anthropic
     litellm_params:
@@ -30,9 +30,10 @@ model_list:
     litellm_params:
       model: openai/text-embedding-3-small
       api_key: os.environ/OPENAI_API_KEY
-  - model_name: gemini-embedding              # Google, dim 768
+  - model_name: gemini-embedding              # Google gemini-embedding-001, pinned to 768 dims (HNSW index max ~2000)
     litellm_params:
-      model: gemini/text-embedding-004
+      model: gemini/gemini-embedding-001
+      output_dimensionality: 768
       api_key: os.environ/GEMINI_API_KEY
 
 litellm_settings:

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"strconv"
 	"time"
 )
 
@@ -33,10 +34,15 @@ type Proxy struct {
 	BaseURL string
 	Model   string
 	APIKey  string
+	Dim     int // request this output dimensionality (e.g. Gemini defaults to 3072; we pin to EMBED_DIM)
 }
 
 func (p Proxy) Embed(text string) ([]float64, error) {
-	body, _ := json.Marshal(map[string]any{"model": p.Model, "input": text})
+	payload := map[string]any{"model": p.Model, "input": text}
+	if p.Dim > 0 {
+		payload["dimensions"] = p.Dim
+	}
+	body, _ := json.Marshal(payload)
 	req, _ := http.NewRequest("POST", p.BaseURL+"/embeddings", bytes.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", "Bearer "+p.APIKey)
@@ -62,10 +68,12 @@ func (p Proxy) Embed(text string) ([]float64, error) {
 // Default picks Proxy when LITELLM_URL is set, else Mock.
 func Default() Embedder {
 	if url := os.Getenv("LITELLM_URL"); url != "" {
+		dim, _ := strconv.Atoi(os.Getenv("EMBED_DIM"))
 		return Proxy{
 			BaseURL: url,
 			Model:   getenv("EMBED_MODEL", "text-embedding-3-small"),
 			APIKey:  getenv("LITELLM_API_KEY", "sk-noauth"),
+			Dim:     dim,
 		}
 	}
 	return Mock{}

@@ -84,7 +84,11 @@ class ProxyLLM:
         return Plan(steps=[Step(**s) for s in data["steps"]])
 
     def embed(self, text: str) -> list[float]:
-        resp = self._post("/embeddings", {"model": os.environ.get("EMBED_MODEL", "text-embedding-3-small"), "input": text})
+        body = {"model": os.environ.get("EMBED_MODEL", "text-embedding-3-small"), "input": text}
+        dim = os.environ.get("EMBED_DIM")
+        if dim:  # pin output dims (Gemini defaults to 3072; must match the pgvector column)
+            body["dimensions"] = int(dim)
+        resp = self._post("/embeddings", body)
         return resp["data"][0]["embedding"]
 
 
