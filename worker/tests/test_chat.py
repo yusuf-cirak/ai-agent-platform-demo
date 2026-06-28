@@ -28,14 +28,16 @@ class StubChat(BaseHTTPRequestHandler):
         n = int(self.headers.get("Content-Length", 0))
         req = json.loads(self.rfile.read(n) or b"{}")
         last_user = next((m["content"] for m in reversed(req["messages"]) if m.get("role") == "user"), "")
-        msg = {"role": "assistant", "content": f"answer to: {last_user}"}
-        body = {"id": "x", "object": "chat.completion", "created": 0, "model": req.get("model"),
-                "choices": [{"index": 0, "message": msg, "finish_reason": "stop"}],
-                "usage": {"prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 2}}
-        data = json.dumps(body).encode()
-        self.send_response(200); self.send_header("Content-Type", "application/json")
-        self.send_header("Content-Length", str(len(data))); self.end_headers()
-        self.wfile.write(data)
+        chunks = [
+            {"choices": [{"index": 0, "delta": {"role": "assistant", "content": f"answer to: {last_user}"}}]},
+            {"choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}],
+             "usage": {"prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 2}},
+        ]
+        self.send_response(200); self.send_header("Content-Type", "text/event-stream"); self.end_headers()
+        for c in chunks:
+            c.update({"id": "x", "object": "chat.completion.chunk", "model": req.get("model")})
+            self.wfile.write(f"data: {json.dumps(c)}\n\n".encode())
+        self.wfile.write(b"data: [DONE]\n\n")
 
 
 def test_chat_multi_turn():

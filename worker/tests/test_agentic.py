@@ -26,21 +26,27 @@ class StubChat(BaseHTTPRequestHandler):
         n = int(self.headers.get("Content-Length", 0))
         req = json.loads(self.rfile.read(n) or b"{}")
         has_tool_result = any(m.get("role") == "tool" for m in req.get("messages", []))
-        if has_tool_result:
-            msg = {"role": "assistant", "content": "The answer is 42."}
-        else:
-            msg = {"role": "assistant", "content": None, "tool_calls": [
-                {"id": "call_1", "type": "function",
-                 "function": {"name": "calc", "arguments": json.dumps({"expr": "6*7"})}}]}
-        body = {"id": "x", "object": "chat.completion", "created": 0, "model": req.get("model"),
-                "choices": [{"index": 0, "message": msg, "finish_reason": "stop"}],
-                "usage": {"prompt_tokens": 10, "completion_tokens": 5, "total_tokens": 15}}
-        data = json.dumps(body).encode()
+        usage = {"prompt_tokens": 10, "completion_tokens": 5, "total_tokens": 15}
+        if has_tool_result:  # final answer turn — stream content in two pieces
+            chunks = [
+                {"choices": [{"index": 0, "delta": {"role": "assistant", "content": "The answer "}}]},
+                {"choices": [{"index": 0, "delta": {"content": "is 42."}}]},
+                {"choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}], "usage": usage},
+            ]
+        else:  # tool-call turn
+            chunks = [
+                {"choices": [{"index": 0, "delta": {"role": "assistant", "content": None, "tool_calls": [
+                    {"index": 0, "id": "call_1", "type": "function",
+                     "function": {"name": "calc", "arguments": json.dumps({"expr": "6*7"})}}]}}]},
+                {"choices": [{"index": 0, "delta": {}, "finish_reason": "tool_calls"}], "usage": usage},
+            ]
         self.send_response(200)
-        self.send_header("Content-Type", "application/json")
-        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Content-Type", "text/event-stream")
         self.end_headers()
-        self.wfile.write(data)
+        for c in chunks:
+            c.update({"id": "x", "object": "chat.completion.chunk", "model": req.get("model")})
+            self.wfile.write(f"data: {json.dumps(c)}\n\n".encode())
+        self.wfile.write(b"data: [DONE]\n\n")
 
 
 def test_agentic_tool_calling():

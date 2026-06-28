@@ -17,7 +17,7 @@ from . import context as ctxmgr
 from . import otel, tools
 from .control import CommandType, ControlChannel, NullChannel, CancelledError
 from .events import Emitter, EventSink, EventType, StdoutSink
-from .llm import LLM, MockLLM
+from .llm import LLM, MockLLM, complete
 
 
 def _drain(emitter: Emitter, control: ControlChannel, injected: list[str], poll_interval: float) -> None:
@@ -132,6 +132,29 @@ def run(
         otel.flush()
 
 
+def _stream_emitter(emitter: Emitter, turn: int, *, min_chars: int = 80, min_interval: float = 0.25):
+    """Throttle streamed tokens into a few StreamDelta events per turn (each carries the
+    new text since the last emit). Call with None to flush. Keeps the live view responsive
+    without one event per token."""
+    buf = [""]
+    last = [0.0]
+
+    def emit(chunk: str | None) -> None:
+        if chunk is None:
+            if buf[0]:
+                emitter.emit(EventType.STREAM_DELTA, {"turn": turn, "text": buf[0]})
+                buf[0] = ""
+            return
+        buf[0] += chunk
+        now = time.time()
+        if len(buf[0]) >= min_chars or (now - last[0]) >= min_interval:
+            emitter.emit(EventType.STREAM_DELTA, {"turn": turn, "text": buf[0]})
+            buf[0] = ""
+            last[0] = now
+
+    return emit
+
+
 def _usage(resp) -> dict:
     u = getattr(resp, "usage", None)
     if not u:
@@ -202,35 +225,36 @@ def _run_agentic(task, emitter, control, injected, *, system_prompt, model, tool
             messages.append({"role": "user", "content": injected.pop(0)})
 
         sent = ctxmgr.fit(messages, context_tokens)  # budget the context window
+        on_delta = _stream_emitter(emitter, turn)     # throttled StreamDelta -> live view
         with otel.span("llm.chat", **{"llm.model": model, "llm.turn": turn, "ctx.msgs": len(sent)}):
-            resp = client.chat.completions.create(model=model, messages=sent, tools=schemas or None)
-        msg = resp.choices[0].message
-        usage = _usage(resp)
+            out = complete(client, model, sent, schemas or None, on_delta=on_delta)  # stream+cache+retry+fallback
+        on_delta(None)  # flush remaining buffered tokens
+        content, tcalls, usage = out["content"], out["tool_calls"], out["usage"]
 
-        if msg.tool_calls:
+        if tcalls:
             messages.append({
-                "role": "assistant", "content": msg.content or "",
-                "tool_calls": [{"id": tc.id, "type": "function",
-                                "function": {"name": tc.function.name, "arguments": tc.function.arguments}}
-                               for tc in msg.tool_calls],
+                "role": "assistant", "content": content,
+                "tool_calls": [{"id": tc["id"], "type": "function",
+                                "function": {"name": tc["name"], "arguments": tc["arguments"]}}
+                               for tc in tcalls],
             })
-            for tc in msg.tool_calls:
+            for tc in tcalls:
                 try:
-                    args = json.loads(tc.function.arguments or "{}")
+                    args = json.loads(tc["arguments"] or "{}")
                 except json.JSONDecodeError:
                     args = {}
                 try:
-                    result = tools.dispatch(emitter, control, tc.function.name, args,
+                    result = tools.dispatch(emitter, control, tc["name"], args,
                                             gate=gate, perm=perm, poll_interval=poll_interval, session_allow=session_allow)
                 except tools.ToolRejected as e:  # reject + feedback -> continue with guidance
                     result = {"rejected_by_human": True,
                               "feedback": str(e) or "no reason given",
                               "instruction": "Do not retry this tool; adapt to the human's feedback."}
-                messages.append({"role": "tool", "tool_call_id": tc.id,
+                messages.append({"role": "tool", "tool_call_id": tc["id"],
                                  "content": ctxmgr.trim_tool_result(json.dumps(result, ensure_ascii=False))})
-            emitter.emit(EventType.STEP_COMPLETED, {"turn": turn, "assistant": msg.content or "", "usage": usage})
+            emitter.emit(EventType.STEP_COMPLETED, {"turn": turn, "assistant": content, "usage": usage})
         else:
-            final = msg.content or ""
+            final = content
             messages.append({"role": "assistant", "content": final})
             emitter.emit(EventType.STEP_COMPLETED, {"turn": turn, "assistant": final, "answer": True, "usage": usage})
             if not chat:

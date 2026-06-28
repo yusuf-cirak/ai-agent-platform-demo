@@ -19,6 +19,7 @@ class EventType(str, Enum):
     TASK_STARTED = "TaskStarted"
     PLAN_CREATED = "PlanCreated"
     STEP_COMPLETED = "StepCompleted"
+    STREAM_DELTA = "StreamDelta"  # incremental assistant tokens (throttled) for the live view
     TOOL_REQUESTED = "ToolRequested"
     TOOL_EXECUTED = "ToolExecuted"
     HUMAN_INTERVENTION = "HumanIntervention"

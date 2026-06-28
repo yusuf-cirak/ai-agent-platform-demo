@@ -105,3 +105,81 @@ def openai_client():
     from openai import OpenAI  # lazy: mock path needs no openai
     return OpenAI(base_url=url, api_key=os.environ.get("LITELLM_API_KEY", "sk-noauth"))
 
+
+def _retryable() -> tuple:
+    try:
+        from openai import APIConnectionError, APITimeoutError, InternalServerError, RateLimitError
+        return (RateLimitError, APITimeoutError, InternalServerError, APIConnectionError)
+    except Exception:  # noqa: BLE001
+        return ()
+
+
+def _mark_cache(messages: list[dict]) -> list[dict]:
+    """Add prompt-cache breakpoints on the stable prefix (system messages). LiteLLM
+    forwards cache_control to Anthropic; OpenAI auto-caches; providers that don't
+    support it ignore the marker. Off via LLM_CACHE=0."""
+    if os.environ.get("LLM_CACHE", "1") != "1":
+        return messages
+    out = []
+    for m in messages:
+        if m.get("role") == "system" and isinstance(m.get("content"), str):
+            out.append({"role": "system", "content": [
+                {"type": "text", "text": m["content"], "cache_control": {"type": "ephemeral"}}]})
+        else:
+            out.append(m)
+    return out
+
+
+def _stream_once(client, model, messages, tools, on_delta) -> dict:
+    resp = client.chat.completions.create(
+        model=model, messages=messages, tools=tools,
+        stream=True, stream_options={"include_usage": True})
+    content = ""
+    tcs: dict[int, dict] = {}
+    usage: dict = {}
+    for chunk in resp:
+        u = getattr(chunk, "usage", None)
+        if u:
+            usage = {"prompt_tokens": u.prompt_tokens, "completion_tokens": u.completion_tokens,
+                     "total_tokens": u.total_tokens}
+        if not chunk.choices:
+            continue
+        d = chunk.choices[0].delta
+        if getattr(d, "content", None):
+            content += d.content
+            if on_delta:
+                on_delta(d.content)
+        for tc in (getattr(d, "tool_calls", None) or []):
+            slot = tcs.setdefault(tc.index, {"id": "", "name": "", "arguments": ""})
+            if tc.id:
+                slot["id"] = tc.id
+            if tc.function and tc.function.name:
+                slot["name"] = tc.function.name
+            if tc.function and tc.function.arguments:
+                slot["arguments"] += tc.function.arguments
+    return {"content": content, "tool_calls": [tcs[i] for i in sorted(tcs)], "usage": usage}
+
+
+def complete(client, model: str, messages: list[dict], tools, *, on_delta=None) -> dict:
+    """One LLM turn: streaming + prompt caching + retries with backoff + model fallback.
+    Returns {content, tool_calls:[{id,name,arguments}], usage}. Fallback models come from
+    FALLBACK_MODELS (comma-separated); retries from LLM_MAX_RETRIES (default 3)."""
+    import time
+
+    models = [model] + [m.strip() for m in os.environ.get("FALLBACK_MODELS", "").split(",") if m.strip()]
+    max_retries = int(os.environ.get("LLM_MAX_RETRIES", "3"))
+    msgs = _mark_cache(messages)
+    transient = _retryable()
+    last_err: Exception | None = None
+    for m in models:
+        for attempt in range(max_retries + 1):
+            try:
+                return _stream_once(client, m, msgs, tools or None, on_delta)
+            except transient as e:  # rate limit / 5xx / timeout -> backoff + retry
+                last_err = e
+                time.sleep(min(2 ** attempt, 8))
+            except Exception as e:  # noqa: BLE001  -- non-transient -> try the next model
+                last_err = e
+                break
+    raise last_err if last_err else RuntimeError("LLM call failed")
+

@@ -81,6 +81,14 @@ setRole("viewer"); document.querySelectorAll(".iv,#inject,#approve,#approveAll,#
 
 function addEvent(f){
   if (f.seq<=seen) return; seen=f.seq;
+  if (f.type==="StreamDelta"){  // accumulate live tokens into one growing line
+    let live=document.getElementById("live");
+    if(!live){ live=document.createElement("div"); live.id="live"; live.className="ev StreamDelta";
+      live.innerHTML='<span class="seq">~</span><span class="t">streaming</span><span class="p"></span>'; $("#log").appendChild(live);}
+    live.querySelector(".p").textContent += (f.payload&&f.payload.text)||"";
+    $("#log").scrollTop=$("#log").scrollHeight; return;
+  }
+  if (f.type==="StepCompleted"){ const l=document.getElementById("live"); if(l) l.remove(); }  // finalize
   const div=document.createElement("div"); div.className="ev "+f.type;
   div.innerHTML=`<span class="seq">${f.seq}</span><span class="t">${f.type}</span><span class="p"></span>`;
   div.querySelector(".p").textContent=JSON.stringify(f.payload);
