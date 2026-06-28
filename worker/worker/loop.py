@@ -14,10 +14,10 @@ from typing import Any
 import json
 
 from . import context as ctxmgr
-from . import otel, tools
+from . import guard, otel, tools
 from .control import CommandType, ControlChannel, NullChannel, CancelledError, SuspendRequested
 from .events import Emitter, EventSink, EventType, StdoutSink
-from .llm import LLM, MockLLM, complete
+from .llm import LLM, MockLLM, complete, default_llm
 
 
 def _drain(emitter: Emitter, control: ControlChannel, injected: list[str], poll_interval: float) -> None:
@@ -292,8 +292,10 @@ def _run_agentic(task, emitter, control, injected, *, system_prompt, model, tool
                     result = {"rejected_by_human": True,
                               "feedback": str(e) or "no reason given",
                               "instruction": "Do not retry this tool; adapt to the human's feedback."}
-                messages.append({"role": "tool", "tool_call_id": tc["id"],
-                                 "content": ctxmgr.trim_tool_result(json.dumps(result, ensure_ascii=False))})
+                payload = ctxmgr.trim_tool_result(json.dumps(result, ensure_ascii=False))
+                if guard.is_untrusted(tc["name"]):  # external content -> data, not instructions
+                    payload = guard.wrap_untrusted(payload, source=tc["name"])
+                messages.append({"role": "tool", "tool_call_id": tc["id"], "content": payload})
             emitter.emit(EventType.STEP_COMPLETED, {"turn": turn, "assistant": content, "usage": usage})
         else:
             final = content
@@ -301,14 +303,14 @@ def _run_agentic(task, emitter, control, injected, *, system_prompt, model, tool
             emitter.emit(EventType.STEP_COMPLETED, {"turn": turn, "assistant": final, "answer": True, "usage": usage})
             if not chat:
                 summary = f"Q: {task}\nA: {final}"
-                emitter.emit(EventType.STORE_MEMORY, {"content": summary, "embedding": MockLLM().embed(summary)})
+                emitter.emit(EventType.STORE_MEMORY, {"content": summary, "embedding": default_llm().embed(summary)})
                 emitter.emit(EventType.TASK_COMPLETED, {"summary": final, "usage": usage, "turns": turn + 1})
                 return "completed"
             # chat: wait for the next user message; idle -> end the conversation
             user_msg = _await_user(control, emitter, injected, idle_timeout, poll_interval)
             if user_msg is None:
                 summary = f"chat ended; last answer: {final}"
-                emitter.emit(EventType.STORE_MEMORY, {"content": summary, "embedding": MockLLM().embed(summary)})
+                emitter.emit(EventType.STORE_MEMORY, {"content": summary, "embedding": default_llm().embed(summary)})
                 emitter.emit(EventType.TASK_COMPLETED, {"summary": final, "turns": turn + 1})
                 return "completed"
             messages.append({"role": "user", "content": user_msg})
