@@ -28,6 +28,7 @@ const (
 	Runtime_Register_FullMethodName        = "/runtime.Runtime/Register"
 	Runtime_ListKBFiles_FullMethodName     = "/runtime.Runtime/ListKBFiles"
 	Runtime_GetKBFile_FullMethodName       = "/runtime.Runtime/GetKBFile"
+	Runtime_Recall_FullMethodName          = "/runtime.Runtime/Recall"
 )
 
 // RuntimeClient is the client API for Runtime service.
@@ -48,6 +49,7 @@ type RuntimeClient interface {
 	Register(ctx context.Context, in *RegisterRequest, opts ...grpc.CallOption) (*Assignment, error)
 	ListKBFiles(ctx context.Context, in *KBRef, opts ...grpc.CallOption) (*KBFiles, error)
 	GetKBFile(ctx context.Context, in *KBFileRequest, opts ...grpc.CallOption) (*KBFileContent, error)
+	Recall(ctx context.Context, in *RecallRequest, opts ...grpc.CallOption) (*RecallResponse, error)
 }
 
 type runtimeClient struct {
@@ -151,6 +153,16 @@ func (c *runtimeClient) GetKBFile(ctx context.Context, in *KBFileRequest, opts .
 	return out, nil
 }
 
+func (c *runtimeClient) Recall(ctx context.Context, in *RecallRequest, opts ...grpc.CallOption) (*RecallResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(RecallResponse)
+	err := c.cc.Invoke(ctx, Runtime_Recall_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // RuntimeServer is the server API for Runtime service.
 // All implementations must embed UnimplementedRuntimeServer
 // for forward compatibility.
@@ -169,6 +181,7 @@ type RuntimeServer interface {
 	Register(context.Context, *RegisterRequest) (*Assignment, error)
 	ListKBFiles(context.Context, *KBRef) (*KBFiles, error)
 	GetKBFile(context.Context, *KBFileRequest) (*KBFileContent, error)
+	Recall(context.Context, *RecallRequest) (*RecallResponse, error)
 	mustEmbedUnimplementedRuntimeServer()
 }
 
@@ -205,6 +218,9 @@ func (UnimplementedRuntimeServer) ListKBFiles(context.Context, *KBRef) (*KBFiles
 }
 func (UnimplementedRuntimeServer) GetKBFile(context.Context, *KBFileRequest) (*KBFileContent, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetKBFile not implemented")
+}
+func (UnimplementedRuntimeServer) Recall(context.Context, *RecallRequest) (*RecallResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method Recall not implemented")
 }
 func (UnimplementedRuntimeServer) mustEmbedUnimplementedRuntimeServer() {}
 func (UnimplementedRuntimeServer) testEmbeddedByValue()                 {}
@@ -378,6 +394,24 @@ func _Runtime_GetKBFile_Handler(srv interface{}, ctx context.Context, dec func(i
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Runtime_Recall_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(RecallRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RuntimeServer).Recall(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Runtime_Recall_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RuntimeServer).Recall(ctx, req.(*RecallRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // Runtime_ServiceDesc is the grpc.ServiceDesc for Runtime service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -416,6 +450,10 @@ var Runtime_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "GetKBFile",
 			Handler:    _Runtime_GetKBFile_Handler,
+		},
+		{
+			MethodName: "Recall",
+			Handler:    _Runtime_Recall_Handler,
 		},
 	},
 	Streams: []grpc.StreamDesc{

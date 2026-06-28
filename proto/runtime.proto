@@ -18,6 +18,7 @@ service Runtime {
   rpc Register(RegisterRequest) returns (Assignment);    // warm pool: block until assigned a session
   rpc ListKBFiles(KBRef) returns (KBFiles);              // knowledge wiki: file tree
   rpc GetKBFile(KBFileRequest) returns (KBFileContent);  // knowledge wiki: read a file
+  rpc Recall(RecallRequest) returns (RecallResponse);    // cross-session memory recall at start
 }
 
 message RegisterRequest { string worker_id = 1; }
@@ -88,6 +89,17 @@ message KHit {
   string heading  = 6;
 }
 message SearchKnowledgeResponse { repeated KHit hits = 1; }
+
+message RecallRequest {
+  string agent_id = 1;
+  string query    = 2;
+  int32  k        = 3;
+}
+message MemHit {
+  string content  = 1;
+  double distance = 2;
+}
+message RecallResponse { repeated MemHit hits = 1; }
 
 // knowledge wiki navigation (markdown files)
 message KBRef { repeated string kb_ids = 1; }

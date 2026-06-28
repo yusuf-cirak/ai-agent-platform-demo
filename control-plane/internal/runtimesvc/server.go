@@ -34,6 +34,7 @@ type Store interface {
 	StoreMemory(ctx context.Context, sessionID, content string, embedding []float64) error
 	GetAgent(ctx context.Context, id string) (*store.Agent, error)
 	SearchKnowledge(ctx context.Context, kbIDs []string, embedding []float64, k int) ([]store.KHit, error)
+	RecallMemory(ctx context.Context, agentID string, embedding []float64, k int) ([]store.MemoryHit, error)
 	ListFiles(ctx context.Context, kbIDs []string) ([]store.KFile, error)
 	GetFile(ctx context.Context, kbIDs []string, path string) (string, error)
 	GetSettings(ctx context.Context, orgID string) (store.Settings, error)
@@ -177,6 +178,27 @@ func (s *Server) SearchKnowledge(ctx context.Context, req *pb.SearchKnowledgeReq
 	for _, h := range hits {
 		resp.Hits = append(resp.Hits, &pb.KHit{Content: h.Content, Distance: h.Distance,
 			KbId: h.KBID, DocId: h.DocID, Path: h.Path, Heading: h.Heading})
+	}
+	return resp, nil
+}
+
+// Recall returns an agent's nearest PAST memories (cross-session recall the worker
+// injects into the system prompt at session start). No embedder -> empty (graceful).
+func (s *Server) Recall(ctx context.Context, req *pb.RecallRequest) (*pb.RecallResponse, error) {
+	resp := &pb.RecallResponse{}
+	if s.embedder == nil || req.AgentId == "" || req.Query == "" {
+		return resp, nil
+	}
+	vec, err := s.embedder.Embed(req.Query)
+	if err != nil {
+		return resp, nil // recall is best-effort; never fail the session over it
+	}
+	hits, err := s.store.RecallMemory(ctx, req.AgentId, vec, int(req.K))
+	if err != nil {
+		return resp, nil
+	}
+	for _, h := range hits {
+		resp.Hits = append(resp.Hits, &pb.MemHit{Content: h.Content, Distance: h.Distance})
 	}
 	return resp, nil
 }

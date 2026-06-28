@@ -73,6 +73,14 @@ class GrpcSession:
         return [{"content": h.content, "distance": h.distance, "path": h.path, "heading": h.heading}
                 for h in resp.hits]
 
+    def recall(self, agent_id: str, query: str, k: int = 5) -> list[str]:
+        """Cross-session memory: this agent's nearest past memories (best-effort)."""
+        try:
+            resp = self._stub.Recall(rpb.RecallRequest(agent_id=agent_id, query=query, k=k))
+            return [h.content for h in resp.hits]
+        except Exception:
+            return []
+
     def list_kb_files(self, kb_ids: list[str]) -> list[dict]:
         r = self._stub.ListKBFiles(rpb.KBRef(kb_ids=kb_ids))
         return [{"path": f.path, "title": f.title} for f in r.files]

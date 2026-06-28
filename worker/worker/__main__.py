@@ -127,6 +127,17 @@ def main() -> int:
     if loop_prompt:
         system_prompt = loop_prompt + (("\n\n" + system_prompt) if system_prompt else "")
 
+    # Cross-session memory: recall this agent's relevant past memories and prepend them so
+    # the agent "remembers" across runs. Best-effort; empty when keyless / no prior history.
+    if session and agent_id:
+        try:
+            mems = session.recall(agent_id, os.environ.get("TASK", ""), k=5)
+            if mems:
+                preamble = "## What you remember from past sessions:\n" + "\n".join(f"- {m}" for m in mems)
+                system_prompt = preamble + (("\n\n" + system_prompt) if system_prompt else "")
+        except Exception as exc:  # noqa: BLE001
+            print(f"memory recall failed: {exc}", file=sys.stderr)
+
     client = openai_client()  # None unless LITELLM_URL set -> stays mock
 
     # Permission config (mode + rules) over gRPC -> Claude-Code-style gating.

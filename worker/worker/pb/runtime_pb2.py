@@ -24,7 +24,7 @@ _sym_db = _symbol_database.Default()
 
 
 
-DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\rruntime.proto\x12\x07runtime\"$\n\x0fRegisterRequest\x12\x11\n\tworker_id\x18\x01 \x01(\t\"\x95\x01\n\nAssignment\x12\x12\n\nsession_id\x18\x01 \x01(\t\x12\x0c\n\x04task\x18\x02 \x01(\t\x12\x10\n\x08\x61gent_id\x18\x03 \x01(\t\x12\x0c\n\x04\x63hat\x18\x04 \x01(\x08\x12\x0c\n\x04gate\x18\x05 \x01(\x08\x12\x13\n\x0bloop_prompt\x18\x06 \x01(\t\x12\r\n\x05token\x18\x07 \x01(\t\x12\x13\n\x0btraceparent\x18\x08 \x01(\t\"G\n\x11UpdateTaskRequest\x12\x12\n\nsession_id\x18\x01 \x01(\t\x12\x0e\n\x06status\x18\x02 \x01(\t\x12\x0e\n\x06result\x18\x03 \x01(\t\" \n\x12UpdateTaskResponse\x12\n\n\x02ok\x18\x01 \x01(\x08\" \n\nSessionRef\x12\x12\n\nsession_id\x18\x01 \x01(\t\")\n\x07History\x12\x1e\n\x06\x65vents\x18\x01 \x03(\x0b\x32\x0e.runtime.Event\"!\n\x0bPermRequest\x12\x12\n\nsession_id\x18\x01 \x01(\t\"+\n\x08PermRule\x12\x0e\n\x06\x65\x66\x66\x65\x63t\x18\x01 \x01(\t\x12\x0f\n\x07pattern\x18\x02 \x01(\t\"<\n\nPermConfig\x12\x0c\n\x04mode\x18\x01 \x01(\t\x12 \n\x05rules\x18\x02 \x03(\x0b\x32\x11.runtime.PermRule\"#\n\x0fGetAgentRequest\x12\x10\n\x08\x61gent_id\x18\x01 \x01(\t\"9\n\tMcpServer\x12\x0c\n\x04name\x18\x01 \x01(\t\x12\x0b\n\x03url\x18\x02 \x01(\t\x12\x11\n\ttransport\x18\x03 \x01(\t\"\xb8\x01\n\x0b\x41gentConfig\x12\n\n\x02id\x18\x01 \x01(\t\x12\x0c\n\x04name\x18\x02 \x01(\t\x12\x15\n\rsystem_prompt\x18\x03 \x01(\t\x12\r\n\x05model\x18\x04 \x01(\t\x12\r\n\x05tools\x18\x05 \x03(\t\x12\x11\n\tknowledge\x18\x06 \x03(\t\x12\'\n\x0bmcp_servers\x18\x07 \x03(\x0b\x32\x12.runtime.McpServer\x12\x1e\n\x06skills\x18\x08 \x03(\x0b\x32\x0e.runtime.Skill\"\x83\x01\n\x05Skill\x12\x0c\n\x04name\x18\x01 \x01(\t\x12\x0e\n\x06prompt\x18\x02 \x01(\t\x12,\n\x07scripts\x18\x03 \x03(\x0b\x32\x1b.runtime.Skill.ScriptsEntry\x1a.\n\x0cScriptsEntry\x12\x0b\n\x03key\x18\x01 \x01(\t\x12\r\n\x05value\x18\x02 \x01(\t:\x02\x38\x01\"B\n\x16SearchKnowledgeRequest\x12\x0e\n\x06kb_ids\x18\x01 \x03(\t\x12\r\n\x05query\x18\x02 \x01(\t\x12\t\n\x01k\x18\x03 \x01(\x05\"g\n\x04KHit\x12\x0f\n\x07\x63ontent\x18\x01 \x01(\t\x12\x10\n\x08\x64istance\x18\x02 \x01(\x01\x12\r\n\x05kb_id\x18\x03 \x01(\t\x12\x0e\n\x06\x64oc_id\x18\x04 \x01(\t\x12\x0c\n\x04path\x18\x05 \x01(\t\x12\x0f\n\x07heading\x18\x06 \x01(\t\"6\n\x17SearchKnowledgeResponse\x12\x1b\n\x04hits\x18\x01 \x03(\x0b\x32\r.runtime.KHit\"\x17\n\x05KBRef\x12\x0e\n\x06kb_ids\x18\x01 \x03(\t\"%\n\x06KBFile\x12\x0c\n\x04path\x18\x01 \x01(\t\x12\r\n\x05title\x18\x02 \x01(\t\")\n\x07KBFiles\x12\x1e\n\x05\x66iles\x18\x01 \x03(\x0b\x32\x0f.runtime.KBFile\"-\n\rKBFileRequest\x12\x0e\n\x06kb_ids\x18\x01 \x03(\t\x12\x0c\n\x04path\x18\x02 \x01(\t\" \n\rKBFileContent\x12\x0f\n\x07\x63ontent\x18\x01 \x01(\t\"d\n\x05\x45vent\x12\x12\n\nsession_id\x18\x01 \x01(\t\x12\x0f\n\x07work_id\x18\x02 \x01(\t\x12\x0b\n\x03seq\x18\x03 \x01(\x03\x12\x0c\n\x04type\x18\x04 \x01(\t\x12\x0f\n\x07payload\x18\x05 \x01(\t\x12\n\n\x02ts\x18\x06 \x01(\x01\"(\n\x07\x43ommand\x12\x0c\n\x04type\x18\x01 \x01(\t\x12\x0f\n\x07payload\x18\x02 \x01(\t2\xae\x04\n\x07Runtime\x12/\n\x07Session\x12\x0e.runtime.Event\x1a\x10.runtime.Command(\x01\x30\x01\x12:\n\x08GetAgent\x12\x18.runtime.GetAgentRequest\x1a\x14.runtime.AgentConfig\x12T\n\x0fSearchKnowledge\x12\x1f.runtime.SearchKnowledgeRequest\x1a .runtime.SearchKnowledgeResponse\x12;\n\x0eGetPermissions\x12\x14.runtime.PermRequest\x1a\x13.runtime.PermConfig\x12\x33\n\nGetHistory\x12\x13.runtime.SessionRef\x1a\x10.runtime.History\x12\x45\n\nUpdateTask\x12\x1a.runtime.UpdateTaskRequest\x1a\x1b.runtime.UpdateTaskResponse\x12\x39\n\x08Register\x12\x18.runtime.RegisterRequest\x1a\x13.runtime.Assignment\x12/\n\x0bListKBFiles\x12\x0e.runtime.KBRef\x1a\x10.runtime.KBFiles\x12;\n\tGetKBFile\x12\x16.runtime.KBFileRequest\x1a\x16.runtime.KBFileContentB\x16Z\x14\x61\x61pcp/internal/pb;pbb\x06proto3')
+DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\rruntime.proto\x12\x07runtime\"$\n\x0fRegisterRequest\x12\x11\n\tworker_id\x18\x01 \x01(\t\"\x95\x01\n\nAssignment\x12\x12\n\nsession_id\x18\x01 \x01(\t\x12\x0c\n\x04task\x18\x02 \x01(\t\x12\x10\n\x08\x61gent_id\x18\x03 \x01(\t\x12\x0c\n\x04\x63hat\x18\x04 \x01(\x08\x12\x0c\n\x04gate\x18\x05 \x01(\x08\x12\x13\n\x0bloop_prompt\x18\x06 \x01(\t\x12\r\n\x05token\x18\x07 \x01(\t\x12\x13\n\x0btraceparent\x18\x08 \x01(\t\"G\n\x11UpdateTaskRequest\x12\x12\n\nsession_id\x18\x01 \x01(\t\x12\x0e\n\x06status\x18\x02 \x01(\t\x12\x0e\n\x06result\x18\x03 \x01(\t\" \n\x12UpdateTaskResponse\x12\n\n\x02ok\x18\x01 \x01(\x08\" \n\nSessionRef\x12\x12\n\nsession_id\x18\x01 \x01(\t\")\n\x07History\x12\x1e\n\x06\x65vents\x18\x01 \x03(\x0b\x32\x0e.runtime.Event\"!\n\x0bPermRequest\x12\x12\n\nsession_id\x18\x01 \x01(\t\"+\n\x08PermRule\x12\x0e\n\x06\x65\x66\x66\x65\x63t\x18\x01 \x01(\t\x12\x0f\n\x07pattern\x18\x02 \x01(\t\"<\n\nPermConfig\x12\x0c\n\x04mode\x18\x01 \x01(\t\x12 \n\x05rules\x18\x02 \x03(\x0b\x32\x11.runtime.PermRule\"#\n\x0fGetAgentRequest\x12\x10\n\x08\x61gent_id\x18\x01 \x01(\t\"9\n\tMcpServer\x12\x0c\n\x04name\x18\x01 \x01(\t\x12\x0b\n\x03url\x18\x02 \x01(\t\x12\x11\n\ttransport\x18\x03 \x01(\t\"\xb8\x01\n\x0b\x41gentConfig\x12\n\n\x02id\x18\x01 \x01(\t\x12\x0c\n\x04name\x18\x02 \x01(\t\x12\x15\n\rsystem_prompt\x18\x03 \x01(\t\x12\r\n\x05model\x18\x04 \x01(\t\x12\r\n\x05tools\x18\x05 \x03(\t\x12\x11\n\tknowledge\x18\x06 \x03(\t\x12\'\n\x0bmcp_servers\x18\x07 \x03(\x0b\x32\x12.runtime.McpServer\x12\x1e\n\x06skills\x18\x08 \x03(\x0b\x32\x0e.runtime.Skill\"\x83\x01\n\x05Skill\x12\x0c\n\x04name\x18\x01 \x01(\t\x12\x0e\n\x06prompt\x18\x02 \x01(\t\x12,\n\x07scripts\x18\x03 \x03(\x0b\x32\x1b.runtime.Skill.ScriptsEntry\x1a.\n\x0cScriptsEntry\x12\x0b\n\x03key\x18\x01 \x01(\t\x12\r\n\x05value\x18\x02 \x01(\t:\x02\x38\x01\"B\n\x16SearchKnowledgeRequest\x12\x0e\n\x06kb_ids\x18\x01 \x03(\t\x12\r\n\x05query\x18\x02 \x01(\t\x12\t\n\x01k\x18\x03 \x01(\x05\"g\n\x04KHit\x12\x0f\n\x07\x63ontent\x18\x01 \x01(\t\x12\x10\n\x08\x64istance\x18\x02 \x01(\x01\x12\r\n\x05kb_id\x18\x03 \x01(\t\x12\x0e\n\x06\x64oc_id\x18\x04 \x01(\t\x12\x0c\n\x04path\x18\x05 \x01(\t\x12\x0f\n\x07heading\x18\x06 \x01(\t\"6\n\x17SearchKnowledgeResponse\x12\x1b\n\x04hits\x18\x01 \x03(\x0b\x32\r.runtime.KHit\";\n\rRecallRequest\x12\x10\n\x08\x61gent_id\x18\x01 \x01(\t\x12\r\n\x05query\x18\x02 \x01(\t\x12\t\n\x01k\x18\x03 \x01(\x05\"+\n\x06MemHit\x12\x0f\n\x07\x63ontent\x18\x01 \x01(\t\x12\x10\n\x08\x64istance\x18\x02 \x01(\x01\"/\n\x0eRecallResponse\x12\x1d\n\x04hits\x18\x01 \x03(\x0b\x32\x0f.runtime.MemHit\"\x17\n\x05KBRef\x12\x0e\n\x06kb_ids\x18\x01 \x03(\t\"%\n\x06KBFile\x12\x0c\n\x04path\x18\x01 \x01(\t\x12\r\n\x05title\x18\x02 \x01(\t\")\n\x07KBFiles\x12\x1e\n\x05\x66iles\x18\x01 \x03(\x0b\x32\x0f.runtime.KBFile\"-\n\rKBFileRequest\x12\x0e\n\x06kb_ids\x18\x01 \x03(\t\x12\x0c\n\x04path\x18\x02 \x01(\t\" \n\rKBFileContent\x12\x0f\n\x07\x63ontent\x18\x01 \x01(\t\"d\n\x05\x45vent\x12\x12\n\nsession_id\x18\x01 \x01(\t\x12\x0f\n\x07work_id\x18\x02 \x01(\t\x12\x0b\n\x03seq\x18\x03 \x01(\x03\x12\x0c\n\x04type\x18\x04 \x01(\t\x12\x0f\n\x07payload\x18\x05 \x01(\t\x12\n\n\x02ts\x18\x06 \x01(\x01\"(\n\x07\x43ommand\x12\x0c\n\x04type\x18\x01 \x01(\t\x12\x0f\n\x07payload\x18\x02 \x01(\t2\xe9\x04\n\x07Runtime\x12/\n\x07Session\x12\x0e.runtime.Event\x1a\x10.runtime.Command(\x01\x30\x01\x12:\n\x08GetAgent\x12\x18.runtime.GetAgentRequest\x1a\x14.runtime.AgentConfig\x12T\n\x0fSearchKnowledge\x12\x1f.runtime.SearchKnowledgeRequest\x1a .runtime.SearchKnowledgeResponse\x12;\n\x0eGetPermissions\x12\x14.runtime.PermRequest\x1a\x13.runtime.PermConfig\x12\x33\n\nGetHistory\x12\x13.runtime.SessionRef\x1a\x10.runtime.History\x12\x45\n\nUpdateTask\x12\x1a.runtime.UpdateTaskRequest\x1a\x1b.runtime.UpdateTaskResponse\x12\x39\n\x08Register\x12\x18.runtime.RegisterRequest\x1a\x13.runtime.Assignment\x12/\n\x0bListKBFiles\x12\x0e.runtime.KBRef\x1a\x10.runtime.KBFiles\x12;\n\tGetKBFile\x12\x16.runtime.KBFileRequest\x1a\x16.runtime.KBFileContent\x12\x39\n\x06Recall\x12\x16.runtime.RecallRequest\x1a\x17.runtime.RecallResponseB\x16Z\x14\x61\x61pcp/internal/pb;pbb\x06proto3')
 
 _globals = globals()
 _builder.BuildMessageAndEnumDescriptors(DESCRIPTOR, _globals)
@@ -68,20 +68,26 @@ if not _descriptor._USE_C_DESCRIPTORS:
   _globals['_KHIT']._serialized_end=1130
   _globals['_SEARCHKNOWLEDGERESPONSE']._serialized_start=1132
   _globals['_SEARCHKNOWLEDGERESPONSE']._serialized_end=1186
-  _globals['_KBREF']._serialized_start=1188
-  _globals['_KBREF']._serialized_end=1211
-  _globals['_KBFILE']._serialized_start=1213
-  _globals['_KBFILE']._serialized_end=1250
-  _globals['_KBFILES']._serialized_start=1252
-  _globals['_KBFILES']._serialized_end=1293
-  _globals['_KBFILEREQUEST']._serialized_start=1295
-  _globals['_KBFILEREQUEST']._serialized_end=1340
-  _globals['_KBFILECONTENT']._serialized_start=1342
-  _globals['_KBFILECONTENT']._serialized_end=1374
-  _globals['_EVENT']._serialized_start=1376
-  _globals['_EVENT']._serialized_end=1476
-  _globals['_COMMAND']._serialized_start=1478
-  _globals['_COMMAND']._serialized_end=1518
-  _globals['_RUNTIME']._serialized_start=1521
-  _globals['_RUNTIME']._serialized_end=2079
+  _globals['_RECALLREQUEST']._serialized_start=1188
+  _globals['_RECALLREQUEST']._serialized_end=1247
+  _globals['_MEMHIT']._serialized_start=1249
+  _globals['_MEMHIT']._serialized_end=1292
+  _globals['_RECALLRESPONSE']._serialized_start=1294
+  _globals['_RECALLRESPONSE']._serialized_end=1341
+  _globals['_KBREF']._serialized_start=1343
+  _globals['_KBREF']._serialized_end=1366
+  _globals['_KBFILE']._serialized_start=1368
+  _globals['_KBFILE']._serialized_end=1405
+  _globals['_KBFILES']._serialized_start=1407
+  _globals['_KBFILES']._serialized_end=1448
+  _globals['_KBFILEREQUEST']._serialized_start=1450
+  _globals['_KBFILEREQUEST']._serialized_end=1495
+  _globals['_KBFILECONTENT']._serialized_start=1497
+  _globals['_KBFILECONTENT']._serialized_end=1529
+  _globals['_EVENT']._serialized_start=1531
+  _globals['_EVENT']._serialized_end=1631
+  _globals['_COMMAND']._serialized_start=1633
+  _globals['_COMMAND']._serialized_end=1673
+  _globals['_RUNTIME']._serialized_start=1676
+  _globals['_RUNTIME']._serialized_end=2293
 # @@protoc_insertion_point(module_scope)

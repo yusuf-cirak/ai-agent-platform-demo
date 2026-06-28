@@ -60,6 +60,8 @@ func New(ctx context.Context, dsn string) (*Store, error) {
 			metadata   JSONB NOT NULL DEFAULT '{}',
 			ts         DOUBLE PRECISION NOT NULL
 		);
+		ALTER TABLE memory ADD COLUMN IF NOT EXISTS agent_id UUID;
+		ALTER TABLE memory ADD COLUMN IF NOT EXISTS org_id   UUID;
 		CREATE INDEX IF NOT EXISTS memory_embedding_idx ON memory USING hnsw (embedding vector_cosine_ops);`, dim)
 	if _, err := pool.Exec(ctx, memDDL); err != nil {
 		pool.Close()
@@ -112,8 +114,11 @@ func vecLiteral(v []float64) string {
 
 // StoreMemory writes a session's memory vector (from the StoreMemory event).
 func (s *Store) StoreMemory(ctx context.Context, sessionID, content string, embedding []float64) error {
+	// project agent_id/org_id off the session so a future session can recall this agent's memory.
 	_, err := s.pool.Exec(ctx,
-		`INSERT INTO memory (session_id, content, embedding, ts) VALUES ($1, $2, $3::vector, extract(epoch from now()))`,
+		`INSERT INTO memory (session_id, content, embedding, ts, agent_id, org_id)
+		 SELECT $1, $2, $3::vector, extract(epoch from now()), s.agent_id, s.org_id
+		   FROM sessions s WHERE s.id = $1`,
 		sessionID, content, vecLiteral(embedding))
 	return err
 }
@@ -127,6 +132,30 @@ func (s *Store) SearchMemory(ctx context.Context, embedding []float64, k int) ([
 		`SELECT session_id, content, embedding <=> $1::vector AS distance, ts
 		   FROM memory ORDER BY distance LIMIT $2`,
 		vecLiteral(embedding), k)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []MemoryHit
+	for rows.Next() {
+		var h MemoryHit
+		if err := rows.Scan(&h.SessionID, &h.Content, &h.Distance, &h.Ts); err != nil {
+			return nil, err
+		}
+		out = append(out, h)
+	}
+	return out, rows.Err()
+}
+
+// RecallMemory returns an agent's k nearest PAST memories (cross-session recall at start).
+func (s *Store) RecallMemory(ctx context.Context, agentID string, embedding []float64, k int) ([]MemoryHit, error) {
+	if k <= 0 {
+		k = 5
+	}
+	rows, err := s.pool.Query(ctx,
+		`SELECT session_id, content, embedding <=> $1::vector AS distance, ts
+		   FROM memory WHERE agent_id = $2 ORDER BY distance LIMIT $3`,
+		vecLiteral(embedding), agentID, k)
 	if err != nil {
 		return nil, err
 	}
