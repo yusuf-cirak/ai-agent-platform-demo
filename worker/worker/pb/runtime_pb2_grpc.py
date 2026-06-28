@@ -72,6 +72,16 @@ class RuntimeStub:
                 request_serializer=runtime__pb2.RegisterRequest.SerializeToString,
                 response_deserializer=runtime__pb2.Assignment.FromString,
                 _registered_method=True)
+        self.ListKBFiles = channel.unary_unary(
+                '/runtime.Runtime/ListKBFiles',
+                request_serializer=runtime__pb2.KBRef.SerializeToString,
+                response_deserializer=runtime__pb2.KBFiles.FromString,
+                _registered_method=True)
+        self.GetKBFile = channel.unary_unary(
+                '/runtime.Runtime/GetKBFile',
+                request_serializer=runtime__pb2.KBFileRequest.SerializeToString,
+                response_deserializer=runtime__pb2.KBFileContent.FromString,
+                _registered_method=True)
 
 
 class RuntimeServicer:
@@ -127,6 +137,20 @@ class RuntimeServicer:
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
+    def ListKBFiles(self, request, context):
+        """knowledge wiki: file tree
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def GetKBFile(self, request, context):
+        """knowledge wiki: read a file
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
 
 def add_RuntimeServicer_to_server(servicer, server):
     rpc_method_handlers = {
@@ -164,6 +188,16 @@ def add_RuntimeServicer_to_server(servicer, server):
                     servicer.Register,
                     request_deserializer=runtime__pb2.RegisterRequest.FromString,
                     response_serializer=runtime__pb2.Assignment.SerializeToString,
+            ),
+            'ListKBFiles': grpc.unary_unary_rpc_method_handler(
+                    servicer.ListKBFiles,
+                    request_deserializer=runtime__pb2.KBRef.FromString,
+                    response_serializer=runtime__pb2.KBFiles.SerializeToString,
+            ),
+            'GetKBFile': grpc.unary_unary_rpc_method_handler(
+                    servicer.GetKBFile,
+                    request_deserializer=runtime__pb2.KBFileRequest.FromString,
+                    response_serializer=runtime__pb2.KBFileContent.SerializeToString,
             ),
     }
     generic_handler = grpc.method_handlers_generic_handler(
@@ -358,6 +392,60 @@ class Runtime:
             '/runtime.Runtime/Register',
             runtime__pb2.RegisterRequest.SerializeToString,
             runtime__pb2.Assignment.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def ListKBFiles(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/runtime.Runtime/ListKBFiles',
+            runtime__pb2.KBRef.SerializeToString,
+            runtime__pb2.KBFiles.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def GetKBFile(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/runtime.Runtime/GetKBFile',
+            runtime__pb2.KBFileRequest.SerializeToString,
+            runtime__pb2.KBFileContent.FromString,
             options,
             channel_credentials,
             insecure,

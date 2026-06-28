@@ -31,6 +31,12 @@ type Store interface {
 	CreateDoc(ctx context.Context, kbID, title, source string) (string, error)
 	AddChunk(ctx context.Context, kbID, docID, content string, embedding []float64) error
 	SearchKnowledge(ctx context.Context, kbIDs []string, embedding []float64, k int) ([]store.KHit, error)
+	// knowledge wiki (markdown files)
+	UpsertDoc(ctx context.Context, kbID, path, content string) (string, error)
+	AddChunkAt(ctx context.Context, kbID, docID, path, heading, content string, embedding []float64) error
+	ListFiles(ctx context.Context, kbIDs []string) ([]store.KFile, error)
+	GetFile(ctx context.Context, kbIDs []string, path string) (string, error)
+	DeleteFile(ctx context.Context, kbID, path string) error
 	ListSessionsEnriched(ctx context.Context, orgID string, limit int) ([]store.SessionRow, error)
 	// mcp
 	CreateMCPServer(ctx context.Context, orgID, name, url, transport string) (string, error)
@@ -104,6 +110,11 @@ func (a *API) Routes() *http.ServeMux {
 	mux.HandleFunc("GET /kb", a.listKBs)
 	mux.HandleFunc("POST /kb", a.createKB)
 	mux.HandleFunc("POST /kb/{id}/docs", a.ingestDoc)
+	mux.HandleFunc("GET /kb/{id}/files", a.listFilesAPI)
+	mux.HandleFunc("POST /kb/{id}/files", a.upsertFile)
+	mux.HandleFunc("POST /kb/{id}/upload", a.uploadFiles)
+	mux.HandleFunc("GET /kb/{id}/file", a.getFileAPI)
+	mux.HandleFunc("DELETE /kb/{id}/file", a.deleteFileAPI)
 	mux.HandleFunc("POST /kb/search", a.searchKB)
 	mux.HandleFunc("GET /mcp", a.listMCP)
 	mux.HandleFunc("POST /mcp", a.createMCP)

@@ -16,6 +16,8 @@ service Runtime {
   rpc GetHistory(SessionRef) returns (History);          // event log for crash-resume
   rpc UpdateTask(UpdateTaskRequest) returns (UpdateTaskResponse);  // agent closes its work_task
   rpc Register(RegisterRequest) returns (Assignment);    // warm pool: block until assigned a session
+  rpc ListKBFiles(KBRef) returns (KBFiles);              // knowledge wiki: file tree
+  rpc GetKBFile(KBFileRequest) returns (KBFileContent);  // knowledge wiki: read a file
 }
 
 message RegisterRequest { string worker_id = 1; }
@@ -81,8 +83,17 @@ message KHit {
   double distance = 2;
   string kb_id    = 3;
   string doc_id   = 4;
+  string path     = 5;
+  string heading  = 6;
 }
 message SearchKnowledgeResponse { repeated KHit hits = 1; }
+
+// knowledge wiki navigation (markdown files)
+message KBRef { repeated string kb_ids = 1; }
+message KBFile { string path = 1; string title = 2; }
+message KBFiles { repeated KBFile files = 1; }
+message KBFileRequest { repeated string kb_ids = 1; string path = 2; }
+message KBFileContent { string content = 1; }
 
 // One kagent event. payload is JSON (schema varies per type) to keep the wire
 // stable as the event taxonomy evolves. seq is per-session, dense, monotonic.

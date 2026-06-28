@@ -7,6 +7,7 @@ import (
 	"io"
 	"log"
 	"os"
+	"strings"
 
 	"aapcp/internal/pb"
 	"aapcp/internal/store"
@@ -33,6 +34,8 @@ type Store interface {
 	StoreMemory(ctx context.Context, sessionID, content string, embedding []float64) error
 	GetAgent(ctx context.Context, id string) (*store.Agent, error)
 	SearchKnowledge(ctx context.Context, kbIDs []string, embedding []float64, k int) ([]store.KHit, error)
+	ListFiles(ctx context.Context, kbIDs []string) ([]store.KFile, error)
+	GetFile(ctx context.Context, kbIDs []string, path string) (string, error)
 	GetSettings(ctx context.Context, orgID string) (store.Settings, error)
 	ListRules(ctx context.Context, orgID string) ([]store.PermRule, error)
 	ListEvents(ctx context.Context, sessionID string, afterSeq int64) ([]*pb.Event, error)
@@ -167,9 +170,44 @@ func (s *Server) SearchKnowledge(ctx context.Context, req *pb.SearchKnowledgeReq
 	}
 	resp := &pb.SearchKnowledgeResponse{}
 	for _, h := range hits {
-		resp.Hits = append(resp.Hits, &pb.KHit{Content: h.Content, Distance: h.Distance, KbId: h.KBID, DocId: h.DocID})
+		resp.Hits = append(resp.Hits, &pb.KHit{Content: h.Content, Distance: h.Distance,
+			KbId: h.KBID, DocId: h.DocID, Path: h.Path, Heading: h.Heading})
 	}
 	return resp, nil
+}
+
+// ListKBFiles / GetKBFile serve the knowledge wiki so an agent can browse + read files
+// (agentic RAG) in addition to semantic search.
+func (s *Server) ListKBFiles(ctx context.Context, req *pb.KBRef) (*pb.KBFiles, error) {
+	files, err := s.store.ListFiles(ctx, req.KbIds)
+	if err != nil {
+		return nil, err
+	}
+	out := &pb.KBFiles{}
+	for _, f := range files {
+		out.Files = append(out.Files, &pb.KBFile{Path: f.Path, Title: f.Title})
+	}
+	return out, nil
+}
+
+func (s *Server) GetKBFile(ctx context.Context, req *pb.KBFileRequest) (*pb.KBFileContent, error) {
+	content, err := s.store.GetFile(ctx, req.KbIds, req.Path)
+	if err != nil {
+		// index.md fallback: synthesize a table of contents from the file tree
+		if req.Path == "index.md" {
+			files, e2 := s.store.ListFiles(ctx, req.KbIds)
+			if e2 == nil && len(files) > 0 {
+				var b strings.Builder
+				b.WriteString("# Knowledge index\n\n")
+				for _, f := range files {
+					b.WriteString("- [" + f.Path + "](" + f.Path + ")\n")
+				}
+				return &pb.KBFileContent{Content: b.String()}, nil
+			}
+		}
+		return &pb.KBFileContent{Content: ""}, nil
+	}
+	return &pb.KBFileContent{Content: content}, nil
 }
 
 // Session is the bidi stream: Events up (persisted + fanned out), Commands down.

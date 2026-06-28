@@ -62,6 +62,31 @@ def _tool_search_kb(args: dict[str, Any]) -> Any:
     return {"hits": _kb_search(args.get("query", ""), int(args.get("k", 4)))}
 
 
+# Knowledge wiki navigation: browse the file tree + read markdown files (agentic RAG).
+_kb_list: Callable[[], list[dict]] | None = None
+_kb_read: Callable[[str], str] | None = None
+
+
+def set_kb_browse(list_fn, read_fn) -> None:
+    global _kb_list, _kb_read
+    _kb_list, _kb_read = list_fn, read_fn
+
+
+def _tool_kb_list(args: dict[str, Any]) -> Any:
+    return {"files": _kb_list()} if _kb_list else {"files": [], "note": "no knowledge base bound"}
+
+
+def _tool_kb_read(args: dict[str, Any]) -> Any:
+    if _kb_read is None:
+        return {"content": "", "note": "no knowledge base bound"}
+    p = args.get("path", "")
+    return {"path": p, "content": _kb_read(p)}
+
+
+def _tool_kb_index(args: dict[str, Any]) -> Any:
+    return {"content": _kb_read("index.md")} if _kb_read else {"content": "", "note": "no knowledge base bound"}
+
+
 # update_task closes the agent's own work_task (outcome). Wired to the gRPC session.
 _task_updater: Callable[[str, str], bool] | None = None
 
@@ -78,7 +103,8 @@ def _tool_update_task(args: dict[str, Any]) -> Any:
 
 
 REGISTRY: dict[str, ToolFn] = {"search": _tool_search, "calc": _tool_calc,
-                               "search_kb": _tool_search_kb, "update_task": _tool_update_task}
+                               "search_kb": _tool_search_kb, "update_task": _tool_update_task,
+                               "kb_list": _tool_kb_list, "kb_read": _tool_kb_read, "kb_index": _tool_kb_index}
 
 # OpenAI function-calling schemas, exposed to the LLM per the agent's bound tools.
 SCHEMAS: dict[str, dict] = {
@@ -143,6 +169,19 @@ from . import exectools  # noqa: E402
 REGISTRY.update(exectools.TOOLS)
 SCHEMAS.update(exectools.SCHEMAS)
 permission.READ_ONLY.update(exectools.READ_ONLY)
+permission.READ_ONLY.update({"kb_list", "kb_read", "kb_index"})  # wiki navigation is read-only
+
+SCHEMAS.update({
+    "kb_list": {"type": "function", "function": {
+        "name": "kb_list", "description": "List the files (paths) in the knowledge wiki.",
+        "parameters": {"type": "object", "properties": {}}}},
+    "kb_read": {"type": "function", "function": {
+        "name": "kb_read", "description": "Read a markdown file from the knowledge wiki by its path. Follow [[wikilinks]] / [text](path.md) links by reading those paths.",
+        "parameters": {"type": "object", "properties": {"path": {"type": "string"}}, "required": ["path"]}}},
+    "kb_index": {"type": "function", "function": {
+        "name": "kb_index", "description": "Read the knowledge wiki's index.md (the map / table of contents). Start here.",
+        "parameters": {"type": "object", "properties": {}}}},
+})
 
 
 def schemas_for(names: list[str]) -> list[dict]:

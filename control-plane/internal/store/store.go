@@ -78,11 +78,15 @@ func New(ctx context.Context, dsn string) (*Store, error) {
 			kb_id     UUID NOT NULL REFERENCES knowledge_bases(id) ON DELETE CASCADE,
 			doc_id    UUID NOT NULL REFERENCES knowledge_docs(id) ON DELETE CASCADE,
 			content   TEXT NOT NULL,
+				path      TEXT NOT NULL DEFAULT '',
+				heading   TEXT NOT NULL DEFAULT '',
 			embedding vector(%d) NOT NULL,
 			metadata  JSONB NOT NULL DEFAULT '{}',
 			ts        DOUBLE PRECISION NOT NULL DEFAULT extract(epoch from now())
 		);
-		CREATE INDEX IF NOT EXISTS knowledge_chunks_embedding_idx ON knowledge_chunks USING hnsw (embedding vector_cosine_ops);`, dim)
+		ALTER TABLE knowledge_chunks ADD COLUMN IF NOT EXISTS path    TEXT NOT NULL DEFAULT '';
+			ALTER TABLE knowledge_chunks ADD COLUMN IF NOT EXISTS heading TEXT NOT NULL DEFAULT '';
+			CREATE INDEX IF NOT EXISTS knowledge_chunks_embedding_idx ON knowledge_chunks USING hnsw (embedding vector_cosine_ops);`, dim)
 	if _, err := pool.Exec(ctx, kbDDL); err != nil {
 		pool.Close()
 		return nil, fmt.Errorf("knowledge schema: %w", err)

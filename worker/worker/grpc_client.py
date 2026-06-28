@@ -70,7 +70,16 @@ class GrpcSession:
 
     def search_knowledge(self, kb_ids: list[str], query: str, k: int = 4) -> list[dict]:
         resp = self._stub.SearchKnowledge(rpb.SearchKnowledgeRequest(kb_ids=kb_ids, query=query, k=k))
-        return [{"content": h.content, "distance": h.distance} for h in resp.hits]
+        return [{"content": h.content, "distance": h.distance, "path": h.path, "heading": h.heading}
+                for h in resp.hits]
+
+    def list_kb_files(self, kb_ids: list[str]) -> list[dict]:
+        r = self._stub.ListKBFiles(rpb.KBRef(kb_ids=kb_ids))
+        return [{"path": f.path, "title": f.title} for f in r.files]
+
+    def get_kb_file(self, kb_ids: list[str], path: str) -> str:
+        r = self._stub.GetKBFile(rpb.KBFileRequest(kb_ids=kb_ids, path=path))
+        return r.content
 
     def get_permissions(self) -> dict:
         pc = self._stub.GetPermissions(rpb.PermRequest(session_id=self._session_id))

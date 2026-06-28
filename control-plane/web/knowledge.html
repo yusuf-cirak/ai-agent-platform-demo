@@ -37,11 +37,14 @@
   <div id="list"></div>
   <div class="pane" id="pane" style="display:none">
     <div>selected KB: <b id="kbn"></b> <span class="kbid" id="kbid"></span></div>
-    <h2>Ingest document</h2>
-    <input id="title" placeholder="document title">
-    <textarea id="content" placeholder="paste markdown / text…"></textarea>
-    <div class="row"><button id="ingest" class="primary">Ingest</button><span id="msg" style="color:var(--ok);align-self:center"></span></div>
-    <h2>Search this KB</h2>
+    <h2>Wiki files (markdown)</h2>
+    <div id="files" style="max-height:150px;overflow:auto;border:1px solid var(--line);border-radius:6px"></div>
+    <div class="row"><input type="file" id="upload" multiple accept=".md,.zip" style="flex:1"><button id="uploadbtn">Upload .md / .zip</button></div>
+    <h2>Edit file</h2>
+    <input id="path" placeholder="path e.g. index.md  or  guides/setup.md">
+    <textarea id="content" placeholder="# markdown…  link with [[wikilink]] or [text](other.md)"></textarea>
+    <div class="row"><button id="save" class="primary">Save file</button><button id="del">Delete</button><span id="msg" style="color:var(--ok);align-self:center"></span></div>
+    <h2>Semantic search</h2>
     <div class="row"><input id="q" placeholder="semantic query"><button id="search">Search</button></div>
     <div id="hits"></div>
   </div>
@@ -62,26 +65,50 @@ async function load(){
 function select(id){
   cur=kbs.find(k=>k.id===id); if(!cur) return;
   $("#pane").style.display="flex"; $("#kbn").textContent=cur.name; $("#kbid").textContent=cur.id;
-  $("#hits").innerHTML=""; load();
+  $("#hits").innerHTML=""; $("#path").value=""; $("#content").value=""; loadFiles(); load();
+}
+async function loadFiles(){
+  if(!cur) return;
+  const files=await (await fetch(`/kb/${cur.id}/files`)).json();
+  $("#files").innerHTML=(files||[]).map(f=>
+    `<div class="item" data-path="${esc(f.path)}"><div>${esc(f.path)}</div></div>`).join("")
+    || '<div class="item m">no files — create index.md below or upload</div>';
+  document.querySelectorAll("#files .item[data-path]").forEach(el=>el.onclick=()=>loadFile(el.dataset.path));
+}
+async function loadFile(path){
+  const d=await (await fetch(`/kb/${cur.id}/file?path=${encodeURIComponent(path)}`)).json();
+  $("#path").value=path; $("#content").value=d.content||"";
 }
 $("#newkb").onclick=async()=>{
   const name=$("#kbname").value.trim(); if(!name) return;
   await fetch("/kb",{method:"POST",body:JSON.stringify({name})}); $("#kbname").value=""; load();
 };
-$("#ingest").onclick=async()=>{
-  if(!cur) return;
-  const r=await fetch(`/kb/${cur.id}/docs`,{method:"POST",
-    body:JSON.stringify({title:$("#title").value,content:$("#content").value})});
+$("#save").onclick=async()=>{
+  if(!cur||!$("#path").value.trim()) return;
+  const r=await fetch(`/kb/${cur.id}/files`,{method:"POST",
+    body:JSON.stringify({path:$("#path").value.trim(),content:$("#content").value})});
   if(!r.ok){$("#msg").textContent="error";return;}
-  const j=await r.json(); $("#msg").textContent=`+${j.chunks} chunks`; $("#title").value="";$("#content").value=""; load();
+  const j=await r.json(); $("#msg").textContent=`saved (+${j.chunks} chunks)`; loadFiles(); load();
   setTimeout(()=>$("#msg").textContent="",2000);
+};
+$("#del").onclick=async()=>{
+  if(!cur||!$("#path").value.trim()) return;
+  await fetch(`/kb/${cur.id}/file?path=${encodeURIComponent($("#path").value.trim())}`,{method:"DELETE"});
+  $("#path").value="";$("#content").value=""; loadFiles(); load();
+};
+$("#uploadbtn").onclick=async()=>{
+  if(!cur||!$("#upload").files.length) return;
+  const fd=new FormData(); for(const f of $("#upload").files) fd.append("files",f,f.name);
+  const r=await fetch(`/kb/${cur.id}/upload`,{method:"POST",body:fd});
+  const j=await r.json(); $("#msg").textContent=`uploaded ${j.files} files`; loadFiles(); load();
+  setTimeout(()=>$("#msg").textContent="",2500);
 };
 $("#search").onclick=async()=>{
   if(!cur) return;
   const hits=await (await fetch("/kb/search",{method:"POST",
     body:JSON.stringify({kb_ids:[cur.id],query:$("#q").value,k:5})})).json();
   $("#hits").innerHTML=(hits||[]).map(h=>
-    `<div class="hit"><span class="d">${h.distance.toFixed(3)}</span> ${esc(h.content.slice(0,120))}</div>`).join("")||"no results";
+    `<div class="hit"><span class="d">${h.distance.toFixed(3)}</span> <b>${esc(h.path||'')}${h.heading?' › '+esc(h.heading):''}</b><br>${esc(h.content.slice(0,140))}</div>`).join("")||"no results";
 };
 load();
 </script>

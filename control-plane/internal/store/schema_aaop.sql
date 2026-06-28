@@ -93,6 +93,10 @@ CREATE TABLE IF NOT EXISTS knowledge_docs (
     source     TEXT NOT NULL DEFAULT '',
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+-- markdown wiki: docs are files with a path (e.g. guides/setup.md) + full content
+ALTER TABLE knowledge_docs ADD COLUMN IF NOT EXISTS path    TEXT NOT NULL DEFAULT '';
+ALTER TABLE knowledge_docs ADD COLUMN IF NOT EXISTS content TEXT NOT NULL DEFAULT '';
+CREATE UNIQUE INDEX IF NOT EXISTS knowledge_docs_kb_path ON knowledge_docs(kb_id, path) WHERE path <> '';
 
 -- loop DAG (renamed from work)
 ALTER TABLE IF EXISTS works RENAME TO loops;

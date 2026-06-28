@@ -17,6 +17,8 @@ type KB struct {
 type KHit struct {
 	KBID     string  `json:"kb_id"`
 	DocID    string  `json:"doc_id"`
+	Path     string  `json:"path"`
+	Heading  string  `json:"heading"`
 	Content  string  `json:"content"`
 	Distance float64 `json:"distance"`
 }
@@ -70,7 +72,7 @@ func (s *Store) SearchKnowledge(ctx context.Context, kbIDs []string, embedding [
 		return []KHit{}, nil
 	}
 	rows, err := s.pool.Query(ctx,
-		`SELECT kb_id, doc_id, content, embedding <=> $1::vector AS distance
+		`SELECT kb_id, doc_id, coalesce(path,''), coalesce(heading,''), content, embedding <=> $1::vector AS distance
 		   FROM knowledge_chunks WHERE kb_id = ANY($2::uuid[])
 		  ORDER BY distance LIMIT $3`,
 		vecLiteral(embedding), kbIDs, k)
@@ -81,7 +83,7 @@ func (s *Store) SearchKnowledge(ctx context.Context, kbIDs []string, embedding [
 	out := []KHit{}
 	for rows.Next() {
 		var h KHit
-		if err := rows.Scan(&h.KBID, &h.DocID, &h.Content, &h.Distance); err != nil {
+		if err := rows.Scan(&h.KBID, &h.DocID, &h.Path, &h.Heading, &h.Content, &h.Distance); err != nil {
 			return nil, err
 		}
 		out = append(out, h)
