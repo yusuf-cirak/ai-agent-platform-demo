@@ -24,7 +24,7 @@ func (a *API) createGroup(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "name required", http.StatusBadRequest)
 		return
 	}
-	id, err := a.store.CreateGroup(r.Context(), store.DefaultOrgID, b.Name, b.Color)
+	id, err := a.store.CreateGroup(r.Context(), store.DefaultOrgID, b.Name, sanitizeColor(b.Color))
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return

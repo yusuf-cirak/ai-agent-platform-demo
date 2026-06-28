@@ -3,9 +3,33 @@ package api
 import (
 	"encoding/json"
 	"net/http"
+	"regexp"
+	"strings"
 
 	"aapcp/internal/store"
 )
+
+// hexColor allows only "#rgb".."#rrggbbaa"; anything else (incl. CSS-injection
+// payloads like `#000" onload=`) is rejected to "" since color is rendered into a
+// style="background:.." attribute on the UI.
+var hexColor = regexp.MustCompile(`^#[0-9a-fA-F]{3,8}$`)
+
+func sanitizeColor(c string) string {
+	if hexColor.MatchString(c) {
+		return c
+	}
+	return ""
+}
+
+// sanitizeIcon keeps a short emoji-ish token and strips markup-significant chars
+// (defense in depth; the UI also escapes it).
+func sanitizeIcon(s string) string {
+	s = strings.NewReplacer("<", "", ">", "", "&", "", `"`, "", "'", "").Replace(s)
+	if r := []rune(s); len(r) > 4 {
+		return string(r[:4])
+	}
+	return s
+}
 
 // agentBody is the create/update payload (name + prompt + model + bindings).
 type agentBody struct {
@@ -24,7 +48,7 @@ type agentBody struct {
 
 func (b agentBody) input() store.AgentInput {
 	return store.AgentInput{Name: b.Name, SystemPrompt: b.SystemPrompt, Model: b.Model,
-		Color: b.Color, Icon: b.Icon, Soul: b.Soul, GroupID: b.GroupID}
+		Color: sanitizeColor(b.Color), Icon: sanitizeIcon(b.Icon), Soul: b.Soul, GroupID: b.GroupID}
 }
 
 func (a *API) listAgents(w http.ResponseWriter, r *http.Request) {

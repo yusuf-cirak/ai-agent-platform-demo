@@ -107,7 +107,7 @@ async function refreshFleet(){
 function card(t,av,name,task,st,meta,color){
   const d=document.createElement("div"); d.className="target"+(sameTarget(t,target)?" sel":"");
   const dot=t.kind==="worker"?`<span class="dot ${dotClass(st)}"></span>`:"";
-  d.innerHTML=`<div class="top"><span class="avatar" style="background:${esc(color||'#21262d')}">${av}</span>${dot}<b>${esc(name)}</b></div>`+
+  d.innerHTML=`<div class="top"><span class="avatar" style="background:${esc(color||'#21262d')}">${esc(av)}</span>${dot}<b>${esc(name)}</b></div>`+
     (task?`<div class="task">${esc(task)}</div>`:"")+(meta?`<div class="meta">${esc(meta)}</div>`:"");
   d.onclick=()=>select(t,av,name);
   return d;
