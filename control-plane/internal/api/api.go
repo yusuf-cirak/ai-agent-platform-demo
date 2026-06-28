@@ -27,11 +27,14 @@ type Store interface {
 	ListEvents(ctx context.Context, sessionID string, afterSeq int64) ([]*pb.Event, error)
 	SearchMemory(ctx context.Context, embedding []float64, k int) ([]store.MemoryHit, error)
 	// agents
-	CreateAgent(ctx context.Context, orgID, name, prompt, model string) (string, error)
+	CreateAgent(ctx context.Context, orgID string, in store.AgentInput) (string, error)
 	ListAgents(ctx context.Context, orgID string) ([]store.Agent, error)
 	GetAgent(ctx context.Context, id string) (*store.Agent, error)
-	UpdateAgent(ctx context.Context, id, name, prompt, model string) error
+	UpdateAgent(ctx context.Context, id string, in store.AgentInput) error
 	DeleteAgent(ctx context.Context, id string) error
+	CreateGroup(ctx context.Context, orgID, name, color string) (string, error)
+	ListGroups(ctx context.Context, orgID string) ([]store.AgentGroup, error)
+	DeleteGroup(ctx context.Context, id string) error
 	SetAgentTools(ctx context.Context, agentID string, toolKeys []string) error
 	SetAgentKnowledge(ctx context.Context, agentID string, kbIDs []string) error
 	// knowledge
@@ -117,6 +120,9 @@ func (a *API) Routes() *http.ServeMux {
 	mux.HandleFunc("GET /agents/{id}", a.getAgent)
 	mux.HandleFunc("PUT /agents/{id}", a.updateAgent)
 	mux.HandleFunc("DELETE /agents/{id}", a.deleteAgent)
+	mux.HandleFunc("GET /groups", a.listGroups)
+	mux.HandleFunc("POST /groups", a.createGroup)
+	mux.HandleFunc("DELETE /groups/{id}", a.deleteGroup)
 	mux.HandleFunc("GET /kb", a.listKBs)
 	mux.HandleFunc("POST /kb", a.createKB)
 	mux.HandleFunc("POST /kb/{id}/docs", a.ingestDoc)

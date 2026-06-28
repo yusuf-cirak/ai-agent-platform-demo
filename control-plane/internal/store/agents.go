@@ -21,24 +21,47 @@ type Agent struct {
 	Name         string   `json:"name"`
 	SystemPrompt string   `json:"system_prompt"`
 	Model        string   `json:"model"`
+	Color        string   `json:"color"`        // avatar bg (hex)
+	Icon         string   `json:"icon"`         // optional emoji
+	Soul         string   `json:"soul"`         // optional personality, folded into the prompt
+	GroupID      string   `json:"group_id"`     // optional agent_groups.id ("" = ungrouped)
+	GroupName    string   `json:"group_name"`   // resolved (display)
+	GroupColor   string   `json:"group_color"`  // resolved (display)
 	Tools        []string `json:"tools"`       // bound built-in/tool keys
 	Knowledge    []string `json:"knowledge"`   // bound knowledge_base ids
 	MCPServers   []MCPRef   `json:"mcp_servers"` // bound MCP servers (resolved)
 	Skills       []SkillRef `json:"skills"`      // bound skills (resolved: prompt + scripts)
 }
 
-func (s *Store) CreateAgent(ctx context.Context, orgID, name, prompt, model string) (string, error) {
+// AgentInput carries the editable fields for create/update.
+type AgentInput struct {
+	Name, SystemPrompt, Model, Color, Icon, Soul, GroupID string
+}
+
+func (s *Store) CreateAgent(ctx context.Context, orgID string, in AgentInput) (string, error) {
 	// model is optional; empty -> the runtime fills the platform default (GetAgent).
 	id := uuid.NewString()
 	_, err := s.pool.Exec(ctx,
-		`INSERT INTO agents (id, org_id, name, system_prompt, model) VALUES ($1,$2,$3,$4,$5)`,
-		id, orgID, name, prompt, model)
+		`INSERT INTO agents (id, org_id, name, system_prompt, model, color, icon, soul, group_id)
+		 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+		id, orgID, in.Name, in.SystemPrompt, in.Model, in.Color, in.Icon, in.Soul, nullUUID(in.GroupID))
 	return id, err
+}
+
+// nullUUID returns nil for "" so an empty group_id stores as SQL NULL (ungrouped).
+func nullUUID(s string) any {
+	if s == "" {
+		return nil
+	}
+	return s
 }
 
 func (s *Store) ListAgents(ctx context.Context, orgID string) ([]Agent, error) {
 	rows, err := s.pool.Query(ctx,
-		`SELECT id, org_id, name, system_prompt, model FROM agents WHERE org_id=$1 ORDER BY created_at DESC`, orgID)
+		`SELECT a.id, a.org_id, a.name, a.system_prompt, a.model, a.color, a.icon, a.soul,
+		        COALESCE(a.group_id::text,''), COALESCE(g.name,''), COALESCE(g.color,'')
+		   FROM agents a LEFT JOIN agent_groups g ON g.id = a.group_id
+		  WHERE a.org_id=$1 ORDER BY a.created_at DESC`, orgID)
 	if err != nil {
 		return nil, err
 	}
@@ -46,7 +69,8 @@ func (s *Store) ListAgents(ctx context.Context, orgID string) ([]Agent, error) {
 	var out []Agent
 	for rows.Next() {
 		var a Agent
-		if err := rows.Scan(&a.ID, &a.OrgID, &a.Name, &a.SystemPrompt, &a.Model); err != nil {
+		if err := rows.Scan(&a.ID, &a.OrgID, &a.Name, &a.SystemPrompt, &a.Model,
+			&a.Color, &a.Icon, &a.Soul, &a.GroupID, &a.GroupName, &a.GroupColor); err != nil {
 			return nil, err
 		}
 		out = append(out, a)
@@ -58,8 +82,11 @@ func (s *Store) ListAgents(ctx context.Context, orgID string) ([]Agent, error) {
 func (s *Store) GetAgent(ctx context.Context, id string) (*Agent, error) {
 	a := &Agent{}
 	err := s.pool.QueryRow(ctx,
-		`SELECT id, org_id, name, system_prompt, model FROM agents WHERE id=$1`, id).
-		Scan(&a.ID, &a.OrgID, &a.Name, &a.SystemPrompt, &a.Model)
+		`SELECT a.id, a.org_id, a.name, a.system_prompt, a.model, a.color, a.icon, a.soul,
+		        COALESCE(a.group_id::text,''), COALESCE(g.name,''), COALESCE(g.color,'')
+		   FROM agents a LEFT JOIN agent_groups g ON g.id = a.group_id WHERE a.id=$1`, id).
+		Scan(&a.ID, &a.OrgID, &a.Name, &a.SystemPrompt, &a.Model,
+			&a.Color, &a.Icon, &a.Soul, &a.GroupID, &a.GroupName, &a.GroupColor)
 	if err != nil {
 		return nil, err
 	}
@@ -93,9 +120,10 @@ func (s *Store) GetAgent(ctx context.Context, id string) (*Agent, error) {
 	return a, nil
 }
 
-func (s *Store) UpdateAgent(ctx context.Context, id, name, prompt, model string) error {
+func (s *Store) UpdateAgent(ctx context.Context, id string, in AgentInput) error {
 	_, err := s.pool.Exec(ctx,
-		`UPDATE agents SET name=$2, system_prompt=$3, model=$4 WHERE id=$1`, id, name, prompt, model)
+		`UPDATE agents SET name=$2, system_prompt=$3, model=$4, color=$5, icon=$6, soul=$7, group_id=$8 WHERE id=$1`,
+		id, in.Name, in.SystemPrompt, in.Model, in.Color, in.Icon, in.Soul, nullUUID(in.GroupID))
 	return err
 }
 

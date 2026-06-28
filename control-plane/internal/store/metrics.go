@@ -15,6 +15,10 @@ type SessionRow struct {
 	CompletionTokens int    `json:"completion_tokens"`
 	ToolCalls        int    `json:"tool_calls"`
 	TraceID          string `json:"trace_id"`
+	AgentColor       string `json:"agent_color"`
+	AgentIcon        string `json:"agent_icon"`
+	AgentGroup       string `json:"agent_group"`
+	AgentGroupColor  string `json:"agent_group_color"`
 }
 
 // ListSessionsEnriched returns recent sessions with token/tool aggregates in one
@@ -30,12 +34,14 @@ func (s *Store) ListSessionsEnriched(ctx context.Context, orgID string, limit in
 		       coalesce(sum((e.payload->'usage'->>'prompt_tokens')::int), 0),
 		       coalesce(sum((e.payload->'usage'->>'completion_tokens')::int), 0),
 		       count(*) FILTER (WHERE e.type = 'ToolExecuted'),
-		       coalesce(s.trace_id, '')
+		       coalesce(s.trace_id, ''),
+		       coalesce(a.color, ''), coalesce(a.icon, ''), coalesce(g.name, ''), coalesce(g.color, '')
 		  FROM sessions s
 		  LEFT JOIN agents a ON a.id = s.agent_id
+		  LEFT JOIN agent_groups g ON g.id = a.group_id
 		  LEFT JOIN events e ON e.session_id = s.id
 		 WHERE s.org_id = $1
-		 GROUP BY s.id, a.name
+		 GROUP BY s.id, a.name, a.color, a.icon, g.name, g.color
 		 ORDER BY s.created_at DESC
 		 LIMIT $2`, orgID, limit)
 	if err != nil {
@@ -46,7 +52,8 @@ func (s *Store) ListSessionsEnriched(ctx context.Context, orgID string, limit in
 	for rows.Next() {
 		var r SessionRow
 		if err := rows.Scan(&r.ID, &r.AgentName, &r.Task, &r.Status, &r.CreatedAt,
-			&r.Model, &r.PromptTokens, &r.CompletionTokens, &r.ToolCalls, &r.TraceID); err != nil {
+			&r.Model, &r.PromptTokens, &r.CompletionTokens, &r.ToolCalls, &r.TraceID,
+			&r.AgentColor, &r.AgentIcon, &r.AgentGroup, &r.AgentGroupColor); err != nil {
 			return nil, err
 		}
 		out = append(out, r)

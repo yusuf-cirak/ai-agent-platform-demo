@@ -12,10 +12,19 @@ type agentBody struct {
 	Name         string   `json:"name"`
 	SystemPrompt string   `json:"system_prompt"`
 	Model        string   `json:"model"`
+	Color        string   `json:"color"`
+	Icon         string   `json:"icon"`
+	Soul         string   `json:"soul"`
+	GroupID      string   `json:"group_id"`
 	Tools        []string `json:"tools"`
 	Knowledge    []string `json:"knowledge"`
 	MCP          []string `json:"mcp"`
 	Skills       []string `json:"skills"`
+}
+
+func (b agentBody) input() store.AgentInput {
+	return store.AgentInput{Name: b.Name, SystemPrompt: b.SystemPrompt, Model: b.Model,
+		Color: b.Color, Icon: b.Icon, Soul: b.Soul, GroupID: b.GroupID}
 }
 
 func (a *API) listAgents(w http.ResponseWriter, r *http.Request) {
@@ -36,7 +45,7 @@ func (a *API) createAgent(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "name required", http.StatusBadRequest)
 		return
 	}
-	id, err := a.store.CreateAgent(r.Context(), store.DefaultOrgID, b.Name, b.SystemPrompt, b.Model)
+	id, err := a.store.CreateAgent(r.Context(), store.DefaultOrgID, b.input())
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -64,7 +73,7 @@ func (a *API) updateAgent(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "name required", http.StatusBadRequest)
 		return
 	}
-	if err := a.store.UpdateAgent(r.Context(), id, b.Name, b.SystemPrompt, b.Model); err != nil {
+	if err := a.store.UpdateAgent(r.Context(), id, b.input()); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}

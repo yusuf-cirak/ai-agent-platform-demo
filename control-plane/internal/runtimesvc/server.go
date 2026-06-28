@@ -109,8 +109,12 @@ func (s *Server) GetAgent(ctx context.Context, req *pb.GetAgentRequest) (*pb.Age
 			model = "gemini"
 		}
 	}
+	prompt := a.SystemPrompt // optional "soul" (personality) rides in front of the prompt
+	if a.Soul != "" {
+		prompt = a.Soul + "\n\n" + prompt
+	}
 	cfg := &pb.AgentConfig{
-		Id: a.ID, Name: a.Name, SystemPrompt: a.SystemPrompt, Model: model,
+		Id: a.ID, Name: a.Name, SystemPrompt: prompt, Model: model,
 		Tools: a.Tools, Knowledge: a.Knowledge,
 	}
 	for _, m := range a.MCPServers {

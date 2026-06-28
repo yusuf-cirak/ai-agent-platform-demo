@@ -26,6 +26,19 @@ CREATE TABLE IF NOT EXISTS agents (
     created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
+-- agent character: groups (own color) + per-agent color/icon/soul + group membership.
+CREATE TABLE IF NOT EXISTS agent_groups (
+    id         UUID PRIMARY KEY,
+    org_id     UUID NOT NULL REFERENCES organizations(id),
+    name       TEXT NOT NULL,
+    color      TEXT NOT NULL DEFAULT '',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+ALTER TABLE agents ADD COLUMN IF NOT EXISTS color    TEXT NOT NULL DEFAULT '';
+ALTER TABLE agents ADD COLUMN IF NOT EXISTS icon     TEXT NOT NULL DEFAULT '';
+ALTER TABLE agents ADD COLUMN IF NOT EXISTS soul     TEXT NOT NULL DEFAULT '';
+ALTER TABLE agents ADD COLUMN IF NOT EXISTS group_id UUID REFERENCES agent_groups(id);
+
 -- agent bindings
 CREATE TABLE IF NOT EXISTS agent_tools (
     agent_id UUID NOT NULL REFERENCES agents(id) ON DELETE CASCADE,
