@@ -37,7 +37,10 @@ class _TokenInterceptor(
 
     def _ccd(self, c):
         md = list(c.metadata or [])
-        md.append(("x-worker-token", self._t))
+        if self._t:
+            md.append(("x-worker-token", self._t))
+        from . import otel  # inject W3C trace context so CP RPCs join the worker's trace
+        md.extend(otel.inject_metadata())
         return _CCD(c.method, c.timeout, md, c.credentials, c.wait_for_ready, c.compression)
 
     def intercept_unary_unary(self, cont, c, req):
@@ -69,5 +72,5 @@ def channel(addr: str) -> grpc.Channel:
         ch = grpc.secure_channel(addr, creds, options=_CHAN_OPTS)
     else:
         ch = grpc.insecure_channel(addr, options=_CHAN_OPTS)
-    token = os.environ.get("WORKER_TOKEN", "")
-    return grpc.intercept_channel(ch, _TokenInterceptor(token)) if token else ch
+    # always intercept (inject trace context; add the token when present)
+    return grpc.intercept_channel(ch, _TokenInterceptor(os.environ.get("WORKER_TOKEN", "")))

@@ -159,6 +159,12 @@ func (s *Store) CreateSession(ctx context.Context, workID, task, agentID string)
 	return id, err
 }
 
+// SetSessionTrace records the W3C trace id for a session so the UI can deep-link to it.
+func (s *Store) SetSessionTrace(ctx context.Context, sessionID, traceID string) error {
+	_, err := s.pool.Exec(ctx, `UPDATE sessions SET trace_id=$2 WHERE id=$1`, sessionID, traceID)
+	return err
+}
+
 func (s *Store) SetStatus(ctx context.Context, sessionID, status string) error {
 	_, err := s.pool.Exec(ctx,
 		`UPDATE sessions SET status = $2, ended_at = CASE WHEN $2 IN ('completed','failed','cancelled') THEN now() ELSE ended_at END WHERE id = $1`,

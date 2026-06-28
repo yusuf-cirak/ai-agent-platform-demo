@@ -226,8 +226,14 @@ def _run_agentic(task, emitter, control, injected, *, system_prompt, model, tool
 
         sent = ctxmgr.fit(messages, context_tokens)  # budget the context window
         on_delta = _stream_emitter(emitter, turn)     # throttled StreamDelta -> live view
-        with otel.span("llm.chat", **{"llm.model": model, "llm.turn": turn, "ctx.msgs": len(sent)}):
+        with otel.span("llm.chat", **{"llm.model": model, "llm.turn": turn, "ctx.msgs": len(sent)}) as sp:
             out = complete(client, model, sent, schemas or None, on_delta=on_delta)  # stream+cache+retry+fallback
+            if sp is not None and out.get("usage"):
+                u = out["usage"]
+                sp.set_attribute("llm.prompt_tokens", u.get("prompt_tokens", 0))
+                sp.set_attribute("llm.completion_tokens", u.get("completion_tokens", 0))
+                sp.set_attribute("llm.total_tokens", u.get("total_tokens", 0))
+                sp.set_attribute("llm.tool_calls", len(out.get("tool_calls", [])))
         on_delta(None)  # flush remaining buffered tokens
         content, tcalls, usage = out["content"], out["tool_calls"], out["usage"]
 

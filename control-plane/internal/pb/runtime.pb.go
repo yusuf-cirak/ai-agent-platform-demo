@@ -73,7 +73,8 @@ type Assignment struct {
 	Chat          bool                   `protobuf:"varint,4,opt,name=chat,proto3" json:"chat,omitempty"`
 	Gate          bool                   `protobuf:"varint,5,opt,name=gate,proto3" json:"gate,omitempty"`
 	LoopPrompt    string                 `protobuf:"bytes,6,opt,name=loop_prompt,json=loopPrompt,proto3" json:"loop_prompt,omitempty"`
-	Token         string                 `protobuf:"bytes,7,opt,name=token,proto3" json:"token,omitempty"` // per-pod auth token the worker sends on every request
+	Token         string                 `protobuf:"bytes,7,opt,name=token,proto3" json:"token,omitempty"`             // per-pod auth token the worker sends on every request
+	Traceparent   string                 `protobuf:"bytes,8,opt,name=traceparent,proto3" json:"traceparent,omitempty"` // W3C trace context so the worker joins the CP trace
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -153,6 +154,13 @@ func (x *Assignment) GetLoopPrompt() string {
 func (x *Assignment) GetToken() string {
 	if x != nil {
 		return x.Token
+	}
+	return ""
+}
+
+func (x *Assignment) GetTraceparent() string {
+	if x != nil {
+		return x.Traceparent
 	}
 	return ""
 }
@@ -1332,7 +1340,7 @@ const file_runtime_proto_rawDesc = "" +
 	"\n" +
 	"\rruntime.proto\x12\aruntime\".\n" +
 	"\x0fRegisterRequest\x12\x1b\n" +
-	"\tworker_id\x18\x01 \x01(\tR\bworkerId\"\xb9\x01\n" +
+	"\tworker_id\x18\x01 \x01(\tR\bworkerId\"\xdb\x01\n" +
 	"\n" +
 	"Assignment\x12\x1d\n" +
 	"\n" +
@@ -1343,7 +1351,8 @@ const file_runtime_proto_rawDesc = "" +
 	"\x04gate\x18\x05 \x01(\bR\x04gate\x12\x1f\n" +
 	"\vloop_prompt\x18\x06 \x01(\tR\n" +
 	"loopPrompt\x12\x14\n" +
-	"\x05token\x18\a \x01(\tR\x05token\"b\n" +
+	"\x05token\x18\a \x01(\tR\x05token\x12 \n" +
+	"\vtraceparent\x18\b \x01(\tR\vtraceparent\"b\n" +
 	"\x11UpdateTaskRequest\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x12\x16\n" +

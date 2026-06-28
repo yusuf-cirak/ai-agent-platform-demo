@@ -40,6 +40,22 @@ def setup(service_name: str = "agent-worker", session_id: str = "") -> None:
         provider.add_span_processor(BatchSpanProcessor(ConsoleSpanExporter()))
     trace.set_tracer_provider(provider)
     _tracer = trace.get_tracer("worker")
+    # join the control-plane trace if a parent was propagated via env (one trace per session)
+    tp = os.environ.get("TRACEPARENT")
+    if tp:
+        from opentelemetry import context as _ctx
+        from opentelemetry.propagate import extract
+        _ctx.attach(extract({"traceparent": tp}))
+
+
+def inject_metadata() -> list[tuple[str, str]]:
+    """W3C trace headers for outgoing gRPC metadata, so control-plane RPCs join this trace."""
+    if not _HAVE_OTEL:
+        return []
+    from opentelemetry.propagate import inject
+    carrier: dict[str, str] = {}
+    inject(carrier)
+    return list(carrier.items())
 
 
 @contextmanager

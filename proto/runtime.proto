@@ -29,6 +29,7 @@ message Assignment {
   bool   gate        = 5;
   string loop_prompt = 6;
   string token       = 7;  // per-pod auth token the worker sends on every request
+  string traceparent = 8;  // W3C trace context so the worker joins the CP trace
 }
 
 message UpdateTaskRequest {

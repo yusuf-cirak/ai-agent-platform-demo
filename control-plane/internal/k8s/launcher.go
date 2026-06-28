@@ -87,6 +87,7 @@ type LaunchSpec struct {
 	Gate       bool
 	LoopPrompt string // base loop system prompt, injected as LOOP_PROMPT env
 	Token      string // per-pod auth token, injected as WORKER_TOKEN env
+	Traceparent string // W3C traceparent so the worker's session span joins the CP trace
 }
 
 func (l *Launcher) LaunchWorker(ctx context.Context, spec LaunchSpec) (string, error) {
@@ -119,6 +120,12 @@ func (l *Launcher) LaunchWorker(ctx context.Context, spec LaunchSpec) (string, e
 	}
 	if spec.Token != "" {
 		env = append(env, corev1.EnvVar{Name: "WORKER_TOKEN", Value: spec.Token})
+	}
+	if spec.Traceparent != "" {
+		env = append(env, corev1.EnvVar{Name: "TRACEPARENT", Value: spec.Traceparent})
+	}
+	if v := os.Getenv("WORKER_OTEL_ENDPOINT"); v != "" { // OTLP endpoint reachable from the pod
+		env = append(env, corev1.EnvVar{Name: "OTEL_EXPORTER_OTLP_ENDPOINT", Value: v})
 	}
 	if l.cfg.LiteLLMURL != "" {
 		env = append(env, corev1.EnvVar{Name: "LITELLM_URL", Value: l.cfg.LiteLLMURL})

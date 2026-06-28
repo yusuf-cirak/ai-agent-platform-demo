@@ -9,6 +9,9 @@ echo "== datastores"
 docker start aap-pg aap-redis >/dev/null 2>&1
 for i in $(seq 1 15); do docker exec aap-pg pg_isready -U aap >/dev/null 2>&1 && break; sleep 1; done
 
+echo "== jaeger (tracing UI :16686, OTLP :4318)"
+docker start aap-jaeger >/dev/null 2>&1 || docker run -d --name aap-jaeger -p 16686:16686 -p 4318:4318 jaegertracing/all-in-one:latest >/dev/null 2>&1
+
 echo "== build + load worker image into k8s node"
 bash "$ROOT/scripts/load_image.sh" >/dev/null 2>&1 && echo "   image loaded"
 
@@ -26,6 +29,7 @@ powershell -Command "Get-NetTCPConnection -State Listen -LocalPort 8080,9090 -Er
 DATABASE_URL="$DB" REDIS_ADDR="localhost:6379" \
 LAUNCH_K8S=1 WORKER_IMAGE="aap-worker:latest" WORKER_CP_ADDR="host.docker.internal:9090" \
 LITELLM_URL="http://host.docker.internal:4010" WORKER_STEP_DELAY="1.0" \
+OTEL_EXPORTER_OTLP_ENDPOINT="http://localhost:4318" WORKER_OTEL_ENDPOINT="http://host.docker.internal:4318" \
 /tmp/aapcp >/tmp/cp.log 2>&1 &
 sleep 2
 curl -s -o /dev/null -w "   control plane http=%{http_code}\n" localhost:8080/healthz

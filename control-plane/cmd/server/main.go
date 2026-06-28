@@ -18,6 +18,7 @@ import (
 	"aapcp/internal/bus"
 	"aapcp/internal/embed"
 	"aapcp/internal/k8s"
+	"aapcp/internal/obs"
 	"aapcp/internal/pb"
 	"aapcp/internal/pool"
 	"aapcp/internal/runtimesvc"
@@ -26,14 +27,15 @@ import (
 	"aapcp/internal/ws"
 	"aapcp/web"
 
+	"go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc"
+	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/keepalive"
 )
 
-// harden wraps the HTTP handler with panic recovery and a request-body cap (the upload
-// route manages its own larger limit). Prod hygiene against crashes + memory DoS.
-func harden(next http.Handler) http.Handler {
+// recoverPanic turns a handler panic into a 500 instead of crashing the process.
+func recoverPanic(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		defer func() {
 			if rec := recover(); rec != nil {
@@ -41,6 +43,13 @@ func harden(next http.Handler) http.Handler {
 				http.Error(w, "internal error", http.StatusInternalServerError)
 			}
 		}()
+		next.ServeHTTP(w, r)
+	})
+}
+
+// bodyLimit caps request bodies (memory-DoS guard); /upload manages its own larger limit.
+func bodyLimit(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !strings.HasSuffix(r.URL.Path, "/upload") {
 			r.Body = http.MaxBytesReader(w, r.Body, 8<<20)
 		}
@@ -88,6 +97,9 @@ func env(k, def string) string {
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+
+	shutdownTracing := obs.Init(ctx, "control-plane") // distributed tracing (OTLP); no-op without an endpoint
+	defer func() { _ = shutdownTracing(context.Background()) }()
 
 	dsn := env("DATABASE_URL", "postgres://aap:aap@localhost:5432/aap?sslmode=disable")
 	st, err := store.New(ctx, dsn)
@@ -142,6 +154,7 @@ func main() {
 	}
 	authmw := runtimesvc.NewAuth(st, secure)
 	opts = append(opts,
+		grpc.StatsHandler(otelgrpc.NewServerHandler()), // trace each RPC + extract worker->CP context
 		grpc.UnaryInterceptor(authmw.Unary), grpc.StreamInterceptor(authmw.Stream),
 		grpc.MaxRecvMsgSize(16<<20), // bound inbound messages (event payloads, history)
 		grpc.KeepaliveEnforcementPolicy(keepalive.EnforcementPolicy{MinTime: 15 * time.Second, PermitWithoutStream: true}),
@@ -177,7 +190,7 @@ func main() {
 	mux.Handle("/", http.FileServerFS(must(fs.Sub(web.FS, "."))))
 	hs := &http.Server{
 		Addr:              httpAddr,
-		Handler:           harden(mux),
+		Handler:           recoverPanic(bodyLimit(otelhttp.NewHandler(mux, "http"))),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       60 * time.Second,
 		WriteTimeout:      120 * time.Second, // WS hijacks the conn, so streaming viewers are unaffected
