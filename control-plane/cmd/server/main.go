@@ -10,7 +10,9 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
+	"time"
 
 	"aapcp/internal/api"
 	"aapcp/internal/bus"
@@ -26,7 +28,25 @@ import (
 
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials"
+	"google.golang.org/grpc/keepalive"
 )
+
+// harden wraps the HTTP handler with panic recovery and a request-body cap (the upload
+// route manages its own larger limit). Prod hygiene against crashes + memory DoS.
+func harden(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		defer func() {
+			if rec := recover(); rec != nil {
+				log.Printf("panic %s %s: %v", r.Method, r.URL.Path, rec)
+				http.Error(w, "internal error", http.StatusInternalServerError)
+			}
+		}()
+		if !strings.HasSuffix(r.URL.Path, "/upload") {
+			r.Body = http.MaxBytesReader(w, r.Body, 8<<20)
+		}
+		next.ServeHTTP(w, r)
+	})
+}
 
 // serverTLS builds mTLS server credentials from dir (server.crt/key + ca.crt for
 // client verification). Returns ok=false when certs are absent -> caller runs insecure.
@@ -121,7 +141,12 @@ func main() {
 		log.Printf("gRPC insecure (no certs found — dev mode)")
 	}
 	authmw := runtimesvc.NewAuth(st, secure)
-	opts = append(opts, grpc.UnaryInterceptor(authmw.Unary), grpc.StreamInterceptor(authmw.Stream))
+	opts = append(opts,
+		grpc.UnaryInterceptor(authmw.Unary), grpc.StreamInterceptor(authmw.Stream),
+		grpc.MaxRecvMsgSize(16<<20), // bound inbound messages (event payloads, history)
+		grpc.KeepaliveEnforcementPolicy(keepalive.EnforcementPolicy{MinTime: 15 * time.Second, PermitWithoutStream: true}),
+		grpc.KeepaliveParams(keepalive.ServerParameters{Time: 60 * time.Second, Timeout: 20 * time.Second}),
+	)
 	gs := grpc.NewServer(opts...)
 	rtServer := runtimesvc.NewServer(st, router, broker, reaper, embed.Default()) // events→Redis; agent/kb over gRPC
 	warmPool := pool.New() // pre-warmed workers Register here; empty pool -> sessions fall back to Jobs
@@ -150,7 +175,15 @@ func main() {
 	hub := ws.NewHub(st, broker, router)
 	mux.HandleFunc("GET /sessions/{id}/watch", hub.Watch)
 	mux.Handle("/", http.FileServerFS(must(fs.Sub(web.FS, "."))))
-	hs := &http.Server{Addr: httpAddr, Handler: mux}
+	hs := &http.Server{
+		Addr:              httpAddr,
+		Handler:           harden(mux),
+		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       60 * time.Second,
+		WriteTimeout:      120 * time.Second, // WS hijacks the conn, so streaming viewers are unaffected
+		IdleTimeout:       120 * time.Second,
+		MaxHeaderBytes:    1 << 20,
+	}
 	go func() {
 		log.Printf("HTTP on %s", httpAddr)
 		if err := hs.ListenAndServe(); err != nil && err != http.ErrServerClosed {

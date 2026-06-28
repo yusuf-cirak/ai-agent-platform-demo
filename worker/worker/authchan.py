@@ -9,6 +9,15 @@ import os
 
 import grpc
 
+# Keepalive (detect dead control-plane connections) + bounded message sizes.
+_CHAN_OPTS = [
+    ("grpc.keepalive_time_ms", 60000),
+    ("grpc.keepalive_timeout_ms", 20000),
+    ("grpc.keepalive_permit_without_calls", 1),
+    ("grpc.max_receive_message_length", 16 * 1024 * 1024),
+    ("grpc.max_send_message_length", 16 * 1024 * 1024),
+]
+
 
 class _CCD(
     collections.namedtuple("_CCD", ("method", "timeout", "metadata", "credentials", "wait_for_ready", "compression")),
@@ -57,8 +66,8 @@ def channel(addr: str) -> grpc.Channel:
         with open(key, "rb") as f:
             key_b = f.read()
         creds = grpc.ssl_channel_credentials(root_certificates=ca_b, private_key=key_b, certificate_chain=crt_b)
-        ch = grpc.secure_channel(addr, creds)
+        ch = grpc.secure_channel(addr, creds, options=_CHAN_OPTS)
     else:
-        ch = grpc.insecure_channel(addr)
+        ch = grpc.insecure_channel(addr, options=_CHAN_OPTS)
     token = os.environ.get("WORKER_TOKEN", "")
     return grpc.intercept_channel(ch, _TokenInterceptor(token)) if token else ch
