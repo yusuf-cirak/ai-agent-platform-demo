@@ -190,22 +190,23 @@ func (s *Server) Recall(ctx context.Context, req *pb.RecallRequest) (*pb.RecallR
 	if s.embedder == nil || req.Query == "" {
 		return resp, nil
 	}
-	// Derive the caller's agent + org from its authenticated worker token (not from the
-	// client-supplied req.AgentId) so a worker can only recall ITS OWN agent's memory.
-	agentID, orgID := req.AgentId, ""
-	if md, ok := metadata.FromIncomingContext(ctx); ok {
-		if t := md.Get("x-worker-token"); len(t) > 0 && t[0] != "" {
-			aid, oid, e := s.store.AgentForWorkerToken(ctx, t[0])
-			if e == nil && aid != "" {
-				if req.AgentId != "" && req.AgentId != aid {
-					return nil, status.Error(codes.PermissionDenied, "agent mismatch")
-				}
-				agentID, orgID = aid, oid // authoritative identity from the token
-			}
-		}
+	// Identity is derived SOLELY from the authenticated worker token — never from the
+	// client-supplied req.AgentId — and fails closed, so a worker can only ever recall its
+	// own agent's memory (the worker always attaches x-worker-token; see authchan.py).
+	md, ok := metadata.FromIncomingContext(ctx)
+	if !ok {
+		return nil, status.Error(codes.Unauthenticated, "missing metadata")
 	}
-	if agentID == "" {
-		return resp, nil
+	t := md.Get("x-worker-token")
+	if len(t) == 0 || t[0] == "" {
+		return nil, status.Error(codes.Unauthenticated, "missing worker token")
+	}
+	agentID, orgID, err := s.store.AgentForWorkerToken(ctx, t[0])
+	if err != nil || agentID == "" || orgID == "" {
+		return nil, status.Error(codes.Unauthenticated, "invalid worker token")
+	}
+	if req.AgentId != "" && req.AgentId != agentID {
+		return nil, status.Error(codes.PermissionDenied, "agent mismatch")
 	}
 	vec, err := s.embedder.Embed(req.Query)
 	if err != nil {

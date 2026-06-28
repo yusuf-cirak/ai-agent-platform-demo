@@ -155,7 +155,7 @@ func (s *Store) RecallMemory(ctx context.Context, agentID, orgID string, embeddi
 	}
 	rows, err := s.pool.Query(ctx,
 		`SELECT session_id, content, embedding <=> $1::vector AS distance, ts
-		   FROM memory WHERE agent_id = $2 AND ($4 = '' OR org_id::text = $4)
+		   FROM memory WHERE agent_id = $2 AND org_id::text = $4
 		   ORDER BY distance LIMIT $3`,
 		vecLiteral(embedding), agentID, k, orgID)
 	if err != nil {
