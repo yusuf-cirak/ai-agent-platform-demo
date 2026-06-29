@@ -51,6 +51,10 @@ func (a *API) createTrigger(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	case "webhook":
+		if b.Spec != "" {
+			http.Error(w, "spec must be empty for webhook triggers", http.StatusBadRequest)
+			return
+		}
 		secret = strings.ReplaceAll(uuid.NewString(), "-", "")
 	default:
 		http.Error(w, "kind must be 'cron' or 'webhook'", http.StatusBadRequest)

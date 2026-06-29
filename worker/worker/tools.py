@@ -13,6 +13,8 @@ import json
 import operator
 import os
 import time
+import urllib.error
+import urllib.request
 from typing import Any, Callable
 
 from . import guard, otel, permission
@@ -104,15 +106,51 @@ def _tool_update_task(args: dict[str, Any]) -> Any:
     return {"ok": _task_updater(args.get("status", "completed"), args.get("result", ""))}
 
 
+def _egress_allowed(url: str) -> bool:
+    """SSRF guard: resolve the host and reject internal targets (loopback, link-local incl.
+    cloud metadata 169.254.169.254, RFC1918 private, CGNAT 100.64/10, multicast, reserved).
+    Set HTTP_ALLOW_PRIVATE=1 to permit private ranges (e.g. an SRE agent polling an internal
+    endpoint). ponytail: small DNS-rebinding TOCTOU window remains; per-org allowlist is the
+    full fix."""
+    import ipaddress
+    import socket
+    import urllib.parse
+
+    if os.environ.get("HTTP_ALLOW_PRIVATE") == "1":
+        return True
+    host = (urllib.parse.urlparse(url).hostname or "").lower().rstrip(".")
+    if not host:
+        return False
+    try:
+        infos = socket.getaddrinfo(host, None)
+    except Exception:  # noqa: BLE001
+        return False
+    cgnat = ipaddress.ip_network("100.64.0.0/10")
+    for info in infos:
+        try:
+            ip = ipaddress.ip_address(info[4][0])
+        except ValueError:
+            return False
+        if (ip.is_loopback or ip.is_link_local or ip.is_private or ip.is_multicast
+                or ip.is_reserved or ip.is_unspecified or (ip.version == 4 and ip in cgnat)):
+            return False
+    return True
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    # Don't follow redirects: a 3xx Location could point at an internal host (SSRF bypass).
+    def redirect_request(self, *a, **k):  # noqa: D102
+        return None
+
+
 def _tool_http_request(args: dict) -> dict:
     """Call an external HTTP endpoint (poll an API, post to a webhook). Side-effecting."""
-    import urllib.error
-    import urllib.request
-
     method = str(args.get("method", "GET")).upper()
     url = str(args.get("url", ""))
     if not url.startswith(("http://", "https://")):
         return {"error": "url must be http(s)"}
+    if not _egress_allowed(url):
+        return {"error": "blocked: target resolves to an internal/private address (set HTTP_ALLOW_PRIVATE=1 to permit)"}
     raw = args.get("body")
     data = None
     if raw is not None:
@@ -120,8 +158,9 @@ def _tool_http_request(args: dict) -> dict:
     req = urllib.request.Request(url, data=data, method=method)
     for k, v in (args.get("headers") or {}).items():
         req.add_header(str(k), str(v))
+    opener = urllib.request.build_opener(_NoRedirect())
     try:
-        with urllib.request.urlopen(req, timeout=20) as resp:  # noqa: S310 (agent-gated egress)
+        with opener.open(req, timeout=20) as resp:  # noqa: S310 (egress guarded above + redirects blocked)
             return {"status": resp.status, "body": resp.read(65536).decode("utf-8", "replace")}
     except urllib.error.HTTPError as e:
         return {"status": e.code, "body": e.read(8192).decode("utf-8", "replace")}

@@ -42,7 +42,7 @@
     </div>
   </div>
 <script>
-const $=s=>document.querySelector(s), esc=s=>(s||"").replace(/[<>&]/g,c=>({"<":"&lt;",">":"&gt;","&":"&amp;"}[c]));
+const $=s=>document.querySelector(s), esc=s=>(s||"").replace(/[<>&"']/g,c=>({"<":"&lt;",">":"&gt;","&":"&amp;",'"':'&quot;',"'":'&#39;'}[c]));
 $("#kind").onchange=()=>{ $("#cronrow").style.display = $("#kind").value==="cron"?"":"none"; };
 async function loadAgents(){
   const ags=await (await fetch("/agents")).json();
