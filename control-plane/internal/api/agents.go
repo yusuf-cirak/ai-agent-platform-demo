@@ -1,7 +1,9 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"regexp"
 	"strings"
@@ -51,6 +53,82 @@ func (b agentBody) input() store.AgentInput {
 		Color: sanitizeColor(b.Color), Icon: sanitizeIcon(b.Icon), Soul: b.Soul, GroupID: b.GroupID}
 }
 
+// allowedModels mirrors the UI's model dropdown ("" = platform default). The client is
+// untrusted, so the server re-enforces it instead of accepting any string.
+var allowedModels = map[string]bool{"": true, "gemini": true, "claude": true,
+	"gpt-4o-mini": true, "groq-llama": true, "local": true}
+
+// agentExists reports whether an agent id resolves (empty = platform default, allowed).
+func (a *API) agentExists(ctx context.Context, id string) bool {
+	if id == "" {
+		return true
+	}
+	_, err := a.store.GetAgent(ctx, id)
+	return err == nil
+}
+
+func idSet[T any](xs []T, id func(T) string) map[string]bool {
+	m := make(map[string]bool, len(xs))
+	for _, x := range xs {
+		m[id(x)] = true
+	}
+	return m
+}
+
+// validateAgent re-enforces every UI constraint server-side: model allowlist + that each
+// referenced id (group + knowledge/mcp/skill bindings) actually exists in the org.
+func (a *API) validateAgent(ctx context.Context, b agentBody) error {
+	if !allowedModels[b.Model] {
+		return fmt.Errorf("model %q not allowed", b.Model)
+	}
+	if b.GroupID != "" {
+		gs, err := a.store.ListGroups(ctx, store.DefaultOrgID)
+		if err != nil {
+			return err
+		}
+		if !idSet(gs, func(g store.AgentGroup) string { return g.ID })[b.GroupID] {
+			return fmt.Errorf("unknown group_id %q", b.GroupID)
+		}
+	}
+	if len(b.Knowledge) > 0 {
+		kbs, err := a.store.ListKBs(ctx, store.DefaultOrgID)
+		if err != nil {
+			return err
+		}
+		set := idSet(kbs, func(k store.KB) string { return k.ID })
+		for _, id := range b.Knowledge {
+			if !set[id] {
+				return fmt.Errorf("unknown knowledge id %q", id)
+			}
+		}
+	}
+	if len(b.MCP) > 0 {
+		ms, err := a.store.ListMCPServers(ctx, store.DefaultOrgID)
+		if err != nil {
+			return err
+		}
+		set := idSet(ms, func(m store.MCPServer) string { return m.ID })
+		for _, id := range b.MCP {
+			if !set[id] {
+				return fmt.Errorf("unknown mcp id %q", id)
+			}
+		}
+	}
+	if len(b.Skills) > 0 {
+		sk, err := a.store.ListSkills(ctx, store.DefaultOrgID)
+		if err != nil {
+			return err
+		}
+		set := idSet(sk, func(s store.Skill) string { return s.ID })
+		for _, id := range b.Skills {
+			if !set[id] {
+				return fmt.Errorf("unknown skill id %q", id)
+			}
+		}
+	}
+	return nil
+}
+
 func (a *API) listAgents(w http.ResponseWriter, r *http.Request) {
 	agents, err := a.store.ListAgents(r.Context(), store.DefaultOrgID)
 	if err != nil {
@@ -67,6 +145,10 @@ func (a *API) createAgent(w http.ResponseWriter, r *http.Request) {
 	var b agentBody
 	if err := json.NewDecoder(r.Body).Decode(&b); err != nil || b.Name == "" {
 		http.Error(w, "name required", http.StatusBadRequest)
+		return
+	}
+	if err := a.validateAgent(r.Context(), b); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
 	id, err := a.store.CreateAgent(r.Context(), store.DefaultOrgID, b.input())
@@ -95,6 +177,10 @@ func (a *API) updateAgent(w http.ResponseWriter, r *http.Request) {
 	var b agentBody
 	if err := json.NewDecoder(r.Body).Decode(&b); err != nil || b.Name == "" {
 		http.Error(w, "name required", http.StatusBadRequest)
+		return
+	}
+	if err := a.validateAgent(r.Context(), b); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
 	if err := a.store.UpdateAgent(r.Context(), id, b.input()); err != nil {

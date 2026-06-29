@@ -81,7 +81,10 @@ func (a *API) toggleTrigger(w http.ResponseWriter, r *http.Request) {
 		Enabled bool   `json:"enabled"`
 		Spec    string `json:"spec"`
 	}
-	_ = json.NewDecoder(r.Body).Decode(&b)
+	if err := json.NewDecoder(r.Body).Decode(&b); err != nil {
+		http.Error(w, "bad body", http.StatusBadRequest)
+		return
+	}
 	var next time.Time
 	if b.Enabled && b.Spec != "" { // re-enabling a cron -> schedule the next fire
 		next = triggers.NextRun(b.Spec, time.Now())

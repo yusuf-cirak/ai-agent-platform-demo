@@ -34,6 +34,10 @@ func (a *API) createEvalCase(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "task required", http.StatusBadRequest)
 		return
 	}
+	if !a.agentExists(r.Context(), b.AgentID) {
+		http.Error(w, "unknown agent_id", http.StatusBadRequest)
+		return
+	}
 	id, err := a.store.CreateEvalCase(r.Context(), store.DefaultOrgID, b.AgentID, b.Task, b.Rubric)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)

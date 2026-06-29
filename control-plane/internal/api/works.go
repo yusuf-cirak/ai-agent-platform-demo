@@ -34,6 +34,24 @@ func (a *API) createTask(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "title required", http.StatusBadRequest)
 		return
 	}
+	if !a.agentExists(r.Context(), b.AgentID) {
+		http.Error(w, "unknown agent_id", http.StatusBadRequest)
+		return
+	}
+	if len(b.DependsOn) > 0 { // every dependency must be a task in THIS work
+		existing, err := a.store.LoopTaskIDs(r.Context(), workID)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		set := idSet(existing, func(s string) string { return s })
+		for _, dep := range b.DependsOn {
+			if !set[dep] {
+				http.Error(w, "depends_on references a task not in this work: "+dep, http.StatusBadRequest)
+				return
+			}
+		}
+	}
 	id, err := a.store.CreateTask(r.Context(), workID, b.AgentID, b.Title, b.DependsOn)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)

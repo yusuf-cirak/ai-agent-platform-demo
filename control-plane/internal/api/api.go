@@ -80,6 +80,7 @@ type Store interface {
 	CreateTask(ctx context.Context, workID, agentID, title string, dependsOn []string) (string, error)
 	GetLoop(ctx context.Context, workID string) (*store.Loop, error)
 	LoopGraph(ctx context.Context, workID string) (*store.LoopGraph, error)
+	LoopTaskIDs(ctx context.Context, workID string) ([]string, error)
 	ForkLoop(ctx context.Context, workID string) (string, error)
 	// governance
 	GetSettings(ctx context.Context, orgID string) (store.Settings, error)
@@ -189,6 +190,10 @@ func (a *API) createSession(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.Task == "" {
 		http.Error(w, "task required", http.StatusBadRequest)
+		return
+	}
+	if !a.agentExists(r.Context(), body.AgentID) {
+		http.Error(w, "unknown agent_id", http.StatusBadRequest)
 		return
 	}
 	if body.WorkID == "" {

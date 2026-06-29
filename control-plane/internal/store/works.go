@@ -61,6 +61,24 @@ func (s *Store) SetTaskResult(ctx context.Context, taskID, status, result string
 	return err
 }
 
+// LoopTaskIDs returns the task ids belonging to a work (for validating depends_on).
+func (s *Store) LoopTaskIDs(ctx context.Context, workID string) ([]string, error) {
+	rows, err := s.pool.Query(ctx, `SELECT id::text FROM loop_tasks WHERE work_id=$1`, workID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []string{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		out = append(out, id)
+	}
+	return out, rows.Err()
+}
+
 func (s *Store) GetLoop(ctx context.Context, workID string) (*Loop, error) {
 	w := &Loop{}
 	if err := s.pool.QueryRow(ctx, `SELECT id, org_id, goal, status FROM loops WHERE id=$1`, workID).

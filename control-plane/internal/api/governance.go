@@ -44,6 +44,20 @@ func (a *API) setGovernance(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "bad body", http.StatusBadRequest)
 		return
 	}
+	// never trust the client: re-enforce the UI's constraints server-side.
+	if b.BudgetUSD < 0 { // a negative budget would silently disable the spend gate (>0 check)
+		http.Error(w, "budget_usd must be >= 0", http.StatusBadRequest)
+		return
+	}
+	if b.PermissionMode == "" {
+		b.PermissionMode = "auto"
+	}
+	switch b.PermissionMode { // gate policy — reject unknown so the safety gate can't be bypassed
+	case "auto", "ask", "readonly", "plan":
+	default:
+		http.Error(w, "permission_mode must be one of auto|ask|readonly|plan", http.StatusBadRequest)
+		return
+	}
 	if err := a.store.SetSettings(r.Context(), store.DefaultOrgID, b.BudgetUSD, b.GateAll, b.PermissionMode, b.LoopPrompt); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
