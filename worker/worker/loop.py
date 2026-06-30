@@ -17,7 +17,7 @@ from . import context as ctxmgr
 from . import guard, otel, tools
 from .control import CommandType, ControlChannel, NullChannel, CancelledError, SuspendRequested
 from .events import Emitter, EventSink, EventType, StdoutSink
-from .llm import LLM, MockLLM, complete, default_llm
+from .llm import LLM, MockLLM, complete
 
 
 def _drain(emitter: Emitter, control: ControlChannel, injected: list[str], poll_interval: float) -> None:
@@ -118,9 +118,7 @@ def run(
             emitter.emit(EventType.STEP_COMPLETED, {"step": i, "description": step.description, "result": result})
 
         summary = f"task={task!r} steps={len(plan.steps)} injected={injected} results={results}"
-        with otel.span("llm.embed"):
-            embedding = llm.embed(summary)
-        emitter.emit(EventType.STORE_MEMORY, {"content": summary, "embedding": embedding})
+        emitter.emit(EventType.STORE_MEMORY, {"content": summary})  # CP embeds server-side
         emitter.emit(EventType.TASK_COMPLETED, {"summary": summary})
         return "completed"
     except CancelledError:
@@ -303,14 +301,14 @@ def _run_agentic(task, emitter, control, injected, *, system_prompt, model, tool
             emitter.emit(EventType.STEP_COMPLETED, {"turn": turn, "assistant": final, "answer": True, "usage": usage})
             if not chat:
                 summary = f"Q: {task}\nA: {final}"
-                emitter.emit(EventType.STORE_MEMORY, {"content": summary, "embedding": default_llm().embed(summary)})
+                emitter.emit(EventType.STORE_MEMORY, {"content": summary})  # CP embeds server-side
                 emitter.emit(EventType.TASK_COMPLETED, {"summary": final, "usage": usage, "turns": turn + 1})
                 return "completed"
             # chat: wait for the next user message; idle -> end the conversation
             user_msg = _await_user(control, emitter, injected, idle_timeout, poll_interval)
             if user_msg is None:
                 summary = f"chat ended; last answer: {final}"
-                emitter.emit(EventType.STORE_MEMORY, {"content": summary, "embedding": default_llm().embed(summary)})
+                emitter.emit(EventType.STORE_MEMORY, {"content": summary})  # CP embeds server-side
                 emitter.emit(EventType.TASK_COMPLETED, {"summary": final, "turns": turn + 1})
                 return "completed"
             messages.append({"role": "user", "content": user_msg})

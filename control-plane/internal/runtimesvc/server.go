@@ -317,9 +317,20 @@ func (s *Server) recvLoop(ctx context.Context, stream pb.Runtime_SessionServer, 
 				Content   string    `json:"content"`
 				Embedding []float64 `json:"embedding"`
 			}
-			if json.Unmarshal([]byte(ev.Payload), &p) == nil && len(p.Embedding) > 0 {
-				if err := s.store.StoreMemory(ctx, ev.SessionId, p.Content, p.Embedding); err != nil {
-					log.Printf("store memory %s: %v", ev.SessionId, err)
+			if json.Unmarshal([]byte(ev.Payload), &p) == nil && p.Content != "" {
+				// Embed server-side with OUR embedder so the dim always matches the memory
+				// table — independent of whether the worker ran in proxy or mock mode.
+				// (Fall back to a worker-supplied embedding only if we have no embedder.)
+				emb := p.Embedding
+				if s.embedder != nil {
+					if v, err := s.embedder.Embed(p.Content); err == nil {
+						emb = v
+					}
+				}
+				if len(emb) > 0 {
+					if err := s.store.StoreMemory(ctx, ev.SessionId, p.Content, emb); err != nil {
+						log.Printf("store memory %s: %v", ev.SessionId, err)
+					}
 				}
 			}
 		}
