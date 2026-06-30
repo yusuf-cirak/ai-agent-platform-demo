@@ -31,8 +31,8 @@ func (s *Store) ListSessionsEnriched(ctx context.Context, orgID string, limit in
 		SELECT s.id, coalesce(a.name, ''), s.task, s.status,
 		       to_char(s.created_at, 'YYYY-MM-DD HH24:MI'),
 		       coalesce((SELECT payload->>'model' FROM events WHERE session_id = s.id AND type = 'PlanCreated' LIMIT 1), ''),
-		       coalesce(sum((e.payload->'usage'->>'prompt_tokens')::int), 0),
-		       coalesce(sum((e.payload->'usage'->>'completion_tokens')::int), 0),
+		       coalesce(sum((e.payload->'usage'->>'prompt_tokens')::int) FILTER (WHERE e.type = 'StepCompleted'), 0),
+		       coalesce(sum((e.payload->'usage'->>'completion_tokens')::int) FILTER (WHERE e.type = 'StepCompleted'), 0),
 		       count(*) FILTER (WHERE e.type = 'ToolExecuted'),
 		       coalesce(s.trace_id, ''),
 		       coalesce(a.color, ''), coalesce(a.icon, ''), coalesce(g.name, ''), coalesce(g.color, '')

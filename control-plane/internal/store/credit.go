@@ -23,8 +23,8 @@ func tokenCostUSD(model string, prompt, completion int) float64 {
 func (s *Store) OrgSpendUSD(ctx context.Context, orgID string) (float64, error) {
 	rows, err := s.pool.Query(ctx, `
 		SELECT coalesce((SELECT payload->>'model' FROM events WHERE session_id = s.id AND type = 'PlanCreated' LIMIT 1), ''),
-		       coalesce(sum((e.payload->'usage'->>'prompt_tokens')::int), 0),
-		       coalesce(sum((e.payload->'usage'->>'completion_tokens')::int), 0)
+		       coalesce(sum((e.payload->'usage'->>'prompt_tokens')::int) FILTER (WHERE e.type = 'StepCompleted'), 0),
+		       coalesce(sum((e.payload->'usage'->>'completion_tokens')::int) FILTER (WHERE e.type = 'StepCompleted'), 0)
 		  FROM sessions s
 		  LEFT JOIN events e ON e.session_id = s.id
 		 WHERE s.org_id = $1
