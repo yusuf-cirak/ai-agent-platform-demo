@@ -92,6 +92,10 @@ func (a *API) startWork(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "scheduler disabled (no k8s launcher)", http.StatusServiceUnavailable)
 		return
 	}
+	if err := a.admitLoop(r.Context(), store.DefaultOrgID); err != nil {
+		writeLaunchErr(w, err)
+		return
+	}
 	if err := a.scheduler.StartLoop(r.Context(), r.PathValue("id")); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return

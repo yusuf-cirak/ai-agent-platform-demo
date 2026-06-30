@@ -84,7 +84,13 @@ type Store interface {
 	ForkLoop(ctx context.Context, workID string) (string, error)
 	// governance
 	GetSettings(ctx context.Context, orgID string) (store.Settings, error)
-	SetSettings(ctx context.Context, orgID string, budget float64, gateAll bool, mode, loopPrompt string) error
+	SetSettings(ctx context.Context, orgID string, budget float64, gateAll bool, mode, loopPrompt string, maxWorkers, maxLoops int) error
+	GetSystemLimits(ctx context.Context) (store.SystemLimits, error)
+	SetSystemLimits(ctx context.Context, maxWorkers, maxLoops int) error
+	OrgActiveSessions(ctx context.Context, orgID string) (int, error)
+	ActiveSessions(ctx context.Context) (int, error)
+	OrgActiveLoops(ctx context.Context, orgID string) (int, error)
+	ActiveLoops(ctx context.Context) (int, error)
 	ListRules(ctx context.Context, orgID string) ([]store.PermRule, error)
 	CreateRule(ctx context.Context, orgID, effect, pattern string) (string, error)
 	DeleteRule(ctx context.Context, id string) error
@@ -142,6 +148,8 @@ func (a *API) Routes() *http.ServeMux {
 	mux.HandleFunc("DELETE /triggers/{id}", a.deleteTrigger)
 	mux.HandleFunc("POST /triggers/{id}/toggle", a.toggleTrigger)
 	mux.HandleFunc("POST /hooks/{secret}", a.webhook)
+	mux.HandleFunc("GET /system/limits", a.getSystemLimits)
+	mux.HandleFunc("PUT /system/limits", a.setSystemLimits)
 	mux.HandleFunc("POST /memory/search", a.searchMemory)
 	mux.HandleFunc("GET /agents", a.listAgents)
 	mux.HandleFunc("POST /agents", a.createAgent)
@@ -207,7 +215,7 @@ func (a *API) createSession(w http.ResponseWriter, r *http.Request) {
 	}
 	id, err := a.launchSession(r.Context(), body.WorkID, body.Task, body.AgentID, body.Chat, settings)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		writeLaunchErr(w, err)
 		return
 	}
 	writeJSON(w, http.StatusCreated, map[string]string{"session_id": id, "work_id": body.WorkID})
@@ -216,6 +224,9 @@ func (a *API) createSession(w http.ResponseWriter, r *http.Request) {
 // launchSession creates a session + launches a worker for it (warm pool, else a fresh Job),
 // wiring the trace context + per-pod token. Shared by createSession and eval runs.
 func (a *API) launchSession(ctx context.Context, workID, task, agentID string, chat bool, settings store.Settings) (string, error) {
+	if err := a.admitWorker(ctx, store.DefaultOrgID); err != nil {
+		return "", err
+	}
 	id, err := a.store.CreateSession(ctx, workID, task, agentID)
 	if err != nil {
 		return "", err

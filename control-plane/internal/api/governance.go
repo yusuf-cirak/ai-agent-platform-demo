@@ -39,6 +39,8 @@ func (a *API) setGovernance(w http.ResponseWriter, r *http.Request) {
 		GateAll        bool    `json:"gate_all"`
 		PermissionMode string  `json:"permission_mode"`
 		LoopPrompt     string  `json:"loop_prompt"`
+		MaxWorkers     int     `json:"max_workers"`
+		MaxLoops       int     `json:"max_loops"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&b); err != nil {
 		http.Error(w, "bad body", http.StatusBadRequest)
@@ -58,7 +60,11 @@ func (a *API) setGovernance(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "permission_mode must be one of auto|ask|readonly|plan", http.StatusBadRequest)
 		return
 	}
-	if err := a.store.SetSettings(r.Context(), store.DefaultOrgID, b.BudgetUSD, b.GateAll, b.PermissionMode, b.LoopPrompt); err != nil {
+	if b.MaxWorkers < 0 || b.MaxLoops < 0 {
+		http.Error(w, "max_workers/max_loops must be >= 0", http.StatusBadRequest)
+		return
+	}
+	if err := a.store.SetSettings(r.Context(), store.DefaultOrgID, b.BudgetUSD, b.GateAll, b.PermissionMode, b.LoopPrompt, b.MaxWorkers, b.MaxLoops); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}

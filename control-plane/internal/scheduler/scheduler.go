@@ -9,6 +9,7 @@ import (
 	"log"
 	"strings"
 	"sync"
+	"time"
 
 	"aapcp/internal/k8s"
 	"aapcp/internal/store"
@@ -29,6 +30,10 @@ type Store interface {
 	TaskForSession(ctx context.Context, sessionID string) (taskID, workID string, err error)
 	LoopCounts(ctx context.Context, workID string) (pending, running, done, failed int, err error)
 	IssueWorkerToken(ctx context.Context, loopID, podID, sessionID string) (string, error)
+	OrgActiveSessions(ctx context.Context, orgID string) (int, error)
+	ActiveSessions(ctx context.Context) (int, error)
+	GetSystemLimits(ctx context.Context) (store.SystemLimits, error)
+	RunningLoopIDs(ctx context.Context) ([]string, error)
 }
 
 type Scheduler struct {
@@ -72,7 +77,14 @@ func (sc *Scheduler) advance(ctx context.Context, workID string) {
 		return
 	}
 	settings, _ := sc.store.GetSettings(ctx, store.DefaultOrgID) // gate_all + loop prompt
+	sysLim, _ := sc.store.GetSystemLimits(ctx)
 	for _, t := range ready {
+		if !sc.workerSlotFree(ctx, settings, sysLim) {
+			// over the concurrent-worker cap: leave remaining tasks pending; the periodic
+			// re-advance (or the next task's completion) launches them when a slot frees.
+			log.Printf("scheduler %s: worker cap reached, deferring remaining ready tasks", workID)
+			break
+		}
 		task := t.Title
 		if sums, _ := sc.store.UpstreamSummaries(ctx, t.DependsOn); len(sums) > 0 {
 			task += "\n\nContext from prior tasks:\n- " + strings.Join(sums, "\n- ")
@@ -101,4 +113,43 @@ func (sc *Scheduler) advance(ctx context.Context, workID string) {
 		}
 		_ = sc.store.SetLoopStatus(ctx, workID, status)
 	}
+}
+
+// workerSlotFree reports whether launching one more task stays within the org + system
+// concurrent-session caps (0 = unlimited).
+func (sc *Scheduler) workerSlotFree(ctx context.Context, s store.Settings, sys store.SystemLimits) bool {
+	if s.MaxWorkers > 0 {
+		if n, _ := sc.store.OrgActiveSessions(ctx, store.DefaultOrgID); n >= s.MaxWorkers {
+			return false
+		}
+	}
+	if sys.MaxWorkers > 0 {
+		if n, _ := sc.store.ActiveSessions(ctx); n >= sys.MaxWorkers {
+			return false
+		}
+	}
+	return true
+}
+
+// StartReadvance re-advances every running loop on a timer so tasks deferred by the worker
+// cap launch once a slot frees (a cross-loop slot free wouldn't otherwise re-trigger them).
+func (sc *Scheduler) StartReadvance(ctx context.Context) {
+	go func() {
+		t := time.NewTicker(20 * time.Second)
+		defer t.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-t.C:
+				ids, err := sc.store.RunningLoopIDs(ctx)
+				if err != nil {
+					continue
+				}
+				for _, id := range ids {
+					sc.advance(ctx, id)
+				}
+			}
+		}
+	}()
 }

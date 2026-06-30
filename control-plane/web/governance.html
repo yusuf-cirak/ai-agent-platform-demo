@@ -35,7 +35,13 @@
     <div class="big"><span id="spend">$0</span> <span style="color:var(--mut);font-size:14px">/ <span id="budgetlbl">∞</span></span></div>
     <div class="bar"><i id="barfill" style="width:0%"></i></div>
     <div class="row" style="margin-top:12px">
-      <div style="flex:1"><label>Budget (USD, 0 = unlimited)</label><input id="budget" type="number" step="0.0001"></div>
+      <div style="flex:1"><label>Budget (USD, 0 = unlimited)</label><input id="budget" type="number" step="0.0001" min="0"></div>
+      <div style="flex:1"><label>Max concurrent workers (0 = unlimited)</label><input id="maxworkers" type="number" min="0" step="1"></div>
+      <div style="flex:1"><label>Max concurrent loops (0 = unlimited)</label><input id="maxloops" type="number" min="0" step="1"></div>
+    </div>
+    <div class="row" style="margin-top:12px">
+      <div style="flex:1"><label>System-wide max workers (all orgs, 0 = unlimited)</label><input id="sysworkers" type="number" min="0" step="1"></div>
+      <div style="flex:1"><label>System-wide max loops (all orgs, 0 = unlimited)</label><input id="sysloops" type="number" min="0" step="1"></div>
     </div>
     <div class="toggle" style="margin-top:12px"><input type="checkbox" id="gate"><label style="margin:0">Require human approval for every tool (gate_all)</label></div>
     <div style="margin-top:12px"><button id="save">Save policy</button> <span id="msg" style="color:var(--ok)"></span></div>
@@ -77,8 +83,11 @@ async function load(){
   const s=d.settings, spend=d.spend_usd||0;
   $("#spend").textContent="$"+spend.toFixed(4);
   $("#budget").value=s.budget_usd||0; $("#gate").checked=!!s.gate_all;
+  $("#maxworkers").value=s.max_workers||0; $("#maxloops").value=s.max_loops||0;
   $("#mode").value=s.permission_mode||"auto";
   $("#loopprompt").value=s.loop_prompt||"";
+  try{ const sl=await (await fetch("/system/limits")).json();
+    $("#sysworkers").value=sl.max_workers||0; $("#sysloops").value=sl.max_loops||0; }catch(e){}
   $("#rules").innerHTML=(d.rules||[]).map(r=>
     `<div style="padding:3px 0;border-bottom:1px solid #1c2128">
        <b style="color:${r.effect==='deny'?'var(--err)':r.effect==='allow'?'var(--ok)':'var(--warn)'}">${esc(r.effect)}</b>
@@ -94,7 +103,9 @@ async function load(){
 async function saveSettings(){
   await fetch("/governance",{method:"PUT",body:JSON.stringify({
     budget_usd:+$("#budget").value, gate_all:$("#gate").checked, permission_mode:$("#mode").value,
-    loop_prompt:$("#loopprompt").value})});
+    loop_prompt:$("#loopprompt").value, max_workers:+$("#maxworkers").value, max_loops:+$("#maxloops").value})});
+  await fetch("/system/limits",{method:"PUT",body:JSON.stringify({
+    max_workers:+$("#sysworkers").value, max_loops:+$("#sysloops").value})});
 }
 $("#saveloop").onclick=async()=>{ await saveSettings(); $("#loopmsg").textContent="saved"; setTimeout(()=>$("#loopmsg").textContent="",1500); };
 $("#save").onclick=async()=>{ await saveSettings(); $("#msg").textContent="saved"; setTimeout(()=>$("#msg").textContent="",1500); load(); };

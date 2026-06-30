@@ -18,6 +18,9 @@ func (a *API) launchResume(ctx context.Context, id string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	if err := a.admitWorker(ctx, store.DefaultOrgID); err != nil {
+		return "", err // a resumed session still occupies a worker slot
+	}
 	settings, _ := a.store.GetSettings(ctx, store.DefaultOrgID)
 	carrier := propagation.MapCarrier{}
 	otel.GetTextMapPropagator().Inject(ctx, carrier)
@@ -52,7 +55,7 @@ func (a *API) resumeSession(w http.ResponseWriter, r *http.Request) {
 	}
 	job, err := a.launchResume(r.Context(), id)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		writeLaunchErr(w, err)
 		return
 	}
 	writeJSON(w, http.StatusCreated, map[string]string{"resumed": id, "job": job})

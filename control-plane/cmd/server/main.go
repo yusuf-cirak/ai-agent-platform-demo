@@ -133,6 +133,7 @@ func main() {
 		reaper = launcher
 		apiLauncher = launcher
 		sched = scheduler.New(st, launcher)
+		sched.StartReadvance(ctx) // re-advance running loops so worker-cap-deferred tasks resume
 		log.Printf("k8s worker launch enabled (image=%s)", env("WORKER_IMAGE", "aap-worker:latest"))
 	}
 

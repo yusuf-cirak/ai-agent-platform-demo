@@ -11,6 +11,8 @@ type Settings struct {
 	GateAll        bool    `json:"gate_all"`        // legacy: require approval for every tool
 	PermissionMode string  `json:"permission_mode"` // auto | ask | readonly | plan
 	LoopPrompt     string  `json:"loop_prompt"`     // base loop system prompt (injected per container)
+	MaxWorkers     int     `json:"max_workers"`     // max concurrent running sessions for this org (0 = unlimited)
+	MaxLoops       int     `json:"max_loops"`       // max concurrent running loops for this org (0 = unlimited)
 }
 
 // DefaultLoopPrompt (Ralph-loop style) is the system-wide base loop prompt used
@@ -37,24 +39,77 @@ type PermRule struct {
 // GetSettings returns the org's governance settings (zero-value if unset).
 func (s *Store) GetSettings(ctx context.Context, orgID string) (Settings, error) {
 	var st Settings
-	err := s.pool.QueryRow(ctx, `SELECT budget_usd, gate_all, permission_mode, loop_prompt FROM org_settings WHERE org_id=$1`, orgID).
-		Scan(&st.BudgetUSD, &st.GateAll, &st.PermissionMode, &st.LoopPrompt)
+	err := s.pool.QueryRow(ctx, `SELECT budget_usd, gate_all, permission_mode, loop_prompt,
+		coalesce(max_workers,0), coalesce(max_loops,0) FROM org_settings WHERE org_id=$1`, orgID).
+		Scan(&st.BudgetUSD, &st.GateAll, &st.PermissionMode, &st.LoopPrompt, &st.MaxWorkers, &st.MaxLoops)
 	if err != nil {
 		return Settings{PermissionMode: "auto"}, nil // no row -> defaults
 	}
 	return st, nil
 }
 
-func (s *Store) SetSettings(ctx context.Context, orgID string, budget float64, gateAll bool, mode, loopPrompt string) error {
+func (s *Store) SetSettings(ctx context.Context, orgID string, budget float64, gateAll bool, mode, loopPrompt string, maxWorkers, maxLoops int) error {
 	if mode == "" {
 		mode = "auto"
 	}
 	_, err := s.pool.Exec(ctx, `
-		INSERT INTO org_settings (org_id, budget_usd, gate_all, permission_mode, loop_prompt, updated_at)
-		VALUES ($1,$2,$3,$4,$5, now())
-		ON CONFLICT (org_id) DO UPDATE SET budget_usd=$2, gate_all=$3, permission_mode=$4, loop_prompt=$5, updated_at=now()`,
-		orgID, budget, gateAll, mode, loopPrompt)
+		INSERT INTO org_settings (org_id, budget_usd, gate_all, permission_mode, loop_prompt, max_workers, max_loops, updated_at)
+		VALUES ($1,$2,$3,$4,$5,$6,$7, now())
+		ON CONFLICT (org_id) DO UPDATE SET budget_usd=$2, gate_all=$3, permission_mode=$4, loop_prompt=$5,
+			max_workers=$6, max_loops=$7, updated_at=now()`,
+		orgID, budget, gateAll, mode, loopPrompt, maxWorkers, maxLoops)
 	return err
+}
+
+// --- concurrency limits (per-org + system-wide), DB-configured, enforced at launch ---
+
+// SystemLimits caps concurrency across ALL orgs (0 = unlimited). Single row, id=1.
+type SystemLimits struct {
+	MaxWorkers int `json:"max_workers"`
+	MaxLoops   int `json:"max_loops"`
+}
+
+func (s *Store) GetSystemLimits(ctx context.Context) (SystemLimits, error) {
+	var l SystemLimits
+	err := s.pool.QueryRow(ctx, `SELECT coalesce(max_workers,0), coalesce(max_loops,0) FROM system_limits WHERE id=1`).
+		Scan(&l.MaxWorkers, &l.MaxLoops)
+	if err != nil {
+		return SystemLimits{}, nil // no row -> unlimited
+	}
+	return l, nil
+}
+
+func (s *Store) SetSystemLimits(ctx context.Context, maxWorkers, maxLoops int) error {
+	_, err := s.pool.Exec(ctx, `
+		INSERT INTO system_limits (id, max_workers, max_loops) VALUES (1,$1,$2)
+		ON CONFLICT (id) DO UPDATE SET max_workers=$1, max_loops=$2`, maxWorkers, maxLoops)
+	return err
+}
+
+// OrgActiveSessions / ActiveSessions count sessions that occupy a worker (pending|running).
+func (s *Store) OrgActiveSessions(ctx context.Context, orgID string) (int, error) {
+	var n int
+	err := s.pool.QueryRow(ctx, `SELECT count(*) FROM sessions WHERE org_id=$1 AND status IN ('pending','running')`, orgID).Scan(&n)
+	return n, err
+}
+
+func (s *Store) ActiveSessions(ctx context.Context) (int, error) {
+	var n int
+	err := s.pool.QueryRow(ctx, `SELECT count(*) FROM sessions WHERE status IN ('pending','running')`).Scan(&n)
+	return n, err
+}
+
+// OrgActiveLoops / ActiveLoops count loops currently running.
+func (s *Store) OrgActiveLoops(ctx context.Context, orgID string) (int, error) {
+	var n int
+	err := s.pool.QueryRow(ctx, `SELECT count(*) FROM loops WHERE org_id=$1 AND status='running'`, orgID).Scan(&n)
+	return n, err
+}
+
+func (s *Store) ActiveLoops(ctx context.Context) (int, error) {
+	var n int
+	err := s.pool.QueryRow(ctx, `SELECT count(*) FROM loops WHERE status='running'`).Scan(&n)
+	return n, err
 }
 
 // EffectiveMode bridges the legacy gate_all toggle to a mode.

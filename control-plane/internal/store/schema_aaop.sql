@@ -159,6 +159,15 @@ CREATE TABLE IF NOT EXISTS org_settings (
 -- permission mode + rules (Claude-Code-style tool gating)
 ALTER TABLE org_settings ADD COLUMN IF NOT EXISTS permission_mode TEXT NOT NULL DEFAULT 'auto';
 ALTER TABLE org_settings ADD COLUMN IF NOT EXISTS loop_prompt TEXT NOT NULL DEFAULT '';
+ALTER TABLE org_settings ADD COLUMN IF NOT EXISTS max_workers INT NOT NULL DEFAULT 0; -- per-org concurrent sessions (0=unlimited)
+ALTER TABLE org_settings ADD COLUMN IF NOT EXISTS max_loops   INT NOT NULL DEFAULT 0; -- per-org concurrent loops (0=unlimited)
+
+-- system-wide concurrency caps (single row, all orgs). DB-configured, enforced at launch.
+CREATE TABLE IF NOT EXISTS system_limits (
+    id          INT PRIMARY KEY DEFAULT 1,
+    max_workers INT NOT NULL DEFAULT 0,
+    max_loops   INT NOT NULL DEFAULT 0
+);
 CREATE TABLE IF NOT EXISTS permission_rules (
     id         UUID PRIMARY KEY,
     org_id     UUID NOT NULL REFERENCES organizations(id),
