@@ -180,6 +180,26 @@ def _suspend_wait(emitter: Emitter, control: ControlChannel, injected: list[str]
     return "suspend"
 
 
+def _make_summarizer(client, model):
+    """A summarizer for context.fit(): compress dropped middle messages into a recap via the
+    LLM, so a long run keeps key facts instead of hard-truncating them."""
+    def summarize(old: list[dict]) -> str:
+        convo = "\n".join(f"{m.get('role')}: {str(m.get('content') or '')[:600]}" for m in old)
+        try:
+            out = complete(client, model, [
+                {"role": "system", "content": "Compress the earlier conversation into a compact "
+                 "factual recap: key decisions, facts, tool results, and any open threads. One short "
+                 "paragraph, no preamble."},
+                {"role": "user", "content": convo}], None)
+            text = (out.get("content") or "").strip()
+            if text:
+                return "[Earlier conversation, summarized]\n" + text
+        except Exception:  # noqa: BLE001 — compaction is best-effort; fall back to a plain note
+            pass
+        return f"[{len(old)} earlier messages omitted to fit the context window]"
+    return summarize
+
+
 def _usage(resp) -> dict:
     u = getattr(resp, "usage", None)
     if not u:
@@ -241,6 +261,10 @@ def _run_agentic(task, emitter, control, injected, *, system_prompt, model, tool
     if not resume:
         emitter.emit(EventType.PLAN_CREATED, {"model": model, "tools": offered})
 
+    # LLM compaction: when the window overflows, summarize the dropped middle via the proxy
+    # instead of hard-truncating it (real client only; mock keeps plain truncation).
+    summarize = _make_summarizer(client, model) if client is not None else None
+
     for turn in range(max_turns):
         _drain(emitter, control, injected, poll_interval)
         if step_delay:
@@ -249,7 +273,7 @@ def _run_agentic(task, emitter, control, injected, *, system_prompt, model, tool
         while injected:  # a human-injected message becomes a user turn
             messages.append({"role": "user", "content": injected.pop(0)})
 
-        sent = ctxmgr.fit(messages, context_tokens)  # budget the context window
+        sent = ctxmgr.fit(messages, context_tokens, summarizer=summarize)  # budget + LLM-compact
         on_delta = _stream_emitter(emitter, turn)     # throttled StreamDelta -> live view
         try:
             with otel.span("llm.chat", **{"llm.model": model, "llm.turn": turn, "ctx.msgs": len(sent)}) as sp:

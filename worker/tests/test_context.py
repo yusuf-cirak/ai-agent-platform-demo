@@ -57,6 +57,25 @@ def test_under_budget_untouched():
     assert fit(msgs, max_tokens=10000) is msgs
 
 
+def test_compaction_summarizes_dropped_middle():
+    system = {"role": "system", "content": "SYS"}
+    middle = [{"role": "user", "content": "X" * 4000} for _ in range(20)]
+    last = {"role": "user", "content": "LAST question"}
+    seen = {"n": 0}
+
+    def summarize(old):
+        seen["n"] = len(old)
+        return "RECAP of %d msgs" % len(old)
+
+    out = fit([system] + middle + [last], max_tokens=2000, summarizer=summarize)
+    joined = " ".join(str(m.get("content")) for m in out)
+    assert seen["n"] > 0                       # summarizer ran on the dropped middle
+    assert "RECAP of" in joined                # its recap was injected
+    assert out[0] is system                    # system kept
+    assert "LAST question" in joined           # recency kept
+    assert est_tokens(out) <= 2000
+
+
 if __name__ == "__main__":
     for fn in [v for k, v in sorted(globals().items()) if k.startswith("test_")]:
         fn()
