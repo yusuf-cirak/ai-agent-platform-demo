@@ -102,14 +102,15 @@ def main() -> int:
             # Bound skills: append each skill's prompt + materialize its scripts into the workspace.
             from . import exectools
             ws_root = os.path.realpath(exectools.WORKSPACE)
+            skill_env: dict[str, str] = {}
             for sk in cfg.skills:
                 if sk.prompt:
                     system_prompt = (system_prompt + "\n\n" if system_prompt else "") + sk.prompt
-                # skill env (secrets already resolved CP-side) -> process env so the skill's
-                # bash/file tools inherit it (e.g. GITHUB_TOKEN for a git skill).
-                for k, v in dict(sk.env).items():
-                    if v:
-                        os.environ[str(k)] = str(v)
+                skill_env.update(dict(sk.env))  # secrets already resolved CP-side
+            if skill_env:
+                # scoped for the bash tool ONLY (name-allowlisted) — never mutate our os.environ.
+                from .exectools import set_skill_env
+                set_skill_env(skill_env)
                 for path, content in sk.scripts.items():
                     try:
                         # Reject absolute paths / .. escapes, then confirm containment.
