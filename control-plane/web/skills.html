@@ -36,6 +36,8 @@
     <input id="spath" placeholder="scripts/setup.sh">
     <label>Script content</label>
     <textarea id="scontent" placeholder="#!/bin/sh&#10;..."></textarea>
+    <label>Env (KEY=value per line — value may be <code>{{secret:name}}</code>)</label>
+    <textarea id="env" placeholder="GITHUB_TOKEN={{secret:github_token}}&#10;REGION=eu-west-1"></textarea>
     <div style="margin-top:10px"><button id="create">Create skill</button> <span id="msg" style="color:var(--ok)"></span></div>
   </div>
   <div class="card">
@@ -59,8 +61,9 @@ $("#create").onclick=async()=>{
   const name=$("#name").value.trim(); if(!name) return;
   const scripts={}; const p=$("#spath").value.trim();
   if(p) scripts[p]=$("#scontent").value;
-  await fetch("/skills",{method:"POST",body:JSON.stringify({name,prompt:$("#prompt").value,scripts})});
-  $("#name").value="";$("#prompt").value="";$("#spath").value="";$("#scontent").value="";
+  const env={}; $("#env").value.split("\n").forEach(l=>{const i=l.indexOf("="); if(i>0) env[l.slice(0,i).trim()]=l.slice(i+1).trim();});
+  await fetch("/skills",{method:"POST",body:JSON.stringify({name,prompt:$("#prompt").value,scripts,env})});
+  $("#name").value="";$("#prompt").value="";$("#spath").value="";$("#scontent").value="";$("#env").value="";
   $("#msg").textContent="created"; setTimeout(()=>$("#msg").textContent="",1500); load();
 };
 load();

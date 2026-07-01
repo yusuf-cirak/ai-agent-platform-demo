@@ -67,6 +67,7 @@ CREATE TABLE IF NOT EXISTS skills (
     is_system  BOOLEAN NOT NULL DEFAULT false,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+ALTER TABLE skills ADD COLUMN IF NOT EXISTS env JSONB NOT NULL DEFAULT '{}'; -- env vars (values may be {{secret:name}})
 CREATE TABLE IF NOT EXISTS agent_skills (
     agent_id UUID NOT NULL REFERENCES agents(id) ON DELETE CASCADE,
     skill_id UUID NOT NULL REFERENCES skills(id) ON DELETE CASCADE,

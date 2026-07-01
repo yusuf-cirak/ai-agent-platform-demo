@@ -105,6 +105,11 @@ def main() -> int:
             for sk in cfg.skills:
                 if sk.prompt:
                     system_prompt = (system_prompt + "\n\n" if system_prompt else "") + sk.prompt
+                # skill env (secrets already resolved CP-side) -> process env so the skill's
+                # bash/file tools inherit it (e.g. GITHUB_TOKEN for a git skill).
+                for k, v in dict(sk.env).items():
+                    if v:
+                        os.environ[str(k)] = str(v)
                 for path, content in sk.scripts.items():
                     try:
                         # Reject absolute paths / .. escapes, then confirm containment.

@@ -21,12 +21,13 @@ func (a *API) createSkill(w http.ResponseWriter, r *http.Request) {
 		Name    string            `json:"name"`
 		Prompt  string            `json:"prompt"`
 		Scripts map[string]string `json:"scripts"`
+		Env     map[string]string `json:"env"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&b); err != nil || b.Name == "" {
 		http.Error(w, "name required", http.StatusBadRequest)
 		return
 	}
-	id, err := a.store.CreateSkill(r.Context(), store.DefaultOrgID, b.Name, b.Prompt, b.Scripts, false)
+	id, err := a.store.CreateSkill(r.Context(), store.DefaultOrgID, b.Name, b.Prompt, b.Scripts, b.Env, false)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return

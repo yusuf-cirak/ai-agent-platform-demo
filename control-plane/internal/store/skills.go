@@ -15,6 +15,7 @@ type Skill struct {
 	Name     string            `json:"name"`
 	Prompt   string            `json:"prompt"`
 	Scripts  map[string]string `json:"scripts"` // path -> content
+	Env      map[string]string `json:"env"`     // env vars (values may be {{secret:name}})
 	IsSystem bool              `json:"is_system"`
 }
 
@@ -23,23 +24,28 @@ type SkillRef struct {
 	Name    string            `json:"name"`
 	Prompt  string            `json:"prompt"`
 	Scripts map[string]string `json:"scripts"`
+	Env     map[string]string `json:"env"`
 }
 
-func (s *Store) CreateSkill(ctx context.Context, orgID, name, prompt string, scripts map[string]string, isSystem bool) (string, error) {
+func (s *Store) CreateSkill(ctx context.Context, orgID, name, prompt string, scripts, env map[string]string, isSystem bool) (string, error) {
 	if scripts == nil {
 		scripts = map[string]string{}
 	}
+	if env == nil {
+		env = map[string]string{}
+	}
 	sc, _ := json.Marshal(scripts)
+	ev, _ := json.Marshal(env)
 	id := uuid.NewString()
 	_, err := s.pool.Exec(ctx,
-		`INSERT INTO skills (id, org_id, name, prompt, scripts, is_system) VALUES ($1,$2,$3,$4,$5,$6)`,
-		id, orgID, name, prompt, sc, isSystem)
+		`INSERT INTO skills (id, org_id, name, prompt, scripts, env, is_system) VALUES ($1,$2,$3,$4,$5,$6,$7)`,
+		id, orgID, name, prompt, sc, ev, isSystem)
 	return id, err
 }
 
 func (s *Store) ListSkills(ctx context.Context, orgID string) ([]Skill, error) {
 	rows, err := s.pool.Query(ctx,
-		`SELECT id, org_id, name, prompt, scripts, is_system FROM skills WHERE org_id=$1 ORDER BY is_system DESC, name`, orgID)
+		`SELECT id, org_id, name, prompt, scripts, env, is_system FROM skills WHERE org_id=$1 ORDER BY is_system DESC, name`, orgID)
 	if err != nil {
 		return nil, err
 	}
@@ -47,11 +53,12 @@ func (s *Store) ListSkills(ctx context.Context, orgID string) ([]Skill, error) {
 	out := []Skill{}
 	for rows.Next() {
 		var sk Skill
-		var raw []byte
-		if err := rows.Scan(&sk.ID, &sk.OrgID, &sk.Name, &sk.Prompt, &raw, &sk.IsSystem); err != nil {
+		var raw, envRaw []byte
+		if err := rows.Scan(&sk.ID, &sk.OrgID, &sk.Name, &sk.Prompt, &raw, &envRaw, &sk.IsSystem); err != nil {
 			return nil, err
 		}
 		_ = json.Unmarshal(raw, &sk.Scripts)
+		_ = json.Unmarshal(envRaw, &sk.Env)
 		out = append(out, sk)
 	}
 	return out, rows.Err()
@@ -69,7 +76,7 @@ func (s *Store) SetAgentSkills(ctx context.Context, agentID string, skillIDs []s
 // agentSkills resolves the skills bound to an agent (called from GetAgent).
 func (s *Store) agentSkills(ctx context.Context, agentID string) ([]SkillRef, error) {
 	rows, err := s.pool.Query(ctx,
-		`SELECT sk.name, sk.prompt, sk.scripts FROM agent_skills a
+		`SELECT sk.name, sk.prompt, sk.scripts, sk.env FROM agent_skills a
 		   JOIN skills sk ON sk.id = a.skill_id WHERE a.agent_id=$1 ORDER BY sk.name`, agentID)
 	if err != nil {
 		return nil, err
@@ -78,11 +85,12 @@ func (s *Store) agentSkills(ctx context.Context, agentID string) ([]SkillRef, er
 	out := []SkillRef{}
 	for rows.Next() {
 		var r SkillRef
-		var raw []byte
-		if err := rows.Scan(&r.Name, &r.Prompt, &raw); err != nil {
+		var raw, envRaw []byte
+		if err := rows.Scan(&r.Name, &r.Prompt, &raw, &envRaw); err != nil {
 			return nil, err
 		}
 		_ = json.Unmarshal(raw, &r.Scripts)
+		_ = json.Unmarshal(envRaw, &r.Env)
 		out = append(out, r)
 	}
 	return out, rows.Err()

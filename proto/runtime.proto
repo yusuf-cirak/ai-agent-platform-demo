@@ -74,6 +74,7 @@ message Skill {
   string name   = 1;
   string prompt = 2;
   map<string, string> scripts = 3;  // path -> content, written into the workspace at startup
+  map<string, string> env     = 4;  // env vars (secrets resolved CP-side) for the skill's scripts
 }
 
 message SearchKnowledgeRequest {
