@@ -36,9 +36,10 @@ def _parse(body: str, ctype: str) -> dict:
 
 
 class MCPClient:
-    def __init__(self, name: str, url: str) -> None:
+    def __init__(self, name: str, url: str, headers: dict | None = None) -> None:
         self.name = name
         self.url = url
+        self._auth = dict(headers or {})  # resolved auth headers (e.g. Authorization)
         self.session_id: str | None = None
         self._id = 0
 
@@ -50,6 +51,7 @@ class MCPClient:
         if params is not None:
             payload["params"] = params
         headers = {"Content-Type": "application/json", "Accept": "application/json, text/event-stream"}
+        headers.update(self._auth)  # resolved auth (Authorization etc.)
         if self.session_id:
             headers["Mcp-Session-Id"] = self.session_id
         # SSRF: a stored MCP URL must not reach internal/loopback/metadata targets by default.

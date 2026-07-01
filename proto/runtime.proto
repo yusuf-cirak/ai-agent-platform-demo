@@ -53,9 +53,10 @@ message PermConfig {
 message GetAgentRequest { string agent_id = 1; }
 
 message McpServer {
-  string name      = 1;
-  string url       = 2;
-  string transport = 3;  // http (Streamable HTTP) for now
+  string name              = 1;
+  string url               = 2;
+  string transport         = 3;  // http (Streamable HTTP) for now
+  map<string, string> headers = 4;  // resolved auth headers (decrypted CP-side)
 }
 
 message AgentConfig {

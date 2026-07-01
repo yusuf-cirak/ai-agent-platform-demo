@@ -67,7 +67,8 @@ type Store interface {
 	DeleteFile(ctx context.Context, kbID, path string) error
 	ListSessionsEnriched(ctx context.Context, orgID string, limit int) ([]store.SessionRow, error)
 	// mcp
-	CreateMCPServer(ctx context.Context, orgID, name, url, transport string) (string, error)
+	CreateMCPServer(ctx context.Context, orgID, name, url, transport string, headers map[string]string) (string, error)
+	MCPAuth(ctx context.Context, id string) (map[string]string, error)
 	ListMCPServers(ctx context.Context, orgID string) ([]store.MCPServer, error)
 	SetAgentMCP(ctx context.Context, agentID string, mcpIDs []string) error
 	// skills
@@ -178,6 +179,7 @@ func (a *API) Routes() *http.ServeMux {
 	mux.HandleFunc("POST /kb/search", a.searchKB)
 	mux.HandleFunc("GET /mcp", a.listMCP)
 	mux.HandleFunc("POST /mcp", a.createMCP)
+	mux.HandleFunc("GET /mcp/catalog", a.mcpCatalogHandler)
 	mux.HandleFunc("GET /skills", a.listSkills)
 	mux.HandleFunc("POST /skills", a.createSkill)
 	mux.HandleFunc("DELETE /skills/{id}", a.deleteSkill)

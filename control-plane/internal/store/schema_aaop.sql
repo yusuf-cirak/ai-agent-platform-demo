@@ -88,9 +88,10 @@ CREATE TABLE IF NOT EXISTS mcp_servers (
     name       TEXT NOT NULL,
     url        TEXT NOT NULL,
     transport  TEXT NOT NULL DEFAULT 'http',      -- http | stdio | sse
-    auth       JSONB NOT NULL DEFAULT '{}',
+    auth       JSONB NOT NULL DEFAULT '{}',        -- legacy/unused (plaintext); use auth_enc
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+ALTER TABLE mcp_servers ADD COLUMN IF NOT EXISTS auth_enc TEXT NOT NULL DEFAULT ''; -- AES-GCM(headers JSON)
 
 -- knowledge
 CREATE TABLE IF NOT EXISTS knowledge_bases (

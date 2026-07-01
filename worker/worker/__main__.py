@@ -91,7 +91,7 @@ def main() -> int:
             from .mcp import MCPClient
             for m in cfg.mcp_servers:
                 try:
-                    mc = MCPClient(m.name, m.url)
+                    mc = MCPClient(m.name, m.url, headers=dict(m.headers))
                     mc.initialize()
                     for t in mc.list_tools():
                         key = f"mcp_{m.name}_{t['name']}"

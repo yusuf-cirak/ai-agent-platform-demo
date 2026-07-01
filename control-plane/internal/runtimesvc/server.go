@@ -33,6 +33,7 @@ type Store interface {
 	SetStatus(ctx context.Context, sessionID, status string) error
 	StoreMemory(ctx context.Context, sessionID, content string, embedding []float64) error
 	GetAgent(ctx context.Context, id string) (*store.Agent, error)
+	MCPAuth(ctx context.Context, id string) (map[string]string, error)
 	SearchKnowledge(ctx context.Context, kbIDs []string, embedding []float64, k int) ([]store.KHit, error)
 	RecallMemory(ctx context.Context, agentID, orgID string, embedding []float64, k int) ([]store.MemoryHit, error)
 	AgentForWorkerToken(ctx context.Context, token string) (agentID, orgID string, err error)
@@ -120,7 +121,8 @@ func (s *Server) GetAgent(ctx context.Context, req *pb.GetAgentRequest) (*pb.Age
 		Tools: a.Tools, Knowledge: a.Knowledge,
 	}
 	for _, m := range a.MCPServers {
-		cfg.McpServers = append(cfg.McpServers, &pb.McpServer{Name: m.Name, Url: m.URL, Transport: m.Transport})
+		headers, _ := s.store.MCPAuth(ctx, m.ID) // decrypt CP-side; travels the secure gRPC channel
+		cfg.McpServers = append(cfg.McpServers, &pb.McpServer{Name: m.Name, Url: m.URL, Transport: m.Transport, Headers: headers})
 	}
 	for _, sk := range a.Skills {
 		cfg.Skills = append(cfg.Skills, &pb.Skill{Name: sk.Name, Prompt: sk.Prompt, Scripts: sk.Scripts})
