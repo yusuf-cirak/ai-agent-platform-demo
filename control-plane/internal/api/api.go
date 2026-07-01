@@ -69,6 +69,9 @@ type Store interface {
 	// mcp
 	CreateMCPServer(ctx context.Context, orgID, name, url, transport string, headers map[string]string) (string, error)
 	MCPAuth(ctx context.Context, id string) (map[string]string, error)
+	CreateSecret(ctx context.Context, orgID, name, kind, value string) (string, error)
+	ListSecrets(ctx context.Context, orgID string) ([]store.Secret, error)
+	DeleteSecret(ctx context.Context, id string) error
 	ListMCPServers(ctx context.Context, orgID string) ([]store.MCPServer, error)
 	SetAgentMCP(ctx context.Context, agentID string, mcpIDs []string) error
 	// skills
@@ -180,6 +183,9 @@ func (a *API) Routes() *http.ServeMux {
 	mux.HandleFunc("GET /mcp", a.listMCP)
 	mux.HandleFunc("POST /mcp", a.createMCP)
 	mux.HandleFunc("GET /mcp/catalog", a.mcpCatalogHandler)
+	mux.HandleFunc("GET /secrets", a.listSecrets)
+	mux.HandleFunc("POST /secrets", a.createSecret)
+	mux.HandleFunc("DELETE /secrets/{id}", a.deleteSecret)
 	mux.HandleFunc("GET /skills", a.listSkills)
 	mux.HandleFunc("POST /skills", a.createSkill)
 	mux.HandleFunc("DELETE /skills/{id}", a.deleteSkill)

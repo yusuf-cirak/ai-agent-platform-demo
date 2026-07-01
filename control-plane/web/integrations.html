@@ -26,8 +26,8 @@
 </head>
 <body>
   <div style="margin-bottom:8px"><h1>🔌 Integrations</h1> &nbsp;
-    <a href="/">live</a><a href="/agents.html">agents</a><a href="/dashboard.html">dashboard</a><a href="/reports.html">reports</a></div>
-  <p style="color:var(--mut);font-size:12px">Connect remote MCP servers. Secrets are encrypted at rest and never shown again. Bind them to agents on the Agents page.</p>
+    <a href="/">live</a><a href="/agents.html">agents</a><a href="/dashboard.html">dashboard</a><a href="/reports.html">reports</a><a href="/secrets.html">secrets</a></div>
+  <p style="color:var(--mut);font-size:12px">Connect remote MCP servers. Secrets are encrypted at rest and never shown again — a header value can reference a stored secret, e.g. <code>Bearer {{secret:github_token}}</code> (manage at <a href="/secrets.html">secrets</a>). Bind servers to agents on the Agents page.</p>
 
   <h2>Catalog</h2>
   <div class="cards" id="catalog"></div>

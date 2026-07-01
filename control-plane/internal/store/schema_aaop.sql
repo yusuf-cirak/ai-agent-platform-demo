@@ -93,6 +93,18 @@ CREATE TABLE IF NOT EXISTS mcp_servers (
 );
 ALTER TABLE mcp_servers ADD COLUMN IF NOT EXISTS auth_enc TEXT NOT NULL DEFAULT ''; -- AES-GCM(headers JSON)
 
+-- secrets vault (C2): named, encrypted values referenced as {{secret:name}} + resolved server-side.
+CREATE TABLE IF NOT EXISTS secrets (
+    id         UUID PRIMARY KEY,
+    org_id     UUID NOT NULL REFERENCES organizations(id),
+    name       TEXT NOT NULL,
+    kind       TEXT NOT NULL DEFAULT 'generic',
+    value_enc  TEXT NOT NULL DEFAULT '',           -- AES-GCM(value); never returned to clients
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    UNIQUE (org_id, name)
+);
+
 -- knowledge
 CREATE TABLE IF NOT EXISTS knowledge_bases (
     id         UUID PRIMARY KEY,
