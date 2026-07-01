@@ -119,6 +119,20 @@ CREATE TABLE IF NOT EXISTS secret_access (
 );
 CREATE INDEX IF NOT EXISTS secret_access_name_idx ON secret_access (org_id, name, at DESC);
 
+-- OAuth connections: a provider authorized once; tokens encrypted, access minted/refreshed
+-- on use and referenced as {{oauth:provider}}.
+CREATE TABLE IF NOT EXISTS oauth_connections (
+    id           UUID PRIMARY KEY,
+    org_id       UUID NOT NULL REFERENCES organizations(id),
+    provider     TEXT NOT NULL,
+    access_enc   TEXT NOT NULL DEFAULT '',
+    refresh_enc  TEXT NOT NULL DEFAULT '',
+    expires_at   TIMESTAMPTZ,
+    scope        TEXT NOT NULL DEFAULT '',
+    connected_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    UNIQUE (org_id, provider)
+);
+
 -- knowledge
 CREATE TABLE IF NOT EXISTS knowledge_bases (
     id         UUID PRIMARY KEY,

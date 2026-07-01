@@ -73,6 +73,9 @@ type Store interface {
 	ListSecrets(ctx context.Context, orgID string) ([]store.Secret, error)
 	DeleteSecret(ctx context.Context, id string) error
 	SecretAccessLog(ctx context.Context, orgID, name string, limit int) ([]store.SecretAccess, error)
+	ExchangeAndStore(ctx context.Context, orgID, provider, code string) error
+	ListOAuthConnections(ctx context.Context, orgID string) ([]store.OAuthConnection, error)
+	DeleteOAuthConnection(ctx context.Context, orgID, provider string) error
 	ListMCPServers(ctx context.Context, orgID string) ([]store.MCPServer, error)
 	SetAgentMCP(ctx context.Context, agentID string, mcpIDs []string) error
 	// skills
@@ -188,6 +191,11 @@ func (a *API) Routes() *http.ServeMux {
 	mux.HandleFunc("POST /secrets", a.createSecret)
 	mux.HandleFunc("GET /secrets/access", a.secretAccessLog)
 	mux.HandleFunc("DELETE /secrets/{id}", a.deleteSecret)
+	mux.HandleFunc("GET /oauth/providers", a.oauthProviders)
+	mux.HandleFunc("GET /oauth/connections", a.oauthConnections)
+	mux.HandleFunc("GET /oauth/{provider}/connect", a.oauthConnect)
+	mux.HandleFunc("GET /oauth/{provider}/callback", a.oauthCallback)
+	mux.HandleFunc("DELETE /oauth/{provider}", a.oauthDisconnect)
 	mux.HandleFunc("GET /skills", a.listSkills)
 	mux.HandleFunc("POST /skills", a.createSkill)
 	mux.HandleFunc("DELETE /skills/{id}", a.deleteSkill)

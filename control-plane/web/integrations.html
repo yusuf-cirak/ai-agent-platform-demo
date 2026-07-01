@@ -29,7 +29,11 @@
     <a href="/">live</a><a href="/agents.html">agents</a><a href="/dashboard.html">dashboard</a><a href="/reports.html">reports</a><a href="/secrets.html">secrets</a></div>
   <p style="color:var(--mut);font-size:12px">Connect remote MCP servers. Secrets are encrypted at rest and never shown again — a header value can reference a stored secret, e.g. <code>Bearer {{secret:github_token}}</code> (manage at <a href="/secrets.html">secrets</a>). Bind servers to agents on the Agents page.</p>
 
-  <h2>Catalog</h2>
+  <h2>OAuth connections</h2>
+  <div class="cards" id="oauth"></div>
+  <p style="color:var(--mut);font-size:12px">Reference a connected provider's live access token anywhere as <code>{{oauth:github}}</code> — refreshed automatically.</p>
+
+  <h2>Catalog (token-based MCP)</h2>
   <div class="cards" id="catalog"></div>
 
   <h2>Connected</h2>
@@ -46,7 +50,21 @@
 const $=s=>document.querySelector(s), esc=s=>(s||"").replace(/[<>&"']/g,c=>({"<":"&lt;",">":"&gt;","&":"&amp;",'"':'&quot;',"'":'&#39;'}[c]));
 let catalog=[], current=null;
 
+async function loadOAuth(){
+  const provs=await (await fetch("/oauth/providers")).json();
+  $("#oauth").innerHTML=(provs||[]).map(p=>{
+    const state=p.connected?'<span style="color:var(--ok)">✓ connected</span>'
+      :(p.configured?'<button class="pr">Connect</button>':'<span style="color:var(--mut);font-size:11px">not configured</span>');
+    return `<div class="card" data-op="${esc(p.key)}" data-conn="${p.connected?1:0}" data-cfg="${p.configured?1:0}">
+      <div class="ic">${esc(p.icon)}</div><div class="nm">${esc(p.name)}</div><div style="margin-top:6px">${state}</div></div>`;
+  }).join("");
+  document.querySelectorAll("[data-op]").forEach(c=>c.onclick=()=>{
+    if(c.dataset.conn==="1"){ if(confirm("Disconnect "+c.dataset.op+"?")){ fetch("/oauth/"+c.dataset.op,{method:"DELETE"}).then(loadOAuth); } }
+    else if(c.dataset.cfg==="1"){ location.href="/oauth/"+c.dataset.op+"/connect"; }
+  });
+}
 async function load(){
+  loadOAuth();
   catalog=await (await fetch("/mcp/catalog")).json();
   $("#catalog").innerHTML=catalog.map(e=>
     `<div class="card" data-k="${esc(e.key)}"><div class="ic">${esc(e.icon)}</div><div class="nm">${esc(e.name)}</div></div>`).join("")

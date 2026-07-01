@@ -70,40 +70,51 @@ func (s *Store) GetSecretValue(ctx context.Context, orgID, name string) (string,
 	return v, true
 }
 
-var secretRef = regexp.MustCompile(`\{\{\s*secret:([A-Za-z0-9_.-]+)\s*\}\}`)
+var refRe = regexp.MustCompile(`\{\{\s*(secret|oauth):([A-Za-z0-9_.-]+)\s*\}\}`)
 
-// resolveRefs replaces every {{secret:name}} with lookup(name) (empty when unknown). Pure —
-// unit-testable without a DB.
-func resolveRefs(text string, lookup func(name string) (string, bool)) string {
-	if text == "" || !secretRef.MatchString(text) {
+// resolveRefs replaces every {{secret:name}} / {{oauth:provider}} with lookup(kind,name)
+// (empty when unknown). Pure — unit-testable without a DB.
+func resolveRefs(text string, lookup func(kind, name string) (string, bool)) string {
+	if text == "" || !refRe.MatchString(text) {
 		return text
 	}
-	return secretRef.ReplaceAllStringFunc(text, func(m string) string {
-		name := secretRef.FindStringSubmatch(m)[1]
-		if v, ok := lookup(name); ok {
+	return refRe.ReplaceAllStringFunc(text, func(m string) string {
+		g := refRe.FindStringSubmatch(m)
+		if v, ok := lookup(g[1], g[2]); ok {
 			return v
 		}
 		return ""
 	})
 }
 
-// ResolveSecrets replaces every {{secret:name}} in text with the org's decrypted value
+func (s *Store) lookupRef(ctx context.Context, orgID, kind, name string) (string, bool) {
+	if kind == "oauth" {
+		return s.OAuthAccessToken(ctx, orgID, name)
+	}
+	return s.GetSecretValue(ctx, orgID, name)
+}
+
+// ResolveSecrets replaces {{secret:name}} / {{oauth:provider}} refs with their live values
 // (server-side, just before it reaches the worker). Unknown refs -> empty string.
 func (s *Store) ResolveSecrets(ctx context.Context, orgID, text string) string {
-	return resolveRefs(text, func(name string) (string, bool) {
-		return s.GetSecretValue(ctx, orgID, name)
+	return resolveRefs(text, func(kind, name string) (string, bool) {
+		return s.lookupRef(ctx, orgID, kind, name)
 	})
 }
 
 // ResolveSecretsAudited is ResolveSecrets that also records a secret_access row for every
-// {{secret:name}} it resolves (hit or miss) — the per-use audit trail.
+// ref it resolves (hit or miss) — the per-use audit trail.
 func (s *Store) ResolveSecretsAudited(ctx context.Context, orgID, agentID, sessionID, text string) string {
-	return resolveRefs(text, func(name string) (string, bool) {
-		v, ok := s.GetSecretValue(ctx, orgID, name)
+	return resolveRefs(text, func(kind, name string) (string, bool) {
+		v, ok := s.lookupRef(ctx, orgID, kind, name)
+		auditName := name
+		if kind == "oauth" {
+			auditName = "oauth:" + name
+		}
 		_, _ = s.pool.Exec(ctx, `
 			INSERT INTO secret_access (secret_id, org_id, name, agent_id, session_id, found)
 			SELECT (SELECT id FROM secrets WHERE org_id=$1 AND name=$2), $1, $2, $3, $4, $5`,
-			orgID, name, nullUUID(agentID), nullUUID(sessionID), ok)
+			orgID, auditName, nullUUID(agentID), nullUUID(sessionID), ok)
 		return v, ok
 	})
 }
