@@ -11,6 +11,7 @@ import (
 
 	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/kubernetes"
@@ -72,6 +73,8 @@ func jobName(sessionID string) string {
 	return "worker-" + short
 }
 
+func secretName(sessionID string) string { return jobName(sessionID) + "-env" }
+
 // LaunchWorker creates the Job. backoffLimit 0 = no retries (one shot).
 // NO ttlSecondsAfterFinished: the pod is NOT auto-cleaned. It lingers in
 // Completed state until ReapWorker deletes it — and the control plane only
@@ -86,8 +89,9 @@ type LaunchSpec struct {
 	Chat       bool
 	Gate       bool
 	LoopPrompt string // base loop system prompt, injected as LOOP_PROMPT env
-	Token      string // per-pod auth token, injected as WORKER_TOKEN env
+	Token      string // per-pod auth token, injected as WORKER_TOKEN (via the JIT k8s Secret)
 	Traceparent string // W3C traceparent so the worker's session span joins the CP trace
+	SecretEnv  map[string]string // extra sensitive env (already CP-resolved) -> the JIT Secret
 }
 
 func (l *Launcher) LaunchWorker(ctx context.Context, spec LaunchSpec) (string, error) {
@@ -118,8 +122,29 @@ func (l *Launcher) LaunchWorker(ctx context.Context, spec LaunchSpec) (string, e
 	if spec.LoopPrompt != "" {
 		env = append(env, corev1.EnvVar{Name: "LOOP_PROMPT", Value: spec.LoopPrompt})
 	}
+	// JIT k8s Secret: sensitive env (the per-pod auth token + any CP-resolved agent secrets)
+	// never sits as plaintext in the Job spec — it goes into a per-session Secret referenced by
+	// secretKeyRef, and is deleted when the session is reaped (lifetime = session lifetime).
+	secretEnv := map[string]string{}
+	for k, v := range spec.SecretEnv {
+		if v != "" {
+			secretEnv[k] = v
+		}
+	}
 	if spec.Token != "" {
-		env = append(env, corev1.EnvVar{Name: "WORKER_TOKEN", Value: spec.Token})
+		secretEnv["WORKER_TOKEN"] = spec.Token
+	}
+	if len(secretEnv) > 0 {
+		if err := l.upsertSecret(ctx, sessionID, secretEnv); err != nil {
+			return "", err
+		}
+		for k := range secretEnv {
+			env = append(env, corev1.EnvVar{Name: k, ValueFrom: &corev1.EnvVarSource{
+				SecretKeyRef: &corev1.SecretKeySelector{
+					LocalObjectReference: corev1.LocalObjectReference{Name: secretName(sessionID)},
+					Key:                  k,
+				}}})
+		}
 	}
 	if spec.Traceparent != "" {
 		env = append(env, corev1.EnvVar{Name: "TRACEPARENT", Value: spec.Traceparent})
@@ -190,11 +215,36 @@ func (l *Launcher) LaunchWorker(ctx context.Context, spec LaunchSpec) (string, e
 	return name, nil
 }
 
+// upsertSecret creates (or replaces, on a resume/relaunch of the same session) the per-session
+// Secret holding the sensitive env. Must exist before the pod starts (secretKeyRef).
+func (l *Launcher) upsertSecret(ctx context.Context, sessionID string, data map[string]string) error {
+	sec := &corev1.Secret{
+		ObjectMeta: metav1.ObjectMeta{
+			Name:   secretName(sessionID),
+			Labels: map[string]string{"app": "agent-worker", "session": jobName(sessionID)},
+		},
+		Type:       corev1.SecretTypeOpaque,
+		StringData: data,
+	}
+	_, err := l.cs.CoreV1().Secrets(l.cfg.Namespace).Create(ctx, sec, metav1.CreateOptions{})
+	if apierrors.IsAlreadyExists(err) {
+		_, err = l.cs.CoreV1().Secrets(l.cfg.Namespace).Update(ctx, sec, metav1.UpdateOptions{})
+	}
+	if err != nil {
+		return fmt.Errorf("upsert session secret: %w", err)
+	}
+	return nil
+}
+
 // ReapWorker deletes the session's Job and its pods. Called by the control plane
 // only after the session's data is confirmed persisted — never automatically.
 // Foreground propagation so the pods go with the Job.
 func (l *Launcher) ReapWorker(ctx context.Context, sessionID string) error {
 	policy := metav1.DeletePropagationForeground
+	// delete the JIT secret first (best-effort) — its lifetime is the session's.
+	if err := l.cs.CoreV1().Secrets(l.cfg.Namespace).Delete(ctx, secretName(sessionID), metav1.DeleteOptions{}); err != nil && !apierrors.IsNotFound(err) {
+		return fmt.Errorf("delete session secret: %w", err)
+	}
 	err := l.cs.BatchV1().Jobs(l.cfg.Namespace).Delete(ctx, jobName(sessionID), metav1.DeleteOptions{
 		PropagationPolicy: &policy,
 	})
