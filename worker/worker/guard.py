@@ -13,7 +13,38 @@ but closes the common leaks/injection vectors cheaply.
 
 from __future__ import annotations
 
+import ipaddress
+import os
 import re
+import socket
+import urllib.parse
+
+
+def egress_allowed(url: str, allow_env: str = "HTTP_ALLOW_PRIVATE") -> bool:
+    """SSRF guard: resolve the host and reject internal targets (loopback, link-local incl.
+    cloud metadata 169.254.169.254, RFC1918 private, CGNAT 100.64/10, multicast, reserved).
+    Set the `allow_env` env var to "1" to permit private ranges (e.g. an SRE agent polling an
+    internal endpoint, or an internal MCP server). Shared by http_request + the MCP client.
+    ponytail: small DNS-rebinding TOCTOU window remains; a per-org allowlist is the full fix."""
+    if os.environ.get(allow_env) == "1":
+        return True
+    host = (urllib.parse.urlparse(url).hostname or "").lower().rstrip(".")
+    if not host:
+        return False
+    try:
+        infos = socket.getaddrinfo(host, None)
+    except Exception:  # noqa: BLE001
+        return False
+    cgnat = ipaddress.ip_network("100.64.0.0/10")
+    for info in infos:
+        try:
+            ip = ipaddress.ip_address(info[4][0])
+        except ValueError:
+            return False
+        if (ip.is_loopback or ip.is_link_local or ip.is_private or ip.is_multicast
+                or ip.is_reserved or ip.is_unspecified or (ip.version == 4 and ip in cgnat)):
+            return False
+    return True
 
 _EMAIL = re.compile(r"\b[\w.+-]+@[\w-]+\.[\w.-]+\b")
 _SSN = re.compile(r"\b\d{3}-\d{2}-\d{4}\b")

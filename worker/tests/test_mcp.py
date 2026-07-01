@@ -44,6 +44,7 @@ class Stub(BaseHTTPRequestHandler):
 
 
 def test_mcp_client_and_dispatch():
+    os.environ["MCP_ALLOW_PRIVATE"] = "1"  # the stub is on loopback (an "internal MCP" -> opt in)
     srv = HTTPServer(("127.0.0.1", 0), Stub)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     url = f"http://127.0.0.1:{srv.server_address[1]}"

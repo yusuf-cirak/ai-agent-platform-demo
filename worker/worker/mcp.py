@@ -12,6 +12,8 @@ import json
 import urllib.request
 from typing import Any
 
+from . import guard
+
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
     """SSRF hardening: a stored-safe MCP URL must not be able to 302 the worker
@@ -50,6 +52,10 @@ class MCPClient:
         headers = {"Content-Type": "application/json", "Accept": "application/json, text/event-stream"}
         if self.session_id:
             headers["Mcp-Session-Id"] = self.session_id
+        # SSRF: a stored MCP URL must not reach internal/loopback/metadata targets by default.
+        # Internal MCP servers (localhost demo, in-cluster) opt in with MCP_ALLOW_PRIVATE=1.
+        if not guard.egress_allowed(self.url, "MCP_ALLOW_PRIVATE"):
+            raise RuntimeError(f"mcp blocked: {self.url} resolves to an internal/private address")
         req = urllib.request.Request(self.url, data=json.dumps(payload).encode(), headers=headers, method="POST")
         with _opener.open(req, timeout=20) as r:  # noqa: S310 (redirects disabled above)
             sid = r.headers.get("Mcp-Session-Id")

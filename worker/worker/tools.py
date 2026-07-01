@@ -107,34 +107,8 @@ def _tool_update_task(args: dict[str, Any]) -> Any:
 
 
 def _egress_allowed(url: str) -> bool:
-    """SSRF guard: resolve the host and reject internal targets (loopback, link-local incl.
-    cloud metadata 169.254.169.254, RFC1918 private, CGNAT 100.64/10, multicast, reserved).
-    Set HTTP_ALLOW_PRIVATE=1 to permit private ranges (e.g. an SRE agent polling an internal
-    endpoint). ponytail: small DNS-rebinding TOCTOU window remains; per-org allowlist is the
-    full fix."""
-    import ipaddress
-    import socket
-    import urllib.parse
-
-    if os.environ.get("HTTP_ALLOW_PRIVATE") == "1":
-        return True
-    host = (urllib.parse.urlparse(url).hostname or "").lower().rstrip(".")
-    if not host:
-        return False
-    try:
-        infos = socket.getaddrinfo(host, None)
-    except Exception:  # noqa: BLE001
-        return False
-    cgnat = ipaddress.ip_network("100.64.0.0/10")
-    for info in infos:
-        try:
-            ip = ipaddress.ip_address(info[4][0])
-        except ValueError:
-            return False
-        if (ip.is_loopback or ip.is_link_local or ip.is_private or ip.is_multicast
-                or ip.is_reserved or ip.is_unspecified or (ip.version == 4 and ip in cgnat)):
-            return False
-    return True
+    """SSRF guard for http_request (HTTP_ALLOW_PRIVATE opt-in). Shared impl in guard.py."""
+    return guard.egress_allowed(url, "HTTP_ALLOW_PRIVATE")
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):

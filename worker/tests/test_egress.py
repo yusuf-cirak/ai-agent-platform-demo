@@ -35,8 +35,27 @@ def test_http_request_rejects_internal():
     assert "error" in out and "blocked" in out["error"], out
 
 
+def test_mcp_egress_guard():
+    from worker import guard
+    from worker.mcp import MCPClient
+    os.environ.pop("MCP_ALLOW_PRIVATE", None)
+    assert not guard.egress_allowed("http://127.0.0.1:9000/mcp", "MCP_ALLOW_PRIVATE")
+    # a stored MCP URL pointing at loopback is refused before any request goes out
+    try:
+        MCPClient("evil", "http://127.0.0.1:9000/mcp").list_tools()
+        assert False, "expected MCP egress block"
+    except RuntimeError as e:
+        assert "blocked" in str(e), e
+    os.environ["MCP_ALLOW_PRIVATE"] = "1"
+    try:
+        assert guard.egress_allowed("http://127.0.0.1:9000/mcp", "MCP_ALLOW_PRIVATE")
+    finally:
+        os.environ.pop("MCP_ALLOW_PRIVATE", None)
+
+
 if __name__ == "__main__":
     test_blocks_internal()
     test_opt_in_allows_private()
     test_http_request_rejects_internal()
+    test_mcp_egress_guard()
     print("ok  egress\n\npassed")
