@@ -94,3 +94,51 @@ func (s *Store) ResolveSecrets(ctx context.Context, orgID, text string) string {
 		return s.GetSecretValue(ctx, orgID, name)
 	})
 }
+
+// ResolveSecretsAudited is ResolveSecrets that also records a secret_access row for every
+// {{secret:name}} it resolves (hit or miss) — the per-use audit trail.
+func (s *Store) ResolveSecretsAudited(ctx context.Context, orgID, agentID, sessionID, text string) string {
+	return resolveRefs(text, func(name string) (string, bool) {
+		v, ok := s.GetSecretValue(ctx, orgID, name)
+		_, _ = s.pool.Exec(ctx, `
+			INSERT INTO secret_access (secret_id, org_id, name, agent_id, session_id, found)
+			SELECT (SELECT id FROM secrets WHERE org_id=$1 AND name=$2), $1, $2, $3, $4, $5`,
+			orgID, name, nullUUID(agentID), nullUUID(sessionID), ok)
+		return v, ok
+	})
+}
+
+// SecretAccess is one audit-log row for the UI.
+type SecretAccess struct {
+	Name      string `json:"name"`
+	AgentID   string `json:"agent_id"`
+	SessionID string `json:"session_id"`
+	Found     bool   `json:"found"`
+	At        string `json:"at"`
+}
+
+// SecretAccessLog returns recent secret accesses (optionally filtered by secret name).
+func (s *Store) SecretAccessLog(ctx context.Context, orgID, name string, limit int) ([]SecretAccess, error) {
+	if limit <= 0 {
+		limit = 100
+	}
+	rows, err := s.pool.Query(ctx, `
+		SELECT name, coalesce(agent_id::text,''), coalesce(session_id::text,''), found,
+		       to_char(at,'YYYY-MM-DD HH24:MI:SS')
+		  FROM secret_access
+		 WHERE org_id=$1 AND ($2='' OR name=$2)
+		 ORDER BY at DESC LIMIT $3`, orgID, name, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []SecretAccess{}
+	for rows.Next() {
+		var a SecretAccess
+		if err := rows.Scan(&a.Name, &a.AgentID, &a.SessionID, &a.Found, &a.At); err != nil {
+			return nil, err
+		}
+		out = append(out, a)
+	}
+	return out, rows.Err()
+}

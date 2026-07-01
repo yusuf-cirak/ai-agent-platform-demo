@@ -34,6 +34,16 @@ func (a *API) createSecret(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, map[string]string{"id": id})
 }
 
+// GET /secrets/access?name= — per-use audit trail (optionally filtered by secret name).
+func (a *API) secretAccessLog(w http.ResponseWriter, r *http.Request) {
+	log, err := a.store.SecretAccessLog(r.Context(), store.DefaultOrgID, r.URL.Query().Get("name"), 100)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	writeJSON(w, http.StatusOK, log)
+}
+
 func (a *API) deleteSecret(w http.ResponseWriter, r *http.Request) {
 	if err := a.store.DeleteSecret(r.Context(), r.PathValue("id")); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)

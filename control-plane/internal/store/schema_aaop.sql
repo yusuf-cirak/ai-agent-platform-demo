@@ -105,6 +105,19 @@ CREATE TABLE IF NOT EXISTS secrets (
     UNIQUE (org_id, name)
 );
 
+-- per-use audit: every {{secret:name}} resolution (hit or miss), who + when.
+CREATE TABLE IF NOT EXISTS secret_access (
+    id         BIGSERIAL PRIMARY KEY,
+    secret_id  UUID,
+    org_id     UUID,
+    name       TEXT NOT NULL,
+    agent_id   UUID,
+    session_id UUID,
+    found      BOOLEAN NOT NULL DEFAULT true,
+    at         TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS secret_access_name_idx ON secret_access (org_id, name, at DESC);
+
 -- knowledge
 CREATE TABLE IF NOT EXISTS knowledge_bases (
     id         UUID PRIMARY KEY,

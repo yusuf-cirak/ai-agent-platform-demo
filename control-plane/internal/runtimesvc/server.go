@@ -34,7 +34,7 @@ type Store interface {
 	StoreMemory(ctx context.Context, sessionID, content string, embedding []float64) error
 	GetAgent(ctx context.Context, id string) (*store.Agent, error)
 	MCPAuth(ctx context.Context, id string) (map[string]string, error)
-	ResolveSecrets(ctx context.Context, orgID, text string) string
+	ResolveSecretsAudited(ctx context.Context, orgID, agentID, sessionID, text string) string
 	SearchKnowledge(ctx context.Context, kbIDs []string, embedding []float64, k int) ([]store.KHit, error)
 	RecallMemory(ctx context.Context, agentID, orgID string, embedding []float64, k int) ([]store.MemoryHit, error)
 	AgentForWorkerToken(ctx context.Context, token string) (agentID, orgID string, err error)
@@ -121,10 +121,16 @@ func (s *Server) GetAgent(ctx context.Context, req *pb.GetAgentRequest) (*pb.Age
 		Id: a.ID, Name: a.Name, SystemPrompt: prompt, Model: model,
 		Tools: a.Tools, Knowledge: a.Knowledge,
 	}
+	sessionID := "" // derive the calling session from its worker token (for the secret audit)
+	if md, ok := metadata.FromIncomingContext(ctx); ok {
+		if t := md.Get("x-worker-token"); len(t) > 0 && t[0] != "" {
+			sessionID, _ = s.store.WorkerTokenSession(ctx, t[0])
+		}
+	}
 	for _, m := range a.MCPServers {
 		headers, _ := s.store.MCPAuth(ctx, m.ID) // decrypt CP-side; travels the secure gRPC channel
-		for k, v := range headers {              // resolve {{secret:name}} references from the vault
-			headers[k] = s.store.ResolveSecrets(ctx, a.OrgID, v)
+		for k, v := range headers {              // resolve {{secret:name}} refs + audit each use
+			headers[k] = s.store.ResolveSecretsAudited(ctx, a.OrgID, a.ID, sessionID, v)
 		}
 		cfg.McpServers = append(cfg.McpServers, &pb.McpServer{Name: m.Name, Url: m.URL, Transport: m.Transport, Headers: headers})
 	}

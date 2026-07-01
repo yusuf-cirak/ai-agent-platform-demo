@@ -72,6 +72,7 @@ type Store interface {
 	CreateSecret(ctx context.Context, orgID, name, kind, value string) (string, error)
 	ListSecrets(ctx context.Context, orgID string) ([]store.Secret, error)
 	DeleteSecret(ctx context.Context, id string) error
+	SecretAccessLog(ctx context.Context, orgID, name string, limit int) ([]store.SecretAccess, error)
 	ListMCPServers(ctx context.Context, orgID string) ([]store.MCPServer, error)
 	SetAgentMCP(ctx context.Context, agentID string, mcpIDs []string) error
 	// skills
@@ -185,6 +186,7 @@ func (a *API) Routes() *http.ServeMux {
 	mux.HandleFunc("GET /mcp/catalog", a.mcpCatalogHandler)
 	mux.HandleFunc("GET /secrets", a.listSecrets)
 	mux.HandleFunc("POST /secrets", a.createSecret)
+	mux.HandleFunc("GET /secrets/access", a.secretAccessLog)
 	mux.HandleFunc("DELETE /secrets/{id}", a.deleteSecret)
 	mux.HandleFunc("GET /skills", a.listSkills)
 	mux.HandleFunc("POST /skills", a.createSkill)
