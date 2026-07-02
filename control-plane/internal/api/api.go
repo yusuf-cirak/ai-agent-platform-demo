@@ -67,8 +67,8 @@ type Store interface {
 	DeleteFile(ctx context.Context, kbID, path string) error
 	ListSessionsEnriched(ctx context.Context, orgID string, limit int) ([]store.SessionRow, error)
 	// mcp
-	CreateMCPServer(ctx context.Context, orgID, name, url, transport string, headers map[string]string) (string, error)
-	MCPAuth(ctx context.Context, id string) (map[string]string, error)
+	CreateMCPServer(ctx context.Context, orgID, name, url, transport string, headers, env map[string]string, command string, args []string) (string, error)
+	MCPAuth(ctx context.Context, id string) (headers, env map[string]string, err error)
 	CreateSecret(ctx context.Context, orgID, name, kind, value string) (string, error)
 	ListSecrets(ctx context.Context, orgID string) ([]store.Secret, error)
 	DeleteSecret(ctx context.Context, id string) error

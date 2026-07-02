@@ -88,10 +88,13 @@ def main() -> int:
                         "follow [[wikilinks]] / [text](path.md) links by reading those paths.")
                 system_prompt = (system_prompt or "") + hint
             # Bound MCP servers: connect, list tools, expose each as an agent tool.
-            from .mcp import MCPClient
+            from .mcp import MCPClient, StdioMCPClient
             for m in cfg.mcp_servers:
                 try:
-                    mc = MCPClient(m.name, m.url, headers=dict(m.headers))
+                    if m.transport == "stdio":
+                        mc = StdioMCPClient(m.name, m.command, list(m.args), env=dict(m.env))
+                    else:
+                        mc = MCPClient(m.name, m.url, headers=dict(m.headers))
                     mc.initialize()
                     for t in mc.list_tools():
                         key = f"mcp_{m.name}_{t['name']}"

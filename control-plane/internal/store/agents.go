@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"encoding/json"
 
 	"github.com/google/uuid"
 )
@@ -9,10 +10,12 @@ import (
 // Agent is a configuration row — the thing users build in the UI. It becomes a
 // running process (worker pod) only when a session starts.
 type MCPRef struct {
-	ID        string `json:"id"`
-	Name      string `json:"name"`
-	URL       string `json:"url"`
-	Transport string `json:"transport"`
+	ID        string   `json:"id"`
+	Name      string   `json:"name"`
+	URL       string   `json:"url"`
+	Transport string   `json:"transport"`
+	Command   string   `json:"command"`
+	Args      []string `json:"args"`
 }
 
 type Agent struct {
@@ -99,7 +102,7 @@ func (s *Store) GetAgent(ctx context.Context, id string) (*Agent, error) {
 		return nil, err
 	}
 	mrows, err := s.pool.Query(ctx,
-		`SELECT m.id::text, m.name, m.url, m.transport FROM agent_mcp_servers am
+		`SELECT m.id::text, m.name, m.url, m.transport, coalesce(m.command,''), coalesce(m.args,'[]') FROM agent_mcp_servers am
 		   JOIN mcp_servers m ON m.id = am.mcp_id WHERE am.agent_id=$1`, id)
 	if err != nil {
 		return nil, err
@@ -108,9 +111,11 @@ func (s *Store) GetAgent(ctx context.Context, id string) (*Agent, error) {
 	a.MCPServers = []MCPRef{}
 	for mrows.Next() {
 		var m MCPRef
-		if err := mrows.Scan(&m.ID, &m.Name, &m.URL, &m.Transport); err != nil {
+		var argsRaw []byte
+		if err := mrows.Scan(&m.ID, &m.Name, &m.URL, &m.Transport, &m.Command, &argsRaw); err != nil {
 			return nil, err
 		}
+		_ = json.Unmarshal(argsRaw, &m.Args)
 		a.MCPServers = append(a.MCPServers, m)
 	}
 	a.Skills, err = s.agentSkills(ctx, id)

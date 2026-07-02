@@ -74,7 +74,7 @@ async function load(){
   $("#connected").innerHTML=(conn||[]).map(m=>
     `<div class="conn"><b>${esc(m.name)}</b><span class="badge">${esc(m.transport)}</span>`+
     (m.has_auth?'<span class="lock">🔒 authed</span>':'<span class="badge">no auth</span>')+
-    `<span class="badge">${esc(m.url)}</span></div>`).join("")||'<div style="color:var(--mut)">none yet</div>';
+    `<span class="badge">${esc(m.transport==="stdio"?(m.command+" "+(m.args||[]).join(" ")):m.url)}</span></div>`).join("")||'<div style="color:var(--mut)">none yet</div>';
 }
 
 function openDlg(key){
@@ -83,10 +83,17 @@ function openDlg(key){
     current={custom:true};
     $("#dlgTitle").textContent="Custom MCP";
     fields=`<label>Name</label><input id="f_name" placeholder="My MCP">
-      <label>Transport</label><select id="f_transport"><option value="http">http</option><option value="sse">sse</option></select>
-      <label>URL</label><input id="f_url" placeholder="https://…/mcp">
-      <label>Header name (optional)</label><input id="f_hk" placeholder="Authorization">
-      <label>Header value (secret)</label><input id="f_hv" type="password" placeholder="Bearer …">`;
+      <label>Transport</label><select id="f_transport"><option value="http">http</option><option value="sse">sse</option><option value="stdio">stdio (local)</option></select>
+      <div id="f_remote">
+        <label>URL</label><input id="f_url" placeholder="https://…/mcp">
+        <label>Header name (optional)</label><input id="f_hk" placeholder="Authorization">
+        <label>Header value (secret)</label><input id="f_hv" type="password" placeholder="Bearer {{secret:token}}">
+      </div>
+      <div id="f_stdio" style="display:none">
+        <label>Command</label><input id="f_cmd" placeholder="uvx">
+        <label>Args (space-separated)</label><input id="f_args" placeholder="mcp-server-time">
+        <label>Env (KEY=value per line, value may be {{secret:name}})</label><textarea id="f_env" style="width:100%;min-height:56px" placeholder="API_TOKEN={{secret:my_token}}"></textarea>
+      </div>`;
   } else {
     const e=catalog.find(x=>x.key===key); current={entry:e};
     $("#dlgTitle").textContent=e.icon+" "+e.name;
@@ -94,6 +101,10 @@ function openDlg(key){
       `<label>${esc(p.label)}</label><input id="p_${esc(p.key)}" ${p.secret?'type="password"':''} placeholder="${esc(p.placeholder||'')}">`).join("");
   }
   $("#fields").innerHTML=fields;
+  if(key==="__custom__") $("#f_transport").onchange=e=>{
+    const stdio=e.target.value==="stdio";
+    $("#f_stdio").style.display=stdio?"":"none"; $("#f_remote").style.display=stdio?"none":"";
+  };
   $("#dlg").showModal();
 }
 
@@ -101,8 +112,16 @@ $("#form").addEventListener("submit", async e=>{
   if(e.submitter && e.submitter.value!=="save") return;  // Cancel -> just close
   let body;
   if(current.custom){
-    body={name:$("#f_name").value.trim(), transport:$("#f_transport").value, url:$("#f_url").value.trim(), headers:{}};
-    const hk=$("#f_hk").value.trim(); if(hk) body.headers[hk]=$("#f_hv").value;
+    const tr=$("#f_transport").value;
+    body={name:$("#f_name").value.trim(), transport:tr};
+    if(tr==="stdio"){
+      body.command=$("#f_cmd").value.trim();
+      body.args=$("#f_args").value.trim()?$("#f_args").value.trim().split(/\s+/):[];
+      body.env={}; $("#f_env").value.split("\n").forEach(l=>{const i=l.indexOf("="); if(i>0) body.env[l.slice(0,i).trim()]=l.slice(i+1).trim();});
+    } else {
+      body.url=$("#f_url").value.trim(); body.headers={};
+      const hk=$("#f_hk").value.trim(); if(hk) body.headers[hk]=$("#f_hv").value;
+    }
   } else {
     const params={}; current.entry.params.forEach(p=>params[p.key]=$("#p_"+p.key).value);
     body={catalog_key:current.entry.key, params};

@@ -55,8 +55,11 @@ message GetAgentRequest { string agent_id = 1; }
 message McpServer {
   string name              = 1;
   string url               = 2;
-  string transport         = 3;  // http (Streamable HTTP) for now
+  string transport         = 3;  // http (Streamable HTTP) | sse | stdio
   map<string, string> headers = 4;  // resolved auth headers (decrypted CP-side)
+  string command           = 5;  // stdio: executable the worker spawns
+  repeated string args     = 6;  // stdio: argv
+  map<string, string> env  = 7;  // stdio: env (secrets resolved CP-side)
 }
 
 message AgentConfig {

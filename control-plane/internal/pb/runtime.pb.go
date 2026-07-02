@@ -553,8 +553,11 @@ type McpServer struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
 	Url           string                 `protobuf:"bytes,2,opt,name=url,proto3" json:"url,omitempty"`
-	Transport     string                 `protobuf:"bytes,3,opt,name=transport,proto3" json:"transport,omitempty"`                                                                       // http (Streamable HTTP) for now
+	Transport     string                 `protobuf:"bytes,3,opt,name=transport,proto3" json:"transport,omitempty"`                                                                       // http (Streamable HTTP) | sse | stdio
 	Headers       map[string]string      `protobuf:"bytes,4,rep,name=headers,proto3" json:"headers,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"` // resolved auth headers (decrypted CP-side)
+	Command       string                 `protobuf:"bytes,5,opt,name=command,proto3" json:"command,omitempty"`                                                                           // stdio: executable the worker spawns
+	Args          []string               `protobuf:"bytes,6,rep,name=args,proto3" json:"args,omitempty"`                                                                                 // stdio: argv
+	Env           map[string]string      `protobuf:"bytes,7,rep,name=env,proto3" json:"env,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`         // stdio: env (secrets resolved CP-side)
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -613,6 +616,27 @@ func (x *McpServer) GetTransport() string {
 func (x *McpServer) GetHeaders() map[string]string {
 	if x != nil {
 		return x.Headers
+	}
+	return nil
+}
+
+func (x *McpServer) GetCommand() string {
+	if x != nil {
+		return x.Command
+	}
+	return ""
+}
+
+func (x *McpServer) GetArgs() []string {
+	if x != nil {
+		return x.Args
+	}
+	return nil
+}
+
+func (x *McpServer) GetEnv() map[string]string {
+	if x != nil {
+		return x.Env
 	}
 	return nil
 }
@@ -1549,13 +1573,19 @@ const file_runtime_proto_rawDesc = "" +
 	"\x04mode\x18\x01 \x01(\tR\x04mode\x12'\n" +
 	"\x05rules\x18\x02 \x03(\v2\x11.runtime.PermRuleR\x05rules\",\n" +
 	"\x0fGetAgentRequest\x12\x19\n" +
-	"\bagent_id\x18\x01 \x01(\tR\aagentId\"\xc6\x01\n" +
+	"\bagent_id\x18\x01 \x01(\tR\aagentId\"\xdb\x02\n" +
 	"\tMcpServer\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x10\n" +
 	"\x03url\x18\x02 \x01(\tR\x03url\x12\x1c\n" +
 	"\ttransport\x18\x03 \x01(\tR\ttransport\x129\n" +
-	"\aheaders\x18\x04 \x03(\v2\x1f.runtime.McpServer.HeadersEntryR\aheaders\x1a:\n" +
+	"\aheaders\x18\x04 \x03(\v2\x1f.runtime.McpServer.HeadersEntryR\aheaders\x12\x18\n" +
+	"\acommand\x18\x05 \x01(\tR\acommand\x12\x12\n" +
+	"\x04args\x18\x06 \x03(\tR\x04args\x12-\n" +
+	"\x03env\x18\a \x03(\v2\x1b.runtime.McpServer.EnvEntryR\x03env\x1a:\n" +
 	"\fHeadersEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\x1a6\n" +
+	"\bEnvEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xfd\x01\n" +
 	"\vAgentConfig\x12\x0e\n" +
@@ -1650,7 +1680,7 @@ func file_runtime_proto_rawDescGZIP() []byte {
 	return file_runtime_proto_rawDescData
 }
 
-var file_runtime_proto_msgTypes = make([]protoimpl.MessageInfo, 29)
+var file_runtime_proto_msgTypes = make([]protoimpl.MessageInfo, 30)
 var file_runtime_proto_goTypes = []any{
 	(*RegisterRequest)(nil),         // 0: runtime.RegisterRequest
 	(*Assignment)(nil),              // 1: runtime.Assignment
@@ -1679,45 +1709,47 @@ var file_runtime_proto_goTypes = []any{
 	(*Event)(nil),                   // 24: runtime.Event
 	(*Command)(nil),                 // 25: runtime.Command
 	nil,                             // 26: runtime.McpServer.HeadersEntry
-	nil,                             // 27: runtime.Skill.ScriptsEntry
-	nil,                             // 28: runtime.Skill.EnvEntry
+	nil,                             // 27: runtime.McpServer.EnvEntry
+	nil,                             // 28: runtime.Skill.ScriptsEntry
+	nil,                             // 29: runtime.Skill.EnvEntry
 }
 var file_runtime_proto_depIdxs = []int32{
 	24, // 0: runtime.History.events:type_name -> runtime.Event
 	7,  // 1: runtime.PermConfig.rules:type_name -> runtime.PermRule
 	26, // 2: runtime.McpServer.headers:type_name -> runtime.McpServer.HeadersEntry
-	10, // 3: runtime.AgentConfig.mcp_servers:type_name -> runtime.McpServer
-	12, // 4: runtime.AgentConfig.skills:type_name -> runtime.Skill
-	27, // 5: runtime.Skill.scripts:type_name -> runtime.Skill.ScriptsEntry
-	28, // 6: runtime.Skill.env:type_name -> runtime.Skill.EnvEntry
-	14, // 7: runtime.SearchKnowledgeResponse.hits:type_name -> runtime.KHit
-	17, // 8: runtime.RecallResponse.hits:type_name -> runtime.MemHit
-	20, // 9: runtime.KBFiles.files:type_name -> runtime.KBFile
-	24, // 10: runtime.Runtime.Session:input_type -> runtime.Event
-	9,  // 11: runtime.Runtime.GetAgent:input_type -> runtime.GetAgentRequest
-	13, // 12: runtime.Runtime.SearchKnowledge:input_type -> runtime.SearchKnowledgeRequest
-	6,  // 13: runtime.Runtime.GetPermissions:input_type -> runtime.PermRequest
-	4,  // 14: runtime.Runtime.GetHistory:input_type -> runtime.SessionRef
-	2,  // 15: runtime.Runtime.UpdateTask:input_type -> runtime.UpdateTaskRequest
-	0,  // 16: runtime.Runtime.Register:input_type -> runtime.RegisterRequest
-	19, // 17: runtime.Runtime.ListKBFiles:input_type -> runtime.KBRef
-	22, // 18: runtime.Runtime.GetKBFile:input_type -> runtime.KBFileRequest
-	16, // 19: runtime.Runtime.Recall:input_type -> runtime.RecallRequest
-	25, // 20: runtime.Runtime.Session:output_type -> runtime.Command
-	11, // 21: runtime.Runtime.GetAgent:output_type -> runtime.AgentConfig
-	15, // 22: runtime.Runtime.SearchKnowledge:output_type -> runtime.SearchKnowledgeResponse
-	8,  // 23: runtime.Runtime.GetPermissions:output_type -> runtime.PermConfig
-	5,  // 24: runtime.Runtime.GetHistory:output_type -> runtime.History
-	3,  // 25: runtime.Runtime.UpdateTask:output_type -> runtime.UpdateTaskResponse
-	1,  // 26: runtime.Runtime.Register:output_type -> runtime.Assignment
-	21, // 27: runtime.Runtime.ListKBFiles:output_type -> runtime.KBFiles
-	23, // 28: runtime.Runtime.GetKBFile:output_type -> runtime.KBFileContent
-	18, // 29: runtime.Runtime.Recall:output_type -> runtime.RecallResponse
-	20, // [20:30] is the sub-list for method output_type
-	10, // [10:20] is the sub-list for method input_type
-	10, // [10:10] is the sub-list for extension type_name
-	10, // [10:10] is the sub-list for extension extendee
-	0,  // [0:10] is the sub-list for field type_name
+	27, // 3: runtime.McpServer.env:type_name -> runtime.McpServer.EnvEntry
+	10, // 4: runtime.AgentConfig.mcp_servers:type_name -> runtime.McpServer
+	12, // 5: runtime.AgentConfig.skills:type_name -> runtime.Skill
+	28, // 6: runtime.Skill.scripts:type_name -> runtime.Skill.ScriptsEntry
+	29, // 7: runtime.Skill.env:type_name -> runtime.Skill.EnvEntry
+	14, // 8: runtime.SearchKnowledgeResponse.hits:type_name -> runtime.KHit
+	17, // 9: runtime.RecallResponse.hits:type_name -> runtime.MemHit
+	20, // 10: runtime.KBFiles.files:type_name -> runtime.KBFile
+	24, // 11: runtime.Runtime.Session:input_type -> runtime.Event
+	9,  // 12: runtime.Runtime.GetAgent:input_type -> runtime.GetAgentRequest
+	13, // 13: runtime.Runtime.SearchKnowledge:input_type -> runtime.SearchKnowledgeRequest
+	6,  // 14: runtime.Runtime.GetPermissions:input_type -> runtime.PermRequest
+	4,  // 15: runtime.Runtime.GetHistory:input_type -> runtime.SessionRef
+	2,  // 16: runtime.Runtime.UpdateTask:input_type -> runtime.UpdateTaskRequest
+	0,  // 17: runtime.Runtime.Register:input_type -> runtime.RegisterRequest
+	19, // 18: runtime.Runtime.ListKBFiles:input_type -> runtime.KBRef
+	22, // 19: runtime.Runtime.GetKBFile:input_type -> runtime.KBFileRequest
+	16, // 20: runtime.Runtime.Recall:input_type -> runtime.RecallRequest
+	25, // 21: runtime.Runtime.Session:output_type -> runtime.Command
+	11, // 22: runtime.Runtime.GetAgent:output_type -> runtime.AgentConfig
+	15, // 23: runtime.Runtime.SearchKnowledge:output_type -> runtime.SearchKnowledgeResponse
+	8,  // 24: runtime.Runtime.GetPermissions:output_type -> runtime.PermConfig
+	5,  // 25: runtime.Runtime.GetHistory:output_type -> runtime.History
+	3,  // 26: runtime.Runtime.UpdateTask:output_type -> runtime.UpdateTaskResponse
+	1,  // 27: runtime.Runtime.Register:output_type -> runtime.Assignment
+	21, // 28: runtime.Runtime.ListKBFiles:output_type -> runtime.KBFiles
+	23, // 29: runtime.Runtime.GetKBFile:output_type -> runtime.KBFileContent
+	18, // 30: runtime.Runtime.Recall:output_type -> runtime.RecallResponse
+	21, // [21:31] is the sub-list for method output_type
+	11, // [11:21] is the sub-list for method input_type
+	11, // [11:11] is the sub-list for extension type_name
+	11, // [11:11] is the sub-list for extension extendee
+	0,  // [0:11] is the sub-list for field type_name
 }
 
 func init() { file_runtime_proto_init() }
@@ -1731,7 +1763,7 @@ func file_runtime_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_runtime_proto_rawDesc), len(file_runtime_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   29,
+			NumMessages:   30,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

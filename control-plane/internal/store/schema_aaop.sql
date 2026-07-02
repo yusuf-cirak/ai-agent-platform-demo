@@ -92,7 +92,10 @@ CREATE TABLE IF NOT EXISTS mcp_servers (
     auth       JSONB NOT NULL DEFAULT '{}',        -- legacy/unused (plaintext); use auth_enc
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
-ALTER TABLE mcp_servers ADD COLUMN IF NOT EXISTS auth_enc TEXT NOT NULL DEFAULT ''; -- AES-GCM(headers JSON)
+ALTER TABLE mcp_servers ADD COLUMN IF NOT EXISTS auth_enc TEXT NOT NULL DEFAULT ''; -- AES-GCM({headers,env} JSON)
+-- stdio transport: the worker spawns `command args...` and speaks JSON-RPC over stdin/stdout.
+ALTER TABLE mcp_servers ADD COLUMN IF NOT EXISTS command TEXT NOT NULL DEFAULT '';
+ALTER TABLE mcp_servers ADD COLUMN IF NOT EXISTS args JSONB NOT NULL DEFAULT '[]';
 
 -- secrets vault (C2): named, encrypted values referenced as {{secret:name}} + resolved server-side.
 CREATE TABLE IF NOT EXISTS secrets (
