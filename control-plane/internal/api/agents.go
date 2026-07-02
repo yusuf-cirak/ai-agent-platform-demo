@@ -56,7 +56,7 @@ func (b agentBody) input() store.AgentInput {
 // allowedModels mirrors the UI's model dropdown ("" = platform default). The client is
 // untrusted, so the server re-enforces it instead of accepting any string.
 var allowedModels = map[string]bool{"": true, "gemini": true, "claude": true,
-	"gpt-4o-mini": true, "groq-llama": true, "local": true}
+	"gpt-4o-mini": true, "groq-llama": true, "local": true, "auto": true}
 
 // agentExists reports whether an agent id resolves (empty = platform default, allowed).
 func (a *API) agentExists(ctx context.Context, id string) bool {

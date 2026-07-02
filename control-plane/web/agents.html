@@ -59,7 +59,7 @@
       </div>
     </div>
     <div><label>Model (optional — empty = platform default)</label>
-      <select id="model"><option value="">(default: gemini)</option><option>gemini</option><option>claude</option><option>gpt-4o-mini</option><option>groq-llama</option><option>local</option></select></div>
+      <select id="model"><option value="">(default: gemini)</option><option value="auto">auto (cheapest healthy)</option><option>gemini</option><option>claude</option><option>gpt-4o-mini</option><option>groq-llama</option><option>local</option></select></div>
     <div><label>System prompt</label><textarea id="prompt" placeholder="You are a helpful agent…"></textarea></div>
     <div><label>Soul (optional personality — folded in front of the prompt)</label><textarea id="soul" placeholder="You are upbeat, terse, a little sarcastic…" style="min-height:60px"></textarea></div>
     <div style="color:var(--mut);font-size:12px;margin:2px 0 8px">Every agent automatically gets the sandbox terminal (bash + file ops) + RAG. Add capability via <b>Skills</b> below.</div>

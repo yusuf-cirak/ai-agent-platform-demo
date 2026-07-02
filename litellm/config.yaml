@@ -40,3 +40,16 @@ litellm_settings:
   drop_params: true      # ignore params a given provider doesn't support
   request_timeout: 60
   num_retries: 2         # proxy-side retry on transient provider errors (worker also retries + can FALLBACK_MODELS)
+
+router_settings:
+  # Cross-model fallback: if a model's provider is down/rate-limited AND proxy retries are
+  # exhausted, LiteLLM transparently re-routes to the next healthy model in the chain — the
+  # worker never sees the outage. Only chains for keys you've set will actually fire.
+  fallbacks:
+    - gemini: [groq-llama, gpt-4o-mini]
+    - gpt-4o-mini: [gemini, groq-llama]
+    - claude: [gpt-4o-mini, gemini]
+    - groq-llama: [gemini, gpt-4o-mini]
+  # `model: auto` -> the first healthy model in this group (cheapest/fastest first).
+  model_group_alias:
+    auto: gemini
