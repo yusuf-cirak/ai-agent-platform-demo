@@ -43,6 +43,9 @@ def _await_assignment() -> None:
         os.environ["WORKER_TOKEN"] = a.token
     if a.traceparent:  # join the control-plane trace
         os.environ["TRACEPARENT"] = a.traceparent
+    if a.rubric:  # outcome mode
+        os.environ["OUTCOME_RUBRIC"] = a.rubric
+        os.environ["OUTCOME_MAX_ITER"] = str(a.max_iter or 3)
 
 
 def main() -> int:
@@ -155,9 +158,16 @@ def main() -> int:
         except Exception as exc:  # noqa: BLE001
             print(f"history fetch failed: {exc}", file=sys.stderr)
 
+    task_str = os.environ.get("TASK", "demo task")
+    # Outcome mode: grade each final answer against a rubric via the CP judge + iterate.
+    rubric = os.environ.get("OUTCOME_RUBRIC", "")
+    max_iter = int(os.environ.get("OUTCOME_MAX_ITER", "1") or "1")
+    outcome_grade = None
+    if rubric and session:
+        outcome_grade = lambda answer: session.grade_outcome(task_str, rubric, answer)  # noqa: E731
     try:
         status = run(
-            os.environ.get("TASK", "demo task"),
+            task_str,
             session_id=session_id,
             work_id=work_id,
             sink=sink,
@@ -173,6 +183,9 @@ def main() -> int:
             context_tokens=int(os.environ.get("CONTEXT_TOKENS", "12000") or "12000"),
             perm=perm,
             resume=resume,
+            outcome_grade=outcome_grade,
+            outcome_rubric=rubric,
+            max_iterations=max_iter,
         )
     finally:
         if session:

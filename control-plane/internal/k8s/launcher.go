@@ -92,6 +92,8 @@ type LaunchSpec struct {
 	Token      string // per-pod auth token, injected as WORKER_TOKEN (via the JIT k8s Secret)
 	Traceparent string // W3C traceparent so the worker's session span joins the CP trace
 	SecretEnv  map[string]string // extra sensitive env (already CP-resolved) -> the JIT Secret
+	Rubric     string // outcome mode: grade the answer against this rubric + iterate
+	MaxIter    int    // outcome mode: max iterate-until-satisfied rounds
 }
 
 func (l *Launcher) LaunchWorker(ctx context.Context, spec LaunchSpec) (string, error) {
@@ -118,6 +120,14 @@ func (l *Launcher) LaunchWorker(ctx context.Context, spec LaunchSpec) (string, e
 	}
 	if chat {
 		env = append(env, corev1.EnvVar{Name: "CHAT", Value: "1"})
+	}
+	if spec.Rubric != "" { // outcome mode
+		env = append(env, corev1.EnvVar{Name: "OUTCOME_RUBRIC", Value: spec.Rubric})
+		mi := spec.MaxIter
+		if mi <= 0 {
+			mi = 3
+		}
+		env = append(env, corev1.EnvVar{Name: "OUTCOME_MAX_ITER", Value: fmt.Sprintf("%d", mi)})
 	}
 	if spec.LoopPrompt != "" {
 		env = append(env, corev1.EnvVar{Name: "LOOP_PROMPT", Value: spec.LoopPrompt})

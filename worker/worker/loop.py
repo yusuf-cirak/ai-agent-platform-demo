@@ -64,6 +64,9 @@ def run(
     context_tokens: int = 12000,
     perm=None,
     resume=None,
+    outcome_grade=None,      # callable(answer)->(score,satisfied,feedback) for outcome mode
+    outcome_rubric: str = "",
+    max_iterations: int = 1,
 ) -> str:
     """Execute one session. Returns final status: completed | cancelled | failed.
 
@@ -95,7 +98,8 @@ def run(
                 system_prompt=system_prompt, model=model, tool_names=tool_names or [],
                 client=client, gate=gate, poll_interval=poll_interval, step_delay=step_delay,
                 chat=chat, idle_timeout=idle_timeout, max_turns=100 if chat else 10,
-                context_tokens=context_tokens, session_allow=session_allow, perm=perm, resume=resume)
+                context_tokens=context_tokens, session_allow=session_allow, perm=perm, resume=resume,
+                outcome_grade=outcome_grade, outcome_rubric=outcome_rubric, max_iterations=max_iterations)
         with otel.span("llm.make_plan"):
             plan = llm.make_plan(task)
         emitter.emit(EventType.PLAN_CREATED, {"steps": [s.description for s in plan.steps]})
@@ -230,7 +234,8 @@ def _await_user(control, emitter, injected, idle_timeout, poll_interval):
 
 def _run_agentic(task, emitter, control, injected, *, system_prompt, model, tool_names,
                  client, gate, poll_interval, step_delay, chat=False, idle_timeout=60.0,
-                 max_turns=10, context_tokens=12000, session_allow=None, perm=None, resume=None) -> str:
+                 max_turns=10, context_tokens=12000, session_allow=None, perm=None, resume=None,
+                 outcome_grade=None, outcome_rubric="", max_iterations=1) -> str:
     """Real OpenAI/LiteLLM tool-calling loop. Same events as the mock path, so the
     UI / event store / intervention are unchanged. Tools run through the gated
     dispatch, so approval + audit + search_kb/MCP all apply."""
@@ -265,6 +270,7 @@ def _run_agentic(task, emitter, control, injected, *, system_prompt, model, tool
     # instead of hard-truncating it (real client only; mock keeps plain truncation).
     summarize = _make_summarizer(client, model) if client is not None else None
 
+    outcome_iter = 0  # rubric-graded iterations consumed
     for turn in range(max_turns):
         _drain(emitter, control, injected, poll_interval)
         if step_delay:
@@ -323,6 +329,17 @@ def _run_agentic(task, emitter, control, injected, *, system_prompt, model, tool
             final = content
             messages.append({"role": "assistant", "content": final})
             emitter.emit(EventType.STEP_COMPLETED, {"turn": turn, "assistant": final, "answer": True, "usage": usage})
+            # Outcome mode: grade the answer; if the rubric isn't met, feed the gaps back and keep going.
+            if not chat and outcome_grade is not None and outcome_rubric:
+                outcome_iter += 1
+                score, satisfied, feedback = outcome_grade(final)
+                emitter.emit(EventType.OUTCOME_EVALUATION,
+                             {"iteration": outcome_iter, "score": score, "satisfied": satisfied, "feedback": feedback})
+                if not satisfied and outcome_iter < max_iterations:
+                    messages.append({"role": "user", "content":
+                        f"Your work was graded against the rubric and is NOT satisfied yet (score {score}/100). "
+                        f"Address these gaps and keep working, then present the improved result:\n{feedback}"})
+                    continue
             if not chat:
                 summary = f"Q: {task}\nA: {final}"
                 emitter.emit(EventType.STORE_MEMORY, {"content": summary})  # CP embeds server-side

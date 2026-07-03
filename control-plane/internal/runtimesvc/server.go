@@ -1,13 +1,17 @@
 package runtimesvc
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"io"
 	"log"
+	"net/http"
 	"os"
+	"regexp"
 	"strings"
+	"time"
 
 	"aapcp/internal/pb"
 	"aapcp/internal/store"
@@ -16,6 +20,91 @@ import (
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
 )
+
+var gradeScoreRe = regexp.MustCompile(`(?i)"?score"?\s*[:=]\s*(\d{1,3})`)
+
+// GradeOutcome scores a worker's answer against a rubric via an LLM judge (LiteLLM). Fails
+// OPEN — when no judge is reachable (keyless dev) it returns satisfied so the loop never hangs.
+func (s *Server) GradeOutcome(ctx context.Context, req *pb.GradeRequest) (*pb.GradeResponse, error) {
+	url := os.Getenv("LITELLM_URL")
+	if url == "" || strings.TrimSpace(req.Rubric) == "" || strings.TrimSpace(req.Answer) == "" {
+		return &pb.GradeResponse{Satisfied: true, Score: 100, Feedback: ""}, nil
+	}
+	model := os.Getenv("LLM_MODEL")
+	if model == "" {
+		model = "claude"
+	}
+	body, _ := json.Marshal(map[string]any{
+		"model": model,
+		"messages": []map[string]string{
+			{"role": "system", "content": "You are a strict grader for an autonomous agent. Score the ANSWER 0-100 " +
+				"against the RUBRIC and TASK. It is SATISFIED only if it fully meets the rubric. Reply ONLY as JSON: " +
+				`{"score": <0-100>, "satisfied": <true|false>, "feedback": "<specific gaps to fix, empty if satisfied>"}.`},
+			{"role": "user", "content": "TASK:\n" + req.Task + "\n\nRUBRIC:\n" + req.Rubric + "\n\nANSWER:\n" + req.Answer},
+		},
+	})
+	hreq, _ := http.NewRequestWithContext(ctx, "POST", url+"/chat/completions", bytes.NewReader(body))
+	hreq.Header.Set("Content-Type", "application/json")
+	hreq.Header.Set("Authorization", "Bearer "+envOr("LITELLM_API_KEY", "sk-noauth"))
+	resp, err := (&http.Client{Timeout: 40 * time.Second}).Do(hreq)
+	if err != nil {
+		return &pb.GradeResponse{Satisfied: true, Score: 100}, nil // fail open
+	}
+	defer resp.Body.Close()
+	var out struct {
+		Choices []struct {
+			Message struct{ Content string } `json:"message"`
+		} `json:"choices"`
+	}
+	if json.NewDecoder(resp.Body).Decode(&out) != nil || len(out.Choices) == 0 {
+		return &pb.GradeResponse{Satisfied: true, Score: 100}, nil
+	}
+	c := stripJSONFence(out.Choices[0].Message.Content)
+	var parsed struct {
+		Score     int    `json:"score"`
+		Satisfied bool   `json:"satisfied"`
+		Feedback  string `json:"feedback"`
+	}
+	if strings.HasPrefix(c, "{") && json.Unmarshal([]byte(c), &parsed) == nil {
+		return &pb.GradeResponse{Score: int32(parsed.Score), Satisfied: parsed.Satisfied, Feedback: parsed.Feedback}, nil
+	}
+	// tolerant fallback: pull a score out of prose, satisfied if >= 80
+	score := 0
+	if m := gradeScoreRe.FindStringSubmatch(c); m != nil {
+		score, _ = jsonInt(m[1])
+	}
+	return &pb.GradeResponse{Score: int32(score), Satisfied: score >= 80, Feedback: strings.TrimSpace(c)}, nil
+}
+
+func envOr(k, def string) string {
+	if v := os.Getenv(k); v != "" {
+		return v
+	}
+	return def
+}
+
+// stripJSONFence removes a ```json … ``` markdown fence some models wrap JSON in.
+func stripJSONFence(s string) string {
+	s = strings.TrimSpace(s)
+	if strings.HasPrefix(s, "```") {
+		if i := strings.IndexByte(s, '\n'); i >= 0 {
+			s = s[i+1:]
+		}
+		s = strings.TrimSuffix(strings.TrimSpace(s), "```")
+	}
+	return strings.TrimSpace(s)
+}
+
+func jsonInt(s string) (int, bool) {
+	n := 0
+	for _, r := range s {
+		if r < '0' || r > '9' {
+			return 0, false
+		}
+		n = n*10 + int(r-'0')
+	}
+	return n, true
+}
 
 // EventSink is the live fan-out hook (Redis Streams + WS hub in Faz 4). nil = no fan-out.
 type EventSink interface {

@@ -19,6 +19,7 @@ service Runtime {
   rpc ListKBFiles(KBRef) returns (KBFiles);              // knowledge wiki: file tree
   rpc GetKBFile(KBFileRequest) returns (KBFileContent);  // knowledge wiki: read a file
   rpc Recall(RecallRequest) returns (RecallResponse);    // cross-session memory recall at start
+  rpc GradeOutcome(GradeRequest) returns (GradeResponse); // rubric-graded outcome loop (judge)
 }
 
 message RegisterRequest { string worker_id = 1; }
@@ -31,6 +32,8 @@ message Assignment {
   string loop_prompt = 6;
   string token       = 7;  // per-pod auth token the worker sends on every request
   string traceparent = 8;  // W3C trace context so the worker joins the CP trace
+  string rubric      = 9;  // outcome mode: grade the answer against this rubric + iterate
+  int32  max_iter    = 10; // outcome mode: max iterate-until-satisfied rounds
 }
 
 message UpdateTaskRequest {
@@ -104,6 +107,17 @@ message MemHit {
   double distance = 2;
 }
 message RecallResponse { repeated MemHit hits = 1; }
+
+message GradeRequest {
+  string task   = 1;
+  string rubric = 2;
+  string answer = 3;
+}
+message GradeResponse {
+  int32  score     = 1;  // 0-100
+  bool   satisfied = 2;  // rubric met -> stop the outcome loop
+  string feedback  = 3;  // gaps to address on the next iteration
+}
 
 // knowledge wiki navigation (markdown files)
 message KBRef { repeated string kb_ids = 1; }

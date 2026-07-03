@@ -41,6 +41,7 @@
   <span style="flex:1"></span>
   <select id="agentSel" title="agent (optional)"><option value="">(agentless)</option></select>
   <input id="task" placeholder="new task…" size="20">
+  <input id="rubric" placeholder="outcome rubric (optional — iterate until met)" size="30" title="If set, the answer is graded against this rubric and the agent iterates until satisfied.">
   <button id="newsess">+ Session</button>
 </header>
 <main>
@@ -95,6 +96,9 @@ function addEvent(f){
   if (f.type==="StepCompleted"){ const l=document.getElementById("live"); if(l) l.remove(); }  // finalize
   const div=document.createElement("div"); div.className="ev "+f.type;
   div.innerHTML=`<span class="seq">${f.seq}</span><span class="t">${f.type}</span><span class="p"></span>`;
+  if (f.type==="OutcomeEvaluation" && f.payload){ const o=f.payload;
+    div.querySelector(".p").textContent=`${o.satisfied?"✓ satisfied":"✗ revise"} · iter ${o.iteration} · ${o.score}/100${o.feedback?" · "+o.feedback:""}`;
+  } else
   div.querySelector(".p").textContent=JSON.stringify(f.payload);
   $("#log").appendChild(div); $("#log").scrollTop=$("#log").scrollHeight;
   if (f.type==="ToolRequested" && f.payload){
@@ -154,8 +158,9 @@ fetch("/agents").then(r=>r.json()).then(a=>{
 $("#newsess").onclick=async()=>{
   const task=$("#task").value.trim(); if(!task) return;
   const body={task}; if($("#agentSel").value) body.agent_id=$("#agentSel").value;
+  const rub=$("#rubric").value.trim(); if(rub){ body.rubric=rub; body.max_iterations=3; }
   const r=await fetch("/sessions",{method:"POST",body:JSON.stringify(body)});
-  const j=await r.json(); $("#sid").value=j.session_id; $("#task").value="";
+  const j=await r.json(); $("#sid").value=j.session_id; $("#task").value=""; $("#rubric").value="";
   flash("created "+j.session_id.slice(0,8)); connect(); };
 
 $("#search").onclick=async()=>{

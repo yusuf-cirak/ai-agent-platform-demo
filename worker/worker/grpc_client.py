@@ -81,6 +81,14 @@ class GrpcSession:
         except Exception:
             return []
 
+    def grade_outcome(self, task: str, rubric: str, answer: str) -> tuple[int, bool, str]:
+        """Grade the answer against the rubric via the CP judge. Fails OPEN (satisfied)."""
+        try:
+            r = self._stub.GradeOutcome(rpb.GradeRequest(task=task, rubric=rubric, answer=answer))
+            return r.score, r.satisfied, r.feedback
+        except Exception:
+            return 100, True, ""
+
     def list_kb_files(self, kb_ids: list[str]) -> list[dict]:
         r = self._stub.ListKBFiles(rpb.KBRef(kb_ids=kb_ids))
         return [{"path": f.path, "title": f.title} for f in r.files]

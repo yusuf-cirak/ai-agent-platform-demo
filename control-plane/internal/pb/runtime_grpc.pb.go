@@ -29,6 +29,7 @@ const (
 	Runtime_ListKBFiles_FullMethodName     = "/runtime.Runtime/ListKBFiles"
 	Runtime_GetKBFile_FullMethodName       = "/runtime.Runtime/GetKBFile"
 	Runtime_Recall_FullMethodName          = "/runtime.Runtime/Recall"
+	Runtime_GradeOutcome_FullMethodName    = "/runtime.Runtime/GradeOutcome"
 )
 
 // RuntimeClient is the client API for Runtime service.
@@ -50,6 +51,7 @@ type RuntimeClient interface {
 	ListKBFiles(ctx context.Context, in *KBRef, opts ...grpc.CallOption) (*KBFiles, error)
 	GetKBFile(ctx context.Context, in *KBFileRequest, opts ...grpc.CallOption) (*KBFileContent, error)
 	Recall(ctx context.Context, in *RecallRequest, opts ...grpc.CallOption) (*RecallResponse, error)
+	GradeOutcome(ctx context.Context, in *GradeRequest, opts ...grpc.CallOption) (*GradeResponse, error)
 }
 
 type runtimeClient struct {
@@ -163,6 +165,16 @@ func (c *runtimeClient) Recall(ctx context.Context, in *RecallRequest, opts ...g
 	return out, nil
 }
 
+func (c *runtimeClient) GradeOutcome(ctx context.Context, in *GradeRequest, opts ...grpc.CallOption) (*GradeResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GradeResponse)
+	err := c.cc.Invoke(ctx, Runtime_GradeOutcome_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // RuntimeServer is the server API for Runtime service.
 // All implementations must embed UnimplementedRuntimeServer
 // for forward compatibility.
@@ -182,6 +194,7 @@ type RuntimeServer interface {
 	ListKBFiles(context.Context, *KBRef) (*KBFiles, error)
 	GetKBFile(context.Context, *KBFileRequest) (*KBFileContent, error)
 	Recall(context.Context, *RecallRequest) (*RecallResponse, error)
+	GradeOutcome(context.Context, *GradeRequest) (*GradeResponse, error)
 	mustEmbedUnimplementedRuntimeServer()
 }
 
@@ -221,6 +234,9 @@ func (UnimplementedRuntimeServer) GetKBFile(context.Context, *KBFileRequest) (*K
 }
 func (UnimplementedRuntimeServer) Recall(context.Context, *RecallRequest) (*RecallResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method Recall not implemented")
+}
+func (UnimplementedRuntimeServer) GradeOutcome(context.Context, *GradeRequest) (*GradeResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method GradeOutcome not implemented")
 }
 func (UnimplementedRuntimeServer) mustEmbedUnimplementedRuntimeServer() {}
 func (UnimplementedRuntimeServer) testEmbeddedByValue()                 {}
@@ -412,6 +428,24 @@ func _Runtime_Recall_Handler(srv interface{}, ctx context.Context, dec func(inte
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Runtime_GradeOutcome_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GradeRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RuntimeServer).GradeOutcome(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Runtime_GradeOutcome_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RuntimeServer).GradeOutcome(ctx, req.(*GradeRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // Runtime_ServiceDesc is the grpc.ServiceDesc for Runtime service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -454,6 +488,10 @@ var Runtime_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "Recall",
 			Handler:    _Runtime_Recall_Handler,
+		},
+		{
+			MethodName: "GradeOutcome",
+			Handler:    _Runtime_GradeOutcome_Handler,
 		},
 	},
 	Streams: []grpc.StreamDesc{

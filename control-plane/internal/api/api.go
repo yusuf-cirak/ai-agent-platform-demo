@@ -248,6 +248,8 @@ func (a *API) createSession(w http.ResponseWriter, r *http.Request) {
 		Task    string `json:"task"`
 		AgentID string `json:"agent_id"`
 		Chat    bool   `json:"chat"`
+		Rubric  string `json:"rubric"`         // outcome mode: iterate until this rubric is met
+		MaxIter int    `json:"max_iterations"` // outcome mode cap (default 3)
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.Task == "" {
 		http.Error(w, "task required", http.StatusBadRequest)
@@ -266,7 +268,7 @@ func (a *API) createSession(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "org budget exceeded", http.StatusPaymentRequired)
 		return
 	}
-	id, err := a.launchSession(r.Context(), body.WorkID, body.Task, body.AgentID, body.Chat, settings)
+	id, err := a.launchSession(r.Context(), body.WorkID, body.Task, body.AgentID, body.Chat, settings, body.Rubric, body.MaxIter)
 	if err != nil {
 		writeLaunchErr(w, err)
 		return
@@ -276,7 +278,12 @@ func (a *API) createSession(w http.ResponseWriter, r *http.Request) {
 
 // launchSession creates a session + launches a worker for it (warm pool, else a fresh Job),
 // wiring the trace context + per-pod token. Shared by createSession and eval runs.
-func (a *API) launchSession(ctx context.Context, workID, task, agentID string, chat bool, settings store.Settings) (string, error) {
+func (a *API) launchSession(ctx context.Context, workID, task, agentID string, chat bool, settings store.Settings, outcome ...any) (string, error) {
+	rubric, maxIter := "", 0
+	if len(outcome) == 2 { // optional (rubric string, maxIter int) for outcome-mode sessions
+		rubric, _ = outcome[0].(string)
+		maxIter, _ = outcome[1].(int)
+	}
 	if err := a.admitWorker(ctx, store.DefaultOrgID); err != nil {
 		return "", err
 	}
@@ -292,13 +299,15 @@ func (a *API) launchSession(ctx context.Context, workID, task, agentID string, c
 	}
 	token, _ := a.store.IssueWorkerToken(ctx, workID, id, id)
 	asg := &pb.Assignment{SessionId: id, Task: task, AgentId: agentID,
-		Chat: chat, Gate: settings.GateAll, LoopPrompt: settings.EffectiveLoopPrompt(), Token: token, Traceparent: traceparent}
+		Chat: chat, Gate: settings.GateAll, LoopPrompt: settings.EffectiveLoopPrompt(), Token: token, Traceparent: traceparent,
+		Rubric: rubric, MaxIter: int32(maxIter)}
 	switch {
 	case a.pool != nil && a.pool.Assign(asg):
 	case a.launcher != nil:
 		if _, err := a.launcher.LaunchWorker(ctx, k8s.LaunchSpec{
 			SessionID: id, WorkID: workID, Task: task, AgentID: agentID,
-			Chat: chat, Gate: settings.GateAll, LoopPrompt: settings.EffectiveLoopPrompt(), Token: token, Traceparent: traceparent}); err != nil {
+			Chat: chat, Gate: settings.GateAll, LoopPrompt: settings.EffectiveLoopPrompt(), Token: token, Traceparent: traceparent,
+			Rubric: rubric, MaxIter: maxIter}); err != nil {
 			return id, fmt.Errorf("launch worker: %w", err)
 		}
 	}
