@@ -41,7 +41,25 @@
   <h1>⚙ Agents</h1>
   <a href="/">← live runtime</a> <a href="/integrations.html" style="margin-left:10px">🔌 integrations</a>
   <span style="flex:1"></span>
+  <select id="wsSwitch" title="active workspace" style="background:#161b22;color:#e6edf3;border:1px solid #30363d;border-radius:6px;padding:6px;margin-right:8px"></select>
+  <span id="whoami" style="color:#8b949e;font-size:12px;margin-right:10px"></span>
   <button id="new" class="primary">+ New agent</button>
+<script>
+(async()=>{
+  try{
+    const me=await (await fetch("/auth/me")).json();
+    const sel=document.getElementById("wsSwitch");
+    (me.memberships||[]).forEach(m=>{const o=document.createElement("option");o.value=m.workspace_id;
+      o.textContent=m.workspace_name+" ("+m.role+")";if(m.workspace_id===me.active_workspace)o.selected=true;sel.appendChild(o);});
+    if(!(me.memberships||[]).length){const o=document.createElement("option");o.textContent="(dev)";sel.appendChild(o);}
+    sel.onchange=async()=>{await fetch("/auth/workspace",{method:"POST",body:JSON.stringify({id:sel.value})});location.reload();};
+    if(me.role==="viewer"){const nb=document.getElementById("new"); if(nb) nb.style.display="none";}
+    document.getElementById("whoami").innerHTML=(me.user?me.user.email:"")+
+      ' · <a href="/workspaces.html">manage</a> · <a href="#" id="lo">logout</a>';
+    const lo=document.getElementById("lo"); if(lo) lo.onclick=async e=>{e.preventDefault();await fetch("/auth/logout",{method:"POST"});location.href="/login.html";};
+  }catch(e){}
+})();
+</script>
 </header>
 <main>
   <div id="list"></div>

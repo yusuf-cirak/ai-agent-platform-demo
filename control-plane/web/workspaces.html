@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Workspaces — AAOP</title>
+<style>
+  :root{--bg:#0d1117;--card:#161b22;--line:#30363d;--mut:#8b949e;--fg:#e6edf3;--ok:#3fb950;--bad:#f85149;--accent:#a371f7}
+  *{box-sizing:border-box}
+  body{margin:0;font:14px/1.5 ui-sans-serif,system-ui,Segoe UI;background:var(--bg);color:var(--fg);padding:16px}
+  a{color:#58a6ff;text-decoration:none;margin-right:10px} h1{font-size:15px;display:inline}
+  h2{font-size:13px;color:var(--mut);margin:20px 0 8px;text-transform:uppercase;letter-spacing:.04em}
+  input,select,button{background:var(--card);border:1px solid var(--line);color:var(--fg);border-radius:6px;padding:8px;font:inherit}
+  button{cursor:pointer} button:hover{border-color:var(--accent)} button.pri{background:#1f6feb;border-color:#1f6feb;color:#fff}
+  .ws{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px;margin-bottom:8px}
+  .ws.active{border-color:var(--accent)}
+  .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  .right{margin-left:auto} .mut{color:var(--mut)} .badge{font-size:11px;border:1px solid var(--line);border-radius:8px;padding:0 6px;color:var(--mut)}
+  table{border-collapse:collapse;width:100%;margin-top:6px} td,th{border-bottom:1px solid var(--line);padding:5px 8px;text-align:left;font-size:13px}
+</style>
+</head>
+<body>
+  <div style="margin-bottom:8px"><h1>🗂️ Workspaces</h1> &nbsp;
+    <a href="/agents.html">agents</a><a href="/integrations.html">integrations</a><a href="/dashboard.html">dashboard</a>
+    <span class="right" id="who"></span></div>
+  <p class="mut" style="font-size:12px">Workspaces isolate agents, secrets, integrations, knowledge and everything else. Switch the active workspace to work inside it.</p>
+
+  <div class="row" style="margin:10px 0"><input id="newName" placeholder="New workspace name">
+    <button class="pri" id="create">Create workspace</button> <span id="cmsg" class="mut"></span></div>
+
+  <h2>Your workspaces</h2>
+  <div id="list"></div>
+
+  <h2>Members <span id="mwsn" class="mut" style="text-transform:none"></span></h2>
+  <div class="row" style="margin-bottom:6px"><input id="mEmail" placeholder="user@email (must have signed up)">
+    <select id="mRole"><option>member</option><option>viewer</option><option>admin</option></select>
+    <button id="addM">Add member</button> <span id="mmsg" class="mut"></span></div>
+  <table><thead><tr><th>email</th><th>name</th><th>role</th><th></th></tr></thead><tbody id="members"></tbody></table>
+
+<script>
+const $=s=>document.querySelector(s), esc=s=>(s||"").replace(/[<>&"']/g,c=>({"<":"&lt;",">":"&gt;","&":"&amp;",'"':"&quot;","'":"&#39;"}[c]));
+let me=null, activeMembersWs=null;
+
+async function load(){
+  me=await (await fetch("/auth/me")).json();
+  $("#who").innerHTML=`${esc(me.user.email)} · <a href="#" id="logout">logout</a>`;
+  $("#logout").onclick=async e=>{e.preventDefault();await fetch("/auth/logout",{method:"POST"});location.href="/login.html";};
+  const ms=me.memberships||[];
+  $("#list").innerHTML=ms.map(m=>{
+    const active=m.workspace_id===me.active_workspace;
+    return `<div class="ws ${active?'active':''}"><div class="row">
+      <b>${esc(m.workspace_name)}</b> <span class="badge">${esc(m.role)}</span>
+      ${active?'<span class="badge" style="color:var(--ok)">active</span>':''}
+      <span class="right"></span>
+      ${active?'':`<button data-sw="${esc(m.workspace_id)}">Switch</button>`}
+      <button data-mem="${esc(m.workspace_id)}" data-n="${esc(m.workspace_name)}">Members</button>
+    </div></div>`;
+  }).join("")||'<div class="mut">no workspaces</div>';
+  document.querySelectorAll("[data-sw]").forEach(b=>b.onclick=async()=>{
+    await fetch("/auth/workspace",{method:"POST",body:JSON.stringify({id:b.dataset.sw})}); location.reload();
+  });
+  document.querySelectorAll("[data-mem]").forEach(b=>b.onclick=()=>loadMembers(b.dataset.mem,b.dataset.n));
+  // default the members panel to the active workspace
+  const act=ms.find(m=>m.workspace_id===me.active_workspace);
+  if(act) loadMembers(act.workspace_id, act.workspace_name);
+}
+$("#create").onclick=async()=>{
+  const name=$("#newName").value.trim(); if(!name)return;
+  const r=await fetch("/workspaces",{method:"POST",body:JSON.stringify({name})});
+  if(r.ok){ $("#newName").value=""; load(); } else { $("#cmsg").textContent=await r.text(); }
+};
+async function loadMembers(wsId,wsName){
+  activeMembersWs=wsId; $("#mwsn").textContent="· "+wsName;
+  const r=await fetch("/workspaces/"+wsId+"/members");
+  if(!r.ok){ $("#members").innerHTML=`<tr><td colspan=4 class="mut">${esc(await r.text())}</td></tr>`; return; }
+  const ms=await r.json();
+  $("#members").innerHTML=(ms||[]).map(m=>
+    `<tr><td class="mono">${esc(m.email)}</td><td>${esc(m.name)}</td><td><span class="badge">${esc(m.role)}</span></td>
+      <td><a href="#" data-rm="${esc(m.user_id)}">remove</a></td></tr>`).join("")
+    ||'<tr><td colspan=4 class="mut">no members</td></tr>';
+  document.querySelectorAll("[data-rm]").forEach(a=>a.onclick=async e=>{e.preventDefault();
+    await fetch("/workspaces/"+activeMembersWs+"/members/"+a.dataset.rm,{method:"DELETE"}); loadMembers(activeMembersWs,wsName);});
+}
+$("#addM").onclick=async()=>{
+  if(!activeMembersWs)return;
+  const body={email:$("#mEmail").value.trim(),role:$("#mRole").value};
+  const r=await fetch("/workspaces/"+activeMembersWs+"/members",{method:"POST",body:JSON.stringify(body)});
+  if(r.ok){ $("#mEmail").value=""; $("#mmsg").textContent=""; loadMembers(activeMembersWs,$("#mwsn").textContent.slice(2)); }
+  else { $("#mmsg").textContent=await r.text(); }
+};
+load();
+</script>
+</body>
+</html>
