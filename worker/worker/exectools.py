@@ -17,9 +17,8 @@ import re
 WORKSPACE = os.environ.get("WORKSPACE") or os.getcwd()
 _TIMEOUT = float(os.environ.get("EXEC_TIMEOUT", "120"))
 
-# Scoped skill env passed to bash (NOT written to the worker's own os.environ). Names are
-# allowlisted to block loader/interpreter hijack vars (LD_*, PATH, BASH_ENV, GIT_SSH_COMMAND…).
-_skill_env: dict[str, str] = {}
+# Env-var NAME allowlist — blocks loader/interpreter hijack vars (LD_*, PATH, BASH_ENV,
+# GIT_SSH_COMMAND…). Used to filter stdio-MCP child env (mcp.py).
 _ENV_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 _ENV_DENY = {
     "PATH", "IFS", "ENV", "BASH_ENV", "SHELLOPTS", "BASHOPTS", "PS4", "PROMPT_COMMAND",
@@ -34,14 +33,6 @@ def env_name_ok(name: str) -> bool:
     return bool(_ENV_NAME.match(n)) and n not in _ENV_DENY and not n.startswith(("LD_", "DYLD_"))
 
 
-def set_skill_env(env: dict) -> None:
-    """Install skill env vars for bash, dropping any hazardous variable NAMES."""
-    _skill_env.clear()
-    for k, v in (env or {}).items():
-        if v and env_name_ok(k):
-            _skill_env[str(k)] = str(v)
-
-
 def _path(rel: str) -> str:
     return os.path.normpath(os.path.join(WORKSPACE, rel))
 
@@ -49,9 +40,8 @@ def _path(rel: str) -> str:
 def _bash(args: dict[str, Any]) -> Any:
     cmd = str(args.get("command", ""))
     try:
-        env = {**os.environ, **_skill_env}  # scoped skill vars, never mutating our own env
         p = subprocess.run(["bash", "-lc", cmd], cwd=WORKSPACE, capture_output=True,
-                            text=True, timeout=_TIMEOUT, env=env)  # noqa: S603,S607
+                            text=True, timeout=_TIMEOUT)  # noqa: S603,S607
         out = p.stdout + (("\n" + p.stderr) if p.stderr else "")
         return {"exit_code": p.returncode, "output": out[:8000]}
     except subprocess.TimeoutExpired:

@@ -150,11 +150,7 @@ func (s *Server) GetAgent(ctx context.Context, req *pb.GetAgentRequest) (*pb.Age
 			Headers: headers, Command: m.Command, Args: m.Args, Env: env})
 	}
 	for _, sk := range a.Skills {
-		env := map[string]string{} // resolve {{secret:name}} in skill env values (audited)
-		for k, v := range sk.Env {
-			env[k] = s.store.ResolveSecretsAudited(ctx, scope, a.ID, sessionID, v)
-		}
-		cfg.Skills = append(cfg.Skills, &pb.Skill{Name: sk.Name, Prompt: sk.Prompt, Scripts: sk.Scripts, Env: env})
+		cfg.Skills = append(cfg.Skills, &pb.Skill{Name: sk.Name, Prompt: sk.Prompt})
 	}
 	return cfg, nil
 }

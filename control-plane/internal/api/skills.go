@@ -36,22 +36,14 @@ func (a *API) listSkills(w http.ResponseWriter, r *http.Request) {
 
 func (a *API) createSkill(w http.ResponseWriter, r *http.Request) {
 	var b struct {
-		Name    string            `json:"name"`
-		Prompt  string            `json:"prompt"`
-		Scripts map[string]string `json:"scripts"`
-		Env     map[string]string `json:"env"`
+		Name   string `json:"name"`
+		Prompt string `json:"prompt"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&b); err != nil || b.Name == "" {
 		http.Error(w, "name required", http.StatusBadRequest)
 		return
 	}
-	for k := range b.Env { // block loader/interpreter-hijack env names (defense in depth vs the worker)
-		if !safeEnvName(k) {
-			http.Error(w, "unsafe env var name: "+k, http.StatusBadRequest)
-			return
-		}
-	}
-	id, err := a.store.CreateSkill(r.Context(), auth.Scope(r.Context()), b.Name, b.Prompt, b.Scripts, b.Env, false)
+	id, err := a.store.CreateSkill(r.Context(), auth.Scope(r.Context()), b.Name, b.Prompt, false)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return

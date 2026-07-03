@@ -96,7 +96,7 @@ type Store interface {
 	ListMCPServers(ctx context.Context, orgID string) ([]store.MCPServer, error)
 	SetAgentMCP(ctx context.Context, agentID string, mcpIDs []string) error
 	// skills
-	CreateSkill(ctx context.Context, orgID, name, prompt string, scripts, env map[string]string, isSystem bool) (string, error)
+	CreateSkill(ctx context.Context, orgID, name, prompt string, isSystem bool) (string, error)
 	ListSkills(ctx context.Context, orgID string) ([]store.Skill, error)
 	DeleteSkill(ctx context.Context, id string) error
 	SetAgentSkills(ctx context.Context, agentID string, skillIDs []string) error

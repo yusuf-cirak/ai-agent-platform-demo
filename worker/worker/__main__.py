@@ -103,31 +103,9 @@ def main() -> int:
                 except Exception as exc:  # noqa: BLE001
                     print(f"mcp server {m.name} unavailable: {exc}", file=sys.stderr)
             # Bound skills: append each skill's prompt + materialize its scripts into the workspace.
-            from . import exectools
-            ws_root = os.path.realpath(exectools.WORKSPACE)
-            skill_env: dict[str, str] = {}
-            for sk in cfg.skills:
+            for sk in cfg.skills:  # skills are prompt-only now
                 if sk.prompt:
                     system_prompt = (system_prompt + "\n\n" if system_prompt else "") + sk.prompt
-                skill_env.update(dict(sk.env))  # secrets already resolved CP-side
-            if skill_env:
-                # scoped for the bash tool ONLY (name-allowlisted) — never mutate our os.environ.
-                from .exectools import set_skill_env
-                set_skill_env(skill_env)
-                for path, content in sk.scripts.items():
-                    try:
-                        # Reject absolute paths / .. escapes, then confirm containment.
-                        parts = path.replace("\\", "/").split("/")
-                        if os.path.isabs(path) or ".." in parts:
-                            raise ValueError("unsafe skill path")
-                        dest = os.path.realpath(os.path.join(ws_root, path))
-                        if dest != ws_root and not dest.startswith(ws_root + os.sep):
-                            raise ValueError("skill path escapes workspace")
-                        os.makedirs(os.path.dirname(dest) or ".", exist_ok=True)
-                        with open(dest, "w", encoding="utf-8") as f:
-                            f.write(content)
-                    except Exception as exc:  # noqa: BLE001
-                        print(f"skill {sk.name} file {path}: {exc}", file=sys.stderr)
         except Exception as exc:  # noqa: BLE001
             print(f"agent config fetch failed: {exc}", file=sys.stderr)
     # Base loop system prompt, injected as LOOP_PROMPT env by the launcher (configurable,
