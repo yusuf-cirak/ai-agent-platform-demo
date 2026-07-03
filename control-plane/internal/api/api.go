@@ -19,6 +19,22 @@ import (
 )
 
 type Store interface {
+	// auth / tenancy
+	Signup(ctx context.Context, email, password, name string) (string, error)
+	Login(ctx context.Context, email, password string) (string, error)
+	GetUser(ctx context.Context, id string) (store.User, error)
+	CreateAuthSession(ctx context.Context, userID string) (string, error)
+	UserForSession(ctx context.Context, sessionID string) (string, bool)
+	DeleteAuthSession(ctx context.Context, sessionID string) error
+	MembershipsForUser(ctx context.Context, userID string) ([]store.Membership, error)
+	RoleForWorkspace(ctx context.Context, userID, workspaceID string) (string, bool)
+	WorkspaceOrg(ctx context.Context, workspaceID string) (string, error)
+	CreateWorkspace(ctx context.Context, orgID, name, creatorUserID string) (string, error)
+	ListWorkspaces(ctx context.Context, orgID string) ([]store.Workspace, error)
+	ListWorkspaceMembers(ctx context.Context, workspaceID string) ([]store.WorkspaceMember, error)
+	AddMember(ctx context.Context, orgID, workspaceID, email, role string) error
+	RemoveMember(ctx context.Context, workspaceID, userID string) error
+
 	CreateSession(ctx context.Context, workID, task, agentID string) (string, error)
 	IssueWorkerToken(ctx context.Context, loopID, podID, sessionID string) (string, error)
 	SetSessionTrace(ctx context.Context, sessionID, traceID string) error
@@ -146,6 +162,16 @@ func (a *API) WithPool(p Pool) *API           { a.pool = p; return a }
 
 func (a *API) Routes() *http.ServeMux {
 	mux := http.NewServeMux()
+	mux.HandleFunc("POST /auth/signup", a.signup)
+	mux.HandleFunc("POST /auth/login", a.login)
+	mux.HandleFunc("POST /auth/logout", a.logout)
+	mux.HandleFunc("GET /auth/me", a.me)
+	mux.HandleFunc("POST /auth/workspace", a.switchWorkspace)
+	mux.HandleFunc("GET /workspaces", a.listWorkspaces)
+	mux.HandleFunc("POST /workspaces", a.createWorkspace)
+	mux.HandleFunc("GET /workspaces/{id}/members", a.listMembers)
+	mux.HandleFunc("POST /workspaces/{id}/members", a.addMember)
+	mux.HandleFunc("DELETE /workspaces/{id}/members/{uid}", a.removeMember)
 	mux.HandleFunc("POST /sessions", a.createSession)
 	mux.HandleFunc("GET /sessions/{id}/events", a.listEvents)
 	mux.HandleFunc("POST /sessions/{id}/resume", a.resumeSession)

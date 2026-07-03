@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"aapcp/internal/api"
+	"aapcp/internal/auth"
 	"aapcp/internal/bus"
 	"aapcp/internal/embed"
 	"aapcp/internal/k8s"
@@ -191,9 +192,22 @@ func main() {
 	hub := ws.NewHub(st, broker, router)
 	mux.HandleFunc("GET /sessions/{id}/watch", hub.Watch)
 	mux.Handle("/", http.FileServerFS(must(fs.Sub(web.FS, "."))))
+
+	// Auth: resolve the logged-in user + active workspace into the request context. Disabled
+	// (default-admin bypass) for keyless dev/tests unless a real admin is seeded.
+	authDisabled := env("AUTH_DISABLED", "") != "" || env("AAP_ADMIN_EMAIL", "") == ""
+	if e, p := env("AAP_ADMIN_EMAIL", ""), env("AAP_ADMIN_PASSWORD", ""); e != "" && p != "" {
+		if err := st.SeedAdmin(ctx, e, p); err != nil {
+			log.Printf("seed admin: %v", err)
+		}
+	}
+	if authDisabled {
+		log.Printf("AUTH DISABLED (dev): all requests run as default-workspace owner. Set AAP_ADMIN_EMAIL/PASSWORD to enable login.")
+	}
+	requireAuth := auth.Require(st, authDisabled)
 	hs := &http.Server{
 		Addr:              httpAddr,
-		Handler:           recoverPanic(bodyLimit(otelhttp.NewHandler(mux, "http"))),
+		Handler:           recoverPanic(bodyLimit(requireAuth(otelhttp.NewHandler(mux, "http")))),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       60 * time.Second,
 		WriteTimeout:      120 * time.Second, // WS hijacks the conn, so streaming viewers are unaffected
