@@ -25,6 +25,10 @@ var schemaAAOPSQL string
 // carries org_id now so multi-tenancy is a policy change, not a migration.
 const DefaultOrgID = "00000000-0000-0000-0000-000000000001"
 
+// DefaultWorkspaceID is the workspace under DefaultOrgID that all pre-multitenancy rows are
+// backfilled into, and the fallback scope in AUTH_DISABLED / keyless dev.
+const DefaultWorkspaceID = "00000000-0000-0000-0000-0000000000a1"
+
 type Store struct{ pool *pgxpool.Pool }
 
 // MemoryHit is a semantic-search result (lower distance = more similar).
@@ -60,8 +64,9 @@ func New(ctx context.Context, dsn string) (*Store, error) {
 			metadata   JSONB NOT NULL DEFAULT '{}',
 			ts         DOUBLE PRECISION NOT NULL
 		);
-		ALTER TABLE memory ADD COLUMN IF NOT EXISTS agent_id UUID;
-		ALTER TABLE memory ADD COLUMN IF NOT EXISTS org_id   UUID;
+		ALTER TABLE memory ADD COLUMN IF NOT EXISTS agent_id     UUID;
+		ALTER TABLE memory ADD COLUMN IF NOT EXISTS org_id       UUID;
+		ALTER TABLE memory ADD COLUMN IF NOT EXISTS workspace_id UUID;
 		CREATE INDEX IF NOT EXISTS memory_embedding_idx ON memory USING hnsw (embedding vector_cosine_ops);`, dim)
 	if _, err := pool.Exec(ctx, memDDL); err != nil {
 		pool.Close()
@@ -93,12 +98,27 @@ func New(ctx context.Context, dsn string) (*Store, error) {
 		pool.Close()
 		return nil, fmt.Errorf("knowledge schema: %w", err)
 	}
-	// Seed the single-tenant default org.
+	// Seed the default tenant + its default workspace, then backfill workspace_id on every
+	// pre-existing row so single-tenant data survives the multi-tenancy switch.
 	if _, err := pool.Exec(ctx,
-		`INSERT INTO organizations (id, name) VALUES ($1, 'Default Org') ON CONFLICT (id) DO NOTHING`,
-		DefaultOrgID); err != nil {
+		`INSERT INTO organizations (id, name) VALUES ($1, 'Default Org') ON CONFLICT (id) DO NOTHING`, DefaultOrgID); err != nil {
 		pool.Close()
 		return nil, fmt.Errorf("seed org: %w", err)
+	}
+	if _, err := pool.Exec(ctx,
+		`INSERT INTO workspaces (id, org_id, name, slug) VALUES ($1, $2, 'Default Workspace', 'default') ON CONFLICT (id) DO NOTHING`,
+		DefaultWorkspaceID, DefaultOrgID); err != nil {
+		pool.Close()
+		return nil, fmt.Errorf("seed workspace: %w", err)
+	}
+	for _, t := range []string{"agents", "agent_groups", "skills", "tools", "mcp_servers",
+		"secrets", "secret_access", "oauth_connections", "knowledge_bases", "loops",
+		"org_settings", "permission_rules", "feedback", "eval_cases", "triggers", "sessions", "memory"} {
+		if _, err := pool.Exec(ctx,
+			fmt.Sprintf(`UPDATE %s SET workspace_id=$1 WHERE workspace_id IS NULL`, t), DefaultWorkspaceID); err != nil {
+			pool.Close()
+			return nil, fmt.Errorf("backfill %s.workspace_id: %w", t, err)
+		}
 	}
 	return &Store{pool: pool}, nil
 }

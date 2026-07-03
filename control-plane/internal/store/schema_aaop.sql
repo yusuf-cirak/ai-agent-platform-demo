@@ -15,6 +15,43 @@ CREATE TABLE IF NOT EXISTS users (
     role       TEXT NOT NULL DEFAULT 'owner',
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+-- users become GLOBAL identities (login). org_id/role kept nullable for back-compat.
+ALTER TABLE users ALTER COLUMN org_id DROP NOT NULL;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS password_hash TEXT NOT NULL DEFAULT '';
+ALTER TABLE users ADD COLUMN IF NOT EXISTS name          TEXT NOT NULL DEFAULT '';
+CREATE UNIQUE INDEX IF NOT EXISTS users_email_uq ON users (lower(email));
+
+-- A tenant (organization) contains workspaces; workspaces are the isolation unit.
+CREATE TABLE IF NOT EXISTS workspaces (
+    id         UUID PRIMARY KEY,
+    org_id     UUID NOT NULL REFERENCES organizations(id),
+    name       TEXT NOT NULL,
+    slug       TEXT NOT NULL DEFAULT '',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    UNIQUE (org_id, slug)
+);
+
+-- The RBAC edge. workspace_id NULL = tenant-level role (owner/admin over the whole org);
+-- workspace_id set = per-workspace role (admin|member|viewer).
+CREATE TABLE IF NOT EXISTS memberships (
+    id           UUID PRIMARY KEY,
+    user_id      UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    org_id       UUID NOT NULL REFERENCES organizations(id),
+    workspace_id UUID REFERENCES workspaces(id) ON DELETE CASCADE,
+    role         TEXT NOT NULL DEFAULT 'member',
+    created_at   TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+-- one membership row per (user, workspace); tenant-level rows (NULL ws) unique per (user, org)
+CREATE UNIQUE INDEX IF NOT EXISTS memberships_user_ws_uq  ON memberships (user_id, workspace_id) WHERE workspace_id IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS memberships_user_org_uq ON memberships (user_id, org_id)       WHERE workspace_id IS NULL;
+
+-- Server-side login sessions (the cookie holds the id; revocable).
+CREATE TABLE IF NOT EXISTS auth_sessions (
+    id         UUID PRIMARY KEY,
+    user_id    UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    expires_at TIMESTAMPTZ NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
 
 CREATE TABLE IF NOT EXISTS agents (
     id            UUID PRIMARY KEY,
@@ -268,3 +305,25 @@ CREATE TABLE IF NOT EXISTS triggers (
     created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS triggers_due_idx ON triggers (next_run) WHERE kind='cron' AND enabled;
+
+-- ── Workspace scoping ────────────────────────────────────────────────────────────────────
+-- Every org-scoped resource gains a workspace_id (the isolation grain). org_id stays as the
+-- denormalized tenant parent for rollups. Backfilled to the default workspace in store.New().
+ALTER TABLE agents             ADD COLUMN IF NOT EXISTS workspace_id UUID REFERENCES workspaces(id);
+ALTER TABLE agent_groups       ADD COLUMN IF NOT EXISTS workspace_id UUID REFERENCES workspaces(id);
+ALTER TABLE skills             ADD COLUMN IF NOT EXISTS workspace_id UUID REFERENCES workspaces(id);
+ALTER TABLE tools              ADD COLUMN IF NOT EXISTS workspace_id UUID REFERENCES workspaces(id);
+ALTER TABLE mcp_servers        ADD COLUMN IF NOT EXISTS workspace_id UUID REFERENCES workspaces(id);
+ALTER TABLE secrets            ADD COLUMN IF NOT EXISTS workspace_id UUID REFERENCES workspaces(id);
+ALTER TABLE secret_access      ADD COLUMN IF NOT EXISTS workspace_id UUID;
+ALTER TABLE oauth_connections  ADD COLUMN IF NOT EXISTS workspace_id UUID REFERENCES workspaces(id);
+ALTER TABLE knowledge_bases    ADD COLUMN IF NOT EXISTS workspace_id UUID REFERENCES workspaces(id);
+ALTER TABLE loops              ADD COLUMN IF NOT EXISTS workspace_id UUID REFERENCES workspaces(id);
+ALTER TABLE org_settings       ADD COLUMN IF NOT EXISTS workspace_id UUID REFERENCES workspaces(id);
+ALTER TABLE permission_rules   ADD COLUMN IF NOT EXISTS workspace_id UUID REFERENCES workspaces(id);
+ALTER TABLE feedback           ADD COLUMN IF NOT EXISTS workspace_id UUID;
+ALTER TABLE eval_cases         ADD COLUMN IF NOT EXISTS workspace_id UUID REFERENCES workspaces(id);
+ALTER TABLE triggers           ADD COLUMN IF NOT EXISTS workspace_id UUID REFERENCES workspaces(id);
+ALTER TABLE sessions           ADD COLUMN IF NOT EXISTS workspace_id UUID;
+-- org_settings was PK'd on org_id; per-workspace settings now key on workspace_id.
+CREATE UNIQUE INDEX IF NOT EXISTS org_settings_ws_uq ON org_settings (workspace_id) WHERE workspace_id IS NOT NULL;
