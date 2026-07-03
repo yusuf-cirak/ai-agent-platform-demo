@@ -133,3 +133,26 @@ func AtLeast(have, want string) bool {
 	rank := map[string]int{"viewer": 1, "member": 2, "admin": 3, "owner": 4}
 	return rank[have] >= rank[want] && rank[have] > 0
 }
+
+// writeExempt: state-changing paths a viewer (read-only) may still call.
+func writeExempt(path string) bool {
+	switch path {
+	case "/auth/login", "/auth/signup", "/auth/logout", "/auth/workspace":
+		return true
+	}
+	return false
+}
+
+// EnforceWrite blocks mutating requests (POST/PUT/PATCH/DELETE) for viewers — read-only role.
+// member+ pass; unauthenticated/public requests already handled upstream by Require.
+func EnforceWrite(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet && r.Method != http.MethodHead && !writeExempt(r.URL.Path) {
+			if a, ok := From(r.Context()); ok && a.Role == "viewer" {
+				http.Error(w, "read-only: your role in this workspace is viewer", http.StatusForbidden)
+				return
+			}
+		}
+		next.ServeHTTP(w, r)
+	})
+}

@@ -13,6 +13,8 @@ import (
 	"sync/atomic"
 	"time"
 
+	"aapcp/internal/auth"
+
 	"aapcp/internal/bus"
 	"aapcp/internal/pb"
 	"aapcp/internal/runtimesvc"
@@ -61,6 +63,7 @@ func (h *Hub) Watch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	connID := h.connSeq.Add(1)
+	canControl := auth.Role(r.Context()) != "viewer" // viewers may watch, not acquire/intervene
 	var writeMu sync.Mutex
 	send := func(v any) error {
 		writeMu.Lock()
@@ -81,7 +84,7 @@ func (h *Hub) Watch(w http.ResponseWriter, r *http.Request) {
 				cancel()
 				return
 			}
-			h.handleClientMsg(sessionID, connID, m, send)
+			h.handleClientMsg(sessionID, connID, m, canControl, send)
 		}
 	}()
 
@@ -89,9 +92,13 @@ func (h *Hub) Watch(w http.ResponseWriter, r *http.Request) {
 	h.stream(ctx, sessionID, lastSeq, send)
 }
 
-func (h *Hub) handleClientMsg(sessionID string, connID int64, m clientMsg, send func(any) error) {
+func (h *Hub) handleClientMsg(sessionID string, connID int64, m clientMsg, canControl bool, send func(any) error) {
 	switch m.Action {
 	case "acquire":
+		if !canControl { // viewer role: read-only, cannot take the controller lock
+			send(map[string]any{"type": "control", "action": "acquire", "ok": false, "error": "read-only (viewer)"})
+			return
+		}
 		ok := h.locks.acquire(sessionID, connID)
 		send(map[string]any{"type": "control", "action": "acquire", "ok": ok, "role": h.locks.role(sessionID, connID)})
 	case "release":

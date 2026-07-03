@@ -34,6 +34,10 @@ func (a *API) getGovernance(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *API) setGovernance(w http.ResponseWriter, r *http.Request) {
+	if !auth.AtLeast(auth.Role(r.Context()), "admin") {
+		http.Error(w, "admin required", http.StatusForbidden)
+		return
+	}
 	var b struct {
 		BudgetUSD      float64 `json:"budget_usd"`
 		GateAll        bool    `json:"gate_all"`
@@ -73,6 +77,10 @@ func (a *API) setGovernance(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *API) createRule(w http.ResponseWriter, r *http.Request) {
+	if !auth.AtLeast(auth.Role(r.Context()), "admin") {
+		http.Error(w, "admin required", http.StatusForbidden)
+		return
+	}
 	var b struct{ Effect, Pattern string }
 	if err := json.NewDecoder(r.Body).Decode(&b); err != nil || b.Pattern == "" ||
 		(b.Effect != "allow" && b.Effect != "deny" && b.Effect != "ask") {
@@ -88,6 +96,10 @@ func (a *API) createRule(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *API) deleteRule(w http.ResponseWriter, r *http.Request) {
+	if !auth.AtLeast(auth.Role(r.Context()), "admin") {
+		http.Error(w, "admin required", http.StatusForbidden)
+		return
+	}
 	if err := a.store.DeleteRule(r.Context(), r.PathValue("id")); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return

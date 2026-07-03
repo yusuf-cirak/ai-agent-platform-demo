@@ -207,7 +207,7 @@ func main() {
 	requireAuth := auth.Require(st, authDisabled)
 	hs := &http.Server{
 		Addr:              httpAddr,
-		Handler:           recoverPanic(bodyLimit(requireAuth(otelhttp.NewHandler(mux, "http")))),
+		Handler:           recoverPanic(bodyLimit(requireAuth(auth.EnforceWrite(otelhttp.NewHandler(mux, "http"))))),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       60 * time.Second,
 		WriteTimeout:      120 * time.Second, // WS hijacks the conn, so streaming viewers are unaffected
