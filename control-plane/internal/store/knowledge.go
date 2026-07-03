@@ -25,7 +25,7 @@ type KHit struct {
 
 func (s *Store) CreateKB(ctx context.Context, orgID, name string) (string, error) {
 	id := uuid.NewString()
-	_, err := s.pool.Exec(ctx, `INSERT INTO knowledge_bases (id, org_id, name) VALUES ($1,$2,$3)`, id, orgID, name)
+	_, err := s.pool.Exec(ctx, `INSERT INTO knowledge_bases (id, org_id, workspace_id, name) VALUES ($1,(SELECT org_id FROM workspaces WHERE id=$2),$2,$3)`, id, orgID, name)
 	return id, err
 }
 
@@ -33,7 +33,7 @@ func (s *Store) ListKBs(ctx context.Context, orgID string) ([]KB, error) {
 	rows, err := s.pool.Query(ctx,
 		`SELECT kb.id, kb.org_id, kb.name, count(c.id)
 		   FROM knowledge_bases kb LEFT JOIN knowledge_chunks c ON c.kb_id = kb.id
-		  WHERE kb.org_id=$1 GROUP BY kb.id ORDER BY kb.created_at DESC`, orgID)
+		  WHERE kb.workspace_id=$1 GROUP BY kb.id ORDER BY kb.created_at DESC`, orgID)
 	if err != nil {
 		return nil, err
 	}

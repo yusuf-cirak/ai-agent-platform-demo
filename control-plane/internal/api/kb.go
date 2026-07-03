@@ -5,11 +5,11 @@ import (
 	"net/http"
 	"strings"
 
-	"aapcp/internal/store"
+	"aapcp/internal/auth"
 )
 
 func (a *API) listKBs(w http.ResponseWriter, r *http.Request) {
-	kbs, err := a.store.ListKBs(r.Context(), store.DefaultOrgID)
+	kbs, err := a.store.ListKBs(r.Context(), auth.Scope(r.Context()))
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -25,7 +25,7 @@ func (a *API) createKB(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "name required", http.StatusBadRequest)
 		return
 	}
-	id, err := a.store.CreateKB(r.Context(), store.DefaultOrgID, b.Name)
+	id, err := a.store.CreateKB(r.Context(), auth.Scope(r.Context()), b.Name)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return

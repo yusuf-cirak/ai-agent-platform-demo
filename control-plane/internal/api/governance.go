@@ -5,12 +5,12 @@ import (
 	"encoding/json"
 	"net/http"
 
-	"aapcp/internal/store"
+	"aapcp/internal/auth"
 )
 
 // orgSpend totals USD cost across the org's sessions (read-model over events).
 func (a *API) orgSpend(ctx context.Context) float64 {
-	rows, err := a.store.ListSessionsEnriched(ctx, store.DefaultOrgID, 1000)
+	rows, err := a.store.ListSessionsEnriched(ctx, auth.OrgID(ctx), 1000)
 	if err != nil {
 		return 0
 	}
@@ -22,12 +22,12 @@ func (a *API) orgSpend(ctx context.Context) float64 {
 }
 
 func (a *API) getGovernance(w http.ResponseWriter, r *http.Request) {
-	s, err := a.store.GetSettings(r.Context(), store.DefaultOrgID)
+	s, err := a.store.GetSettings(r.Context(), auth.OrgID(r.Context()))
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	rules, _ := a.store.ListRules(r.Context(), store.DefaultOrgID)
+	rules, _ := a.store.ListRules(r.Context(), auth.OrgID(r.Context()))
 	writeJSON(w, http.StatusOK, map[string]any{
 		"settings": s, "rules": rules, "spend_usd": a.orgSpend(r.Context()),
 	})
@@ -64,7 +64,7 @@ func (a *API) setGovernance(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "max_workers/max_loops must be >= 0", http.StatusBadRequest)
 		return
 	}
-	if err := a.store.SetSettings(r.Context(), store.DefaultOrgID, b.BudgetUSD, b.GateAll, b.PermissionMode, b.LoopPrompt, b.MaxWorkers, b.MaxLoops); err != nil {
+	if err := a.store.SetSettings(r.Context(), auth.OrgID(r.Context()), b.BudgetUSD, b.GateAll, b.PermissionMode, b.LoopPrompt, b.MaxWorkers, b.MaxLoops); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
@@ -79,7 +79,7 @@ func (a *API) createRule(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "effect(allow|deny|ask) + pattern required", http.StatusBadRequest)
 		return
 	}
-	id, err := a.store.CreateRule(r.Context(), store.DefaultOrgID, b.Effect, b.Pattern)
+	id, err := a.store.CreateRule(r.Context(), auth.OrgID(r.Context()), b.Effect, b.Pattern)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return

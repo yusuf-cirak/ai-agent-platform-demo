@@ -18,7 +18,7 @@ func TestUpdateTask(t *testing.T) {
 	}
 	defer st.Close()
 
-	workID, err := st.CreateLoop(ctx, store.DefaultOrgID, "w")
+	workID, err := st.CreateLoop(ctx, store.DefaultWorkspaceID, "w")
 	if err != nil {
 		t.Fatal(err)
 	}

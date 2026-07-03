@@ -26,7 +26,7 @@ type Task struct {
 
 func (s *Store) CreateLoop(ctx context.Context, orgID, goal string) (string, error) {
 	id := uuid.NewString()
-	_, err := s.pool.Exec(ctx, `INSERT INTO loops (id, org_id, goal) VALUES ($1,$2,$3)`, id, orgID, goal)
+	_, err := s.pool.Exec(ctx, `INSERT INTO loops (id, org_id, workspace_id, goal) VALUES ($1,(SELECT org_id FROM workspaces WHERE id=$2),$2,$3)`, id, orgID, goal)
 	return id, err
 }
 
@@ -217,8 +217,9 @@ func (s *Store) ForkLoop(ctx context.Context, workID string) (string, error) {
 	defer tx.Rollback(ctx)
 
 	newWork := uuid.NewString()
-	if _, err := tx.Exec(ctx, `INSERT INTO loops (id, org_id, goal) VALUES ($1,$2,$3)`,
-		newWork, src.OrgID, src.Goal+" (fork)"); err != nil {
+	// copy org_id + workspace_id straight from the source loop (a fork stays in its workspace)
+	if _, err := tx.Exec(ctx, `INSERT INTO loops (id, org_id, workspace_id, goal) SELECT $1, org_id, workspace_id, $3 FROM loops WHERE id=$2`,
+		newWork, workID, src.Goal+" (fork)"); err != nil {
 		return "", err
 	}
 	idMap := map[string]string{}

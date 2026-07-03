@@ -5,8 +5,8 @@ import "context"
 // AddFeedback records a 👍/👎 (+1/-1) + optional comment on a session's answer.
 func (s *Store) AddFeedback(ctx context.Context, sessionID string, rating int, comment string) error {
 	_, err := s.pool.Exec(ctx,
-		`INSERT INTO feedback (session_id, org_id, rating, comment)
-		 SELECT $1, s.org_id, $2, $3 FROM sessions s WHERE s.id = $1`,
+		`INSERT INTO feedback (session_id, workspace_id, rating, comment)
+		 SELECT $1, s.workspace_id, $2, $3 FROM sessions s WHERE s.id = $1`,
 		sessionID, rating, comment)
 	return err
 }
@@ -25,7 +25,7 @@ func (s *Store) FeedbackByAgent(ctx context.Context, orgID string) ([]AgentFeedb
 		   FROM feedback f
 		   JOIN sessions s ON s.id = f.session_id
 		   LEFT JOIN agents a ON a.id = s.agent_id
-		  WHERE f.org_id = $1 GROUP BY a.name ORDER BY a.name`, orgID)
+		  WHERE f.workspace_id = $1 GROUP BY a.name ORDER BY a.name`, orgID)
 	if err != nil {
 		return nil, err
 	}

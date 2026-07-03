@@ -326,4 +326,7 @@ ALTER TABLE eval_cases         ADD COLUMN IF NOT EXISTS workspace_id UUID REFERE
 ALTER TABLE triggers           ADD COLUMN IF NOT EXISTS workspace_id UUID REFERENCES workspaces(id);
 ALTER TABLE sessions           ADD COLUMN IF NOT EXISTS workspace_id UUID;
 -- org_settings was PK'd on org_id; per-workspace settings now key on workspace_id.
-CREATE UNIQUE INDEX IF NOT EXISTS org_settings_ws_uq ON org_settings (workspace_id) WHERE workspace_id IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS org_settings_ws_uq  ON org_settings (workspace_id) WHERE workspace_id IS NOT NULL;
+-- workspace-keyed uniqueness (replaces the old org-keyed constraints for isolation)
+CREATE UNIQUE INDEX IF NOT EXISTS secrets_ws_name_uq  ON secrets (workspace_id, name)      WHERE workspace_id IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS oauth_ws_prov_uq    ON oauth_connections (workspace_id, provider) WHERE workspace_id IS NOT NULL;

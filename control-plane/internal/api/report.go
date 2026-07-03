@@ -10,14 +10,14 @@ import (
 	"strings"
 	"time"
 
-	"aapcp/internal/store"
+	"aapcp/internal/auth"
 )
 
 // report is autonomous status reporting: gather org state (read-model over
 // events) into facts, then have the LLM summarize them. Keyless dev returns the
 // facts directly. "What's the status?" answered from the same event store.
 func (a *API) report(w http.ResponseWriter, r *http.Request) {
-	rows, err := a.store.ListSessionsEnriched(r.Context(), store.DefaultOrgID, 1000)
+	rows, err := a.store.ListSessionsEnriched(r.Context(), auth.OrgID(r.Context()), 1000)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return

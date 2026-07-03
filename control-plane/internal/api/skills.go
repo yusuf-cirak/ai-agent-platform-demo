@@ -6,7 +6,7 @@ import (
 	"regexp"
 	"strings"
 
-	"aapcp/internal/store"
+	"aapcp/internal/auth"
 )
 
 var envNameRe = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
@@ -26,7 +26,7 @@ func safeEnvName(name string) bool {
 }
 
 func (a *API) listSkills(w http.ResponseWriter, r *http.Request) {
-	sk, err := a.store.ListSkills(r.Context(), store.DefaultOrgID)
+	sk, err := a.store.ListSkills(r.Context(), auth.Scope(r.Context()))
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -51,7 +51,7 @@ func (a *API) createSkill(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	id, err := a.store.CreateSkill(r.Context(), store.DefaultOrgID, b.Name, b.Prompt, b.Scripts, b.Env, false)
+	id, err := a.store.CreateSkill(r.Context(), auth.Scope(r.Context()), b.Name, b.Prompt, b.Scripts, b.Env, false)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return

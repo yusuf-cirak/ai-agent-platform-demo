@@ -17,14 +17,14 @@ type AgentGroup struct {
 func (s *Store) CreateGroup(ctx context.Context, orgID, name, color string) (string, error) {
 	id := uuid.NewString()
 	_, err := s.pool.Exec(ctx,
-		`INSERT INTO agent_groups (id, org_id, name, color) VALUES ($1,$2,$3,$4)`,
+		`INSERT INTO agent_groups (id, org_id, workspace_id, name, color) VALUES ($1,(SELECT org_id FROM workspaces WHERE id=$2),$2,$3,$4)`,
 		id, orgID, name, color)
 	return id, err
 }
 
 func (s *Store) ListGroups(ctx context.Context, orgID string) ([]AgentGroup, error) {
 	rows, err := s.pool.Query(ctx,
-		`SELECT id, org_id, name, color FROM agent_groups WHERE org_id=$1 ORDER BY name`, orgID)
+		`SELECT id, org_id, name, color FROM agent_groups WHERE workspace_id=$1 ORDER BY name`, orgID)
 	if err != nil {
 		return nil, err
 	}

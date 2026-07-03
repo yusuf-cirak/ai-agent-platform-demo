@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"strings"
 
+	"aapcp/internal/auth"
 	"aapcp/internal/store"
 )
 
@@ -82,7 +83,7 @@ func (a *API) validateAgent(ctx context.Context, b agentBody) error {
 		return fmt.Errorf("model %q not allowed", b.Model)
 	}
 	if b.GroupID != "" {
-		gs, err := a.store.ListGroups(ctx, store.DefaultOrgID)
+		gs, err := a.store.ListGroups(ctx, auth.Scope(ctx))
 		if err != nil {
 			return err
 		}
@@ -91,7 +92,7 @@ func (a *API) validateAgent(ctx context.Context, b agentBody) error {
 		}
 	}
 	if len(b.Knowledge) > 0 {
-		kbs, err := a.store.ListKBs(ctx, store.DefaultOrgID)
+		kbs, err := a.store.ListKBs(ctx, auth.Scope(ctx))
 		if err != nil {
 			return err
 		}
@@ -103,7 +104,7 @@ func (a *API) validateAgent(ctx context.Context, b agentBody) error {
 		}
 	}
 	if len(b.MCP) > 0 {
-		ms, err := a.store.ListMCPServers(ctx, store.DefaultOrgID)
+		ms, err := a.store.ListMCPServers(ctx, auth.Scope(ctx))
 		if err != nil {
 			return err
 		}
@@ -115,7 +116,7 @@ func (a *API) validateAgent(ctx context.Context, b agentBody) error {
 		}
 	}
 	if len(b.Skills) > 0 {
-		sk, err := a.store.ListSkills(ctx, store.DefaultOrgID)
+		sk, err := a.store.ListSkills(ctx, auth.Scope(ctx))
 		if err != nil {
 			return err
 		}
@@ -130,7 +131,7 @@ func (a *API) validateAgent(ctx context.Context, b agentBody) error {
 }
 
 func (a *API) listAgents(w http.ResponseWriter, r *http.Request) {
-	agents, err := a.store.ListAgents(r.Context(), store.DefaultOrgID)
+	agents, err := a.store.ListAgents(r.Context(), auth.Scope(r.Context()))
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -151,7 +152,7 @@ func (a *API) createAgent(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	id, err := a.store.CreateAgent(r.Context(), store.DefaultOrgID, b.input())
+	id, err := a.store.CreateAgent(r.Context(), auth.Scope(r.Context()), b.input())
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return

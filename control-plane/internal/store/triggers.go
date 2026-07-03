@@ -31,8 +31,8 @@ func nullTime(t time.Time) any {
 func (s *Store) CreateTrigger(ctx context.Context, orgID, agentID, name, kind, spec, taskTemplate, secret string, nextRun time.Time) (string, error) {
 	id := uuid.NewString()
 	_, err := s.pool.Exec(ctx,
-		`INSERT INTO triggers (id, org_id, agent_id, name, kind, spec, task_template, secret, next_run)
-		 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+		`INSERT INTO triggers (id, org_id, workspace_id, agent_id, name, kind, spec, task_template, secret, next_run)
+		 VALUES ($1,(SELECT org_id FROM workspaces WHERE id=$2),$2,$3,$4,$5,$6,$7,$8,$9)`,
 		id, orgID, nullUUID(agentID), name, kind, spec, taskTemplate, secret, nullTime(nextRun))
 	return id, err
 }
@@ -44,7 +44,7 @@ func (s *Store) ListTriggers(ctx context.Context, orgID string) ([]Trigger, erro
 		        coalesce(to_char(t.last_run,'YYYY-MM-DD HH24:MI'),''),
 		        coalesce(to_char(t.next_run,'YYYY-MM-DD HH24:MI'),'')
 		   FROM triggers t LEFT JOIN agents a ON a.id = t.agent_id
-		  WHERE t.org_id=$1 ORDER BY t.created_at DESC`, orgID)
+		  WHERE t.workspace_id=$1 ORDER BY t.created_at DESC`, orgID)
 	if err != nil {
 		return nil, err
 	}

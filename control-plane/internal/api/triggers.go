@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"aapcp/internal/auth"
 	"aapcp/internal/store"
 	"aapcp/internal/triggers"
 
@@ -17,12 +18,12 @@ import (
 // LaunchTriggerSession launches a session for an agent with a task (used by the cron engine
 // and the webhook endpoint). Exported so the engine can call it.
 func (a *API) LaunchTriggerSession(ctx context.Context, agentID, task string) (string, error) {
-	settings, _ := a.store.GetSettings(ctx, store.DefaultOrgID)
+	settings, _ := a.store.GetSettings(ctx, store.DefaultOrgID) // trigger→workspace scoping: P5
 	return a.launchSession(ctx, "trigger", task, agentID, false, settings)
 }
 
 func (a *API) listTriggers(w http.ResponseWriter, r *http.Request) {
-	ts, err := a.store.ListTriggers(r.Context(), store.DefaultOrgID)
+	ts, err := a.store.ListTriggers(r.Context(), auth.Scope(r.Context()))
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -60,7 +61,7 @@ func (a *API) createTrigger(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "kind must be 'cron' or 'webhook'", http.StatusBadRequest)
 		return
 	}
-	id, err := a.store.CreateTrigger(r.Context(), store.DefaultOrgID, b.AgentID, b.Name, b.Kind, b.Spec, b.TaskTemplate, secret, next)
+	id, err := a.store.CreateTrigger(r.Context(), auth.Scope(r.Context()), b.AgentID, b.Name, b.Kind, b.Spec, b.TaskTemplate, secret, next)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return

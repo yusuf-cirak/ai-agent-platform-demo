@@ -116,9 +116,9 @@ func (s *Store) saveTokens(ctx context.Context, orgID, provider string, t tokenR
 		scope = OAuthProviders[provider].Scope
 	}
 	_, err := s.pool.Exec(ctx, `
-		INSERT INTO oauth_connections (id, org_id, provider, access_enc, refresh_enc, expires_at, scope)
-		VALUES ($1,$2,$3,$4,$5,$6,$7)
-		ON CONFLICT (org_id, provider) DO UPDATE SET access_enc=$4,
+		INSERT INTO oauth_connections (id, org_id, workspace_id, provider, access_enc, refresh_enc, expires_at, scope)
+		VALUES ($1,(SELECT org_id FROM workspaces WHERE id=$2),$2,$3,$4,$5,$6,$7)
+		ON CONFLICT (workspace_id, provider) WHERE workspace_id IS NOT NULL DO UPDATE SET access_enc=$4,
 			refresh_enc=CASE WHEN $5<>'' THEN $5 ELSE oauth_connections.refresh_enc END,
 			expires_at=$6, scope=$7, connected_at=now()`,
 		uuid.NewString(), orgID, provider, accEnc, refEnc, exp, scope)
@@ -129,7 +129,7 @@ func (s *Store) saveTokens(ctx context.Context, orgID, provider string, t tokenR
 func (s *Store) OAuthAccessToken(ctx context.Context, orgID, provider string) (string, bool) {
 	var accEnc, refEnc string
 	var exp *time.Time
-	err := s.pool.QueryRow(ctx, `SELECT access_enc, refresh_enc, expires_at FROM oauth_connections WHERE org_id=$1 AND provider=$2`,
+	err := s.pool.QueryRow(ctx, `SELECT access_enc, refresh_enc, expires_at FROM oauth_connections WHERE workspace_id=$1 AND provider=$2`,
 		orgID, provider).Scan(&accEnc, &refEnc, &exp)
 	if err != nil {
 		return "", false
@@ -161,7 +161,7 @@ type OAuthConnection struct {
 func (s *Store) ListOAuthConnections(ctx context.Context, orgID string) ([]OAuthConnection, error) {
 	rows, err := s.pool.Query(ctx, `
 		SELECT provider, scope, to_char(connected_at,'YYYY-MM-DD HH24:MI'), coalesce(to_char(expires_at,'YYYY-MM-DD HH24:MI'),'')
-		  FROM oauth_connections WHERE org_id=$1 ORDER BY provider`, orgID)
+		  FROM oauth_connections WHERE workspace_id=$1 ORDER BY provider`, orgID)
 	if err != nil {
 		return nil, err
 	}
@@ -178,6 +178,6 @@ func (s *Store) ListOAuthConnections(ctx context.Context, orgID string) ([]OAuth
 }
 
 func (s *Store) DeleteOAuthConnection(ctx context.Context, orgID, provider string) error {
-	_, err := s.pool.Exec(ctx, `DELETE FROM oauth_connections WHERE org_id=$1 AND provider=$2`, orgID, provider)
+	_, err := s.pool.Exec(ctx, `DELETE FROM oauth_connections WHERE workspace_id=$1 AND provider=$2`, orgID, provider)
 	return err
 }

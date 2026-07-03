@@ -4,11 +4,11 @@ import (
 	"encoding/json"
 	"net/http"
 
-	"aapcp/internal/store"
+	"aapcp/internal/auth"
 )
 
 func (a *API) listSecrets(w http.ResponseWriter, r *http.Request) {
-	ss, err := a.store.ListSecrets(r.Context(), store.DefaultOrgID)
+	ss, err := a.store.ListSecrets(r.Context(), auth.Scope(r.Context()))
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -26,7 +26,7 @@ func (a *API) createSecret(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "name and value required", http.StatusBadRequest)
 		return
 	}
-	id, err := a.store.CreateSecret(r.Context(), store.DefaultOrgID, b.Name, b.Kind, b.Value)
+	id, err := a.store.CreateSecret(r.Context(), auth.Scope(r.Context()), b.Name, b.Kind, b.Value)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -36,7 +36,7 @@ func (a *API) createSecret(w http.ResponseWriter, r *http.Request) {
 
 // GET /secrets/access?name= — per-use audit trail (optionally filtered by secret name).
 func (a *API) secretAccessLog(w http.ResponseWriter, r *http.Request) {
-	log, err := a.store.SecretAccessLog(r.Context(), store.DefaultOrgID, r.URL.Query().Get("name"), 100)
+	log, err := a.store.SecretAccessLog(r.Context(), auth.Scope(r.Context()), r.URL.Query().Get("name"), 100)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return

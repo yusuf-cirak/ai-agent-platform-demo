@@ -10,13 +10,14 @@ import (
 	"strconv"
 	"time"
 
+	"aapcp/internal/auth"
 	"aapcp/internal/store"
 )
 
 // --- eval cases ---
 
 func (a *API) listEvalCases(w http.ResponseWriter, r *http.Request) {
-	cs, err := a.store.ListEvalCases(r.Context(), store.DefaultOrgID)
+	cs, err := a.store.ListEvalCases(r.Context(), auth.Scope(r.Context()))
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -38,7 +39,7 @@ func (a *API) createEvalCase(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "unknown agent_id", http.StatusBadRequest)
 		return
 	}
-	id, err := a.store.CreateEvalCase(r.Context(), store.DefaultOrgID, b.AgentID, b.Task, b.Rubric)
+	id, err := a.store.CreateEvalCase(r.Context(), auth.Scope(r.Context()), b.AgentID, b.Task, b.Rubric)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -56,13 +57,13 @@ func (a *API) deleteEvalCase(w http.ResponseWriter, r *http.Request) {
 
 // runEvals: POST /evals/run — launch a session per case (optionally filtered by ?agent=).
 func (a *API) runEvals(w http.ResponseWriter, r *http.Request) {
-	cases, err := a.store.ListEvalCases(r.Context(), store.DefaultOrgID)
+	cases, err := a.store.ListEvalCases(r.Context(), auth.Scope(r.Context()))
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
 	agent := r.URL.Query().Get("agent")
-	settings, _ := a.store.GetSettings(r.Context(), store.DefaultOrgID)
+	settings, _ := a.store.GetSettings(r.Context(), auth.OrgID(r.Context()))
 	launched := 0
 	for _, c := range cases {
 		if agent != "" && c.AgentID != agent {
@@ -86,13 +87,13 @@ func (a *API) getEvals(w http.ResponseWriter, r *http.Request) {
 			_ = a.store.ScoreEvalRun(r.Context(), p.RunID, score, verdict)
 		}
 	}
-	cases, _ := a.store.ListEvalCases(r.Context(), store.DefaultOrgID)
-	runs, _ := a.store.ListEvalRuns(r.Context(), store.DefaultOrgID)
+	cases, _ := a.store.ListEvalCases(r.Context(), auth.Scope(r.Context()))
+	runs, _ := a.store.ListEvalRuns(r.Context(), auth.Scope(r.Context()))
 	writeJSON(w, http.StatusOK, map[string]any{"cases": cases, "runs": runs})
 }
 
 func (a *API) pendingEvals(ctx context.Context) []store.PendingEval {
-	p, _ := a.store.UnscoredCompleted(ctx, store.DefaultOrgID)
+	p, _ := a.store.UnscoredCompleted(ctx, auth.Scope(ctx))
 	return p
 }
 

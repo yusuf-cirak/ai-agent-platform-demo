@@ -45,8 +45,8 @@ func (s *Store) CreateAgent(ctx context.Context, orgID string, in AgentInput) (s
 	// model is optional; empty -> the runtime fills the platform default (GetAgent).
 	id := uuid.NewString()
 	_, err := s.pool.Exec(ctx,
-		`INSERT INTO agents (id, org_id, name, system_prompt, model, color, icon, soul, group_id)
-		 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+		`INSERT INTO agents (id, org_id, workspace_id, name, system_prompt, model, color, icon, soul, group_id)
+		 VALUES ($1,(SELECT org_id FROM workspaces WHERE id=$2),$2,$3,$4,$5,$6,$7,$8,$9)`,
 		id, orgID, in.Name, in.SystemPrompt, in.Model, in.Color, in.Icon, in.Soul, nullUUID(in.GroupID))
 	return id, err
 }
@@ -64,7 +64,7 @@ func (s *Store) ListAgents(ctx context.Context, orgID string) ([]Agent, error) {
 		`SELECT a.id, a.org_id, a.name, a.system_prompt, a.model, a.color, a.icon, a.soul,
 		        COALESCE(a.group_id::text,''), COALESCE(g.name,''), COALESCE(g.color,'')
 		   FROM agents a LEFT JOIN agent_groups g ON g.id = a.group_id
-		  WHERE a.org_id=$1 ORDER BY a.created_at DESC`, orgID)
+		  WHERE a.workspace_id=$1 ORDER BY a.created_at DESC`, orgID)
 	if err != nil {
 		return nil, err
 	}

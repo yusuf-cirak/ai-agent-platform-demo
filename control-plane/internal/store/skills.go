@@ -38,14 +38,14 @@ func (s *Store) CreateSkill(ctx context.Context, orgID, name, prompt string, scr
 	ev, _ := json.Marshal(env)
 	id := uuid.NewString()
 	_, err := s.pool.Exec(ctx,
-		`INSERT INTO skills (id, org_id, name, prompt, scripts, env, is_system) VALUES ($1,$2,$3,$4,$5,$6,$7)`,
+		`INSERT INTO skills (id, org_id, workspace_id, name, prompt, scripts, env, is_system) VALUES ($1,(SELECT org_id FROM workspaces WHERE id=$2),$2,$3,$4,$5,$6,$7)`,
 		id, orgID, name, prompt, sc, ev, isSystem)
 	return id, err
 }
 
 func (s *Store) ListSkills(ctx context.Context, orgID string) ([]Skill, error) {
 	rows, err := s.pool.Query(ctx,
-		`SELECT id, org_id, name, prompt, scripts, env, is_system FROM skills WHERE org_id=$1 ORDER BY is_system DESC, name`, orgID)
+		`SELECT id, org_id, name, prompt, scripts, env, is_system FROM skills WHERE workspace_id=$1 ORDER BY is_system DESC, name`, orgID)
 	if err != nil {
 		return nil, err
 	}

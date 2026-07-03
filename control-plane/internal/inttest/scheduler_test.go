@@ -42,7 +42,7 @@ func TestSchedulerDAG(t *testing.T) {
 	}
 	defer st.Close()
 
-	workID, err := st.CreateLoop(ctx, store.DefaultOrgID, "demo work")
+	workID, err := st.CreateLoop(ctx, store.DefaultWorkspaceID, "demo work")
 	if err != nil {
 		t.Fatal(err)
 	}

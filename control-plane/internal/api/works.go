@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 
-	"aapcp/internal/store"
+	"aapcp/internal/auth"
 )
 
 func (a *API) createWork(w http.ResponseWriter, r *http.Request) {
@@ -15,7 +15,7 @@ func (a *API) createWork(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "goal required", http.StatusBadRequest)
 		return
 	}
-	id, err := a.store.CreateLoop(r.Context(), store.DefaultOrgID, b.Goal)
+	id, err := a.store.CreateLoop(r.Context(), auth.Scope(r.Context()), b.Goal)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -92,7 +92,7 @@ func (a *API) startWork(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "scheduler disabled (no k8s launcher)", http.StatusServiceUnavailable)
 		return
 	}
-	if err := a.admitLoop(r.Context(), store.DefaultOrgID); err != nil {
+	if err := a.admitLoop(r.Context(), auth.Scope(r.Context())); err != nil {
 		writeLaunchErr(w, err)
 		return
 	}

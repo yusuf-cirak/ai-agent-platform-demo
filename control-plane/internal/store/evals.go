@@ -27,7 +27,7 @@ type EvalRun struct {
 func (s *Store) CreateEvalCase(ctx context.Context, orgID, agentID, task, rubric string) (string, error) {
 	id := uuid.NewString()
 	_, err := s.pool.Exec(ctx,
-		`INSERT INTO eval_cases (id, org_id, agent_id, task, rubric) VALUES ($1,$2,$3,$4,$5)`,
+		`INSERT INTO eval_cases (id, org_id, workspace_id, agent_id, task, rubric) VALUES ($1,(SELECT org_id FROM workspaces WHERE id=$2),$2,$3,$4,$5)`,
 		id, orgID, nullUUID(agentID), task, rubric)
 	return id, err
 }
@@ -36,7 +36,7 @@ func (s *Store) ListEvalCases(ctx context.Context, orgID string) ([]EvalCase, er
 	rows, err := s.pool.Query(ctx,
 		`SELECT c.id, coalesce(c.agent_id::text,''), coalesce(a.name,''), c.task, c.rubric
 		   FROM eval_cases c LEFT JOIN agents a ON a.id = c.agent_id
-		  WHERE c.org_id=$1 ORDER BY c.created_at DESC`, orgID)
+		  WHERE c.workspace_id=$1 ORDER BY c.created_at DESC`, orgID)
 	if err != nil {
 		return nil, err
 	}
@@ -73,7 +73,7 @@ func (s *Store) ListEvalRuns(ctx context.Context, orgID string) ([]EvalRun, erro
 		   FROM eval_runs r
 		   JOIN eval_cases c ON c.id = r.case_id
 		   JOIN sessions s ON s.id = r.session_id
-		  WHERE c.org_id=$1 ORDER BY r.created_at DESC LIMIT 100`, orgID)
+		  WHERE c.workspace_id=$1 ORDER BY r.created_at DESC LIMIT 100`, orgID)
 	if err != nil {
 		return nil, err
 	}
@@ -103,7 +103,7 @@ func (s *Store) UnscoredCompleted(ctx context.Context, orgID string) ([]PendingE
 		   FROM eval_runs r
 		   JOIN eval_cases c ON c.id = r.case_id
 		   JOIN sessions s ON s.id = r.session_id
-		  WHERE c.org_id=$1 AND r.score IS NULL AND s.status='completed'`, orgID)
+		  WHERE c.workspace_id=$1 AND r.score IS NULL AND s.status='completed'`, orgID)
 	if err != nil {
 		return nil, err
 	}

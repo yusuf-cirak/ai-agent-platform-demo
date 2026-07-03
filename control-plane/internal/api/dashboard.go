@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"strings"
 
+	"aapcp/internal/auth"
 	"aapcp/internal/store"
 )
 
@@ -51,7 +52,7 @@ type agentHealth struct {
 // dashboard is the observability read-model: live + recent sessions with token/
 // cost/tool metrics, org totals, and per-agent health. All derived from events.
 func (a *API) dashboard(w http.ResponseWriter, r *http.Request) {
-	rows, err := a.store.ListSessionsEnriched(r.Context(), store.DefaultOrgID, 100)
+	rows, err := a.store.ListSessionsEnriched(r.Context(), auth.OrgID(r.Context()), 100)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return

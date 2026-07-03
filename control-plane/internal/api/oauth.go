@@ -7,6 +7,7 @@ import (
 	"sync"
 	"time"
 
+	"aapcp/internal/auth"
 	"aapcp/internal/store"
 )
 
@@ -55,7 +56,7 @@ type oauthProviderView struct {
 
 // GET /oauth/providers — providers + whether they're configured + connected.
 func (a *API) oauthProviders(w http.ResponseWriter, r *http.Request) {
-	conns, _ := a.store.ListOAuthConnections(r.Context(), store.DefaultOrgID)
+	conns, _ := a.store.ListOAuthConnections(r.Context(), auth.Scope(r.Context()))
 	connected := map[string]bool{}
 	for _, c := range conns {
 		connected[c.Provider] = true
@@ -88,7 +89,7 @@ func (a *API) oauthCallback(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "invalid oauth state or code", http.StatusBadRequest)
 		return
 	}
-	if err := a.store.ExchangeAndStore(r.Context(), store.DefaultOrgID, provider, code); err != nil {
+	if err := a.store.ExchangeAndStore(r.Context(), auth.Scope(r.Context()), provider, code); err != nil {
 		http.Error(w, "oauth exchange failed: "+err.Error(), http.StatusBadGateway)
 		return
 	}
@@ -97,7 +98,7 @@ func (a *API) oauthCallback(w http.ResponseWriter, r *http.Request) {
 
 // GET /oauth/connections — connected providers (no tokens).
 func (a *API) oauthConnections(w http.ResponseWriter, r *http.Request) {
-	c, err := a.store.ListOAuthConnections(r.Context(), store.DefaultOrgID)
+	c, err := a.store.ListOAuthConnections(r.Context(), auth.Scope(r.Context()))
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -107,7 +108,7 @@ func (a *API) oauthConnections(w http.ResponseWriter, r *http.Request) {
 
 // DELETE /oauth/{provider} — disconnect.
 func (a *API) oauthDisconnect(w http.ResponseWriter, r *http.Request) {
-	if err := a.store.DeleteOAuthConnection(r.Context(), store.DefaultOrgID, r.PathValue("provider")); err != nil {
+	if err := a.store.DeleteOAuthConnection(r.Context(), auth.Scope(r.Context()), r.PathValue("provider")); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}

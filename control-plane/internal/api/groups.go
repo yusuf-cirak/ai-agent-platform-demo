@@ -4,11 +4,11 @@ import (
 	"encoding/json"
 	"net/http"
 
-	"aapcp/internal/store"
+	"aapcp/internal/auth"
 )
 
 func (a *API) listGroups(w http.ResponseWriter, r *http.Request) {
-	gs, err := a.store.ListGroups(r.Context(), store.DefaultOrgID)
+	gs, err := a.store.ListGroups(r.Context(), auth.Scope(r.Context()))
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -24,7 +24,7 @@ func (a *API) createGroup(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "name required", http.StatusBadRequest)
 		return
 	}
-	id, err := a.store.CreateGroup(r.Context(), store.DefaultOrgID, b.Name, sanitizeColor(b.Color))
+	id, err := a.store.CreateGroup(r.Context(), auth.Scope(r.Context()), b.Name, sanitizeColor(b.Color))
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return

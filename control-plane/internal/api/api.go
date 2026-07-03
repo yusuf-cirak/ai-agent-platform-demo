@@ -11,6 +11,7 @@ import (
 
 	"aapcp/internal/k8s"
 	"aapcp/internal/pb"
+	"aapcp/internal/auth"
 	"aapcp/internal/store"
 
 	"go.opentelemetry.io/otel"
@@ -260,7 +261,7 @@ func (a *API) createSession(w http.ResponseWriter, r *http.Request) {
 		body.WorkID = "w-" + body.Task
 	}
 	// Governance: block over-budget, force approval when policy says gate_all.
-	settings, _ := a.store.GetSettings(r.Context(), store.DefaultOrgID)
+	settings, _ := a.store.GetSettings(r.Context(), auth.OrgID(r.Context()))
 	if settings.BudgetUSD > 0 && a.orgSpend(r.Context()) >= settings.BudgetUSD {
 		http.Error(w, "org budget exceeded", http.StatusPaymentRequired)
 		return

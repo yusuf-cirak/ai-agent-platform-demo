@@ -4,11 +4,11 @@ import (
 	"net/http"
 	"strconv"
 
-	"aapcp/internal/store"
+	"aapcp/internal/auth"
 )
 
 func (a *API) reportAgents(w http.ResponseWriter, r *http.Request) {
-	rs, err := a.store.AgentReports(r.Context(), store.DefaultOrgID)
+	rs, err := a.store.AgentReports(r.Context(), auth.OrgID(r.Context()))
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -17,7 +17,7 @@ func (a *API) reportAgents(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *API) reportLoops(w http.ResponseWriter, r *http.Request) {
-	rs, err := a.store.LoopReports(r.Context(), store.DefaultOrgID)
+	rs, err := a.store.LoopReports(r.Context(), auth.OrgID(r.Context()))
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -36,7 +36,7 @@ func (a *API) reportLoopDetail(w http.ResponseWriter, r *http.Request) {
 
 func (a *API) reportTimeseries(w http.ResponseWriter, r *http.Request) {
 	days, _ := strconv.Atoi(r.URL.Query().Get("days"))
-	rs, err := a.store.TokenTimeseries(r.Context(), store.DefaultOrgID, days)
+	rs, err := a.store.TokenTimeseries(r.Context(), auth.OrgID(r.Context()), days)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return

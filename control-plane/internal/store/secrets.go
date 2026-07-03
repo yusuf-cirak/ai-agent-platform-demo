@@ -27,8 +27,8 @@ func (s *Store) CreateSecret(ctx context.Context, orgID, name, kind, value strin
 	}
 	id := uuid.NewString()
 	err = s.pool.QueryRow(ctx, `
-		INSERT INTO secrets (id, org_id, name, kind, value_enc) VALUES ($1,$2,$3,$4,$5)
-		ON CONFLICT (org_id, name) DO UPDATE SET value_enc=$5, kind=$4, updated_at=now()
+		INSERT INTO secrets (id, org_id, workspace_id, name, kind, value_enc) VALUES ($1,(SELECT org_id FROM workspaces WHERE id=$2),$2,$3,$4,$5)
+		ON CONFLICT (workspace_id, name) WHERE workspace_id IS NOT NULL DO UPDATE SET value_enc=$5, kind=$4, updated_at=now()
 		RETURNING id`, id, orgID, name, kind, enc).Scan(&id)
 	return id, err
 }
@@ -36,7 +36,7 @@ func (s *Store) CreateSecret(ctx context.Context, orgID, name, kind, value strin
 func (s *Store) ListSecrets(ctx context.Context, orgID string) ([]Secret, error) {
 	rows, err := s.pool.Query(ctx,
 		`SELECT id, name, kind, to_char(created_at,'YYYY-MM-DD HH24:MI'), to_char(updated_at,'YYYY-MM-DD HH24:MI')
-		   FROM secrets WHERE org_id=$1 ORDER BY name`, orgID)
+		   FROM secrets WHERE workspace_id=$1 ORDER BY name`, orgID)
 	if err != nil {
 		return nil, err
 	}
@@ -60,7 +60,7 @@ func (s *Store) DeleteSecret(ctx context.Context, id string) error {
 // GetSecretValue decrypts a named secret (server-side ONLY).
 func (s *Store) GetSecretValue(ctx context.Context, orgID, name string) (string, bool) {
 	var enc string
-	if err := s.pool.QueryRow(ctx, `SELECT value_enc FROM secrets WHERE org_id=$1 AND name=$2`, orgID, name).Scan(&enc); err != nil {
+	if err := s.pool.QueryRow(ctx, `SELECT value_enc FROM secrets WHERE workspace_id=$1 AND name=$2`, orgID, name).Scan(&enc); err != nil {
 		return "", false
 	}
 	v, err := Decrypt(enc)
@@ -112,8 +112,8 @@ func (s *Store) ResolveSecretsAudited(ctx context.Context, orgID, agentID, sessi
 			auditName = "oauth:" + name
 		}
 		_, _ = s.pool.Exec(ctx, `
-			INSERT INTO secret_access (secret_id, org_id, name, agent_id, session_id, found)
-			SELECT (SELECT id FROM secrets WHERE org_id=$1 AND name=$2), $1, $2, $3, $4, $5`,
+			INSERT INTO secret_access (secret_id, org_id, workspace_id, name, agent_id, session_id, found)
+			SELECT (SELECT id FROM secrets WHERE workspace_id=$1 AND name=$2), (SELECT org_id FROM workspaces WHERE id=$1), $1, $2, $3, $4, $5`,
 			orgID, auditName, nullUUID(agentID), nullUUID(sessionID), ok)
 		return v, ok
 	})
@@ -137,7 +137,7 @@ func (s *Store) SecretAccessLog(ctx context.Context, orgID, name string, limit i
 		SELECT name, coalesce(agent_id::text,''), coalesce(session_id::text,''), found,
 		       to_char(at,'YYYY-MM-DD HH24:MI:SS')
 		  FROM secret_access
-		 WHERE org_id=$1 AND ($2='' OR name=$2)
+		 WHERE workspace_id=$1 AND ($2='' OR name=$2)
 		 ORDER BY at DESC LIMIT $3`, orgID, name, limit)
 	if err != nil {
 		return nil, err

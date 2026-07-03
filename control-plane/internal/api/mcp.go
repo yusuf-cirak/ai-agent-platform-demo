@@ -5,11 +5,11 @@ import (
 	"net/http"
 	"net/url"
 
-	"aapcp/internal/store"
+	"aapcp/internal/auth"
 )
 
 func (a *API) listMCP(w http.ResponseWriter, r *http.Request) {
-	servers, err := a.store.ListMCPServers(r.Context(), store.DefaultOrgID)
+	servers, err := a.store.ListMCPServers(r.Context(), auth.Scope(r.Context()))
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -89,7 +89,7 @@ func (a *API) createMCP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "transport must be http, sse or stdio", http.StatusBadRequest)
 		return
 	}
-	id, err := a.store.CreateMCPServer(r.Context(), store.DefaultOrgID, name, u2, transport, headers, env, command, args)
+	id, err := a.store.CreateMCPServer(r.Context(), auth.Scope(r.Context()), name, u2, transport, headers, env, command, args)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return

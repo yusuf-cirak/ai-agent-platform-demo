@@ -46,7 +46,7 @@ func (s *Store) CreateMCPServer(ctx context.Context, orgID, name, url, transport
 	argsJSON, _ := json.Marshal(args)
 	id := uuid.NewString()
 	_, err := s.pool.Exec(ctx,
-		`INSERT INTO mcp_servers (id, org_id, name, url, transport, auth_enc, command, args) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
+		`INSERT INTO mcp_servers (id, org_id, workspace_id, name, url, transport, auth_enc, command, args) VALUES ($1,(SELECT org_id FROM workspaces WHERE id=$2),$2,$3,$4,$5,$6,$7,$8)`,
 		id, orgID, name, url, transport, authEnc, command, argsJSON)
 	return id, err
 }
@@ -82,7 +82,7 @@ func (s *Store) MCPAuth(ctx context.Context, id string) (headers, env map[string
 
 func (s *Store) ListMCPServers(ctx context.Context, orgID string) ([]MCPServer, error) {
 	rows, err := s.pool.Query(ctx,
-		`SELECT id, org_id, name, url, transport, coalesce(command,''), coalesce(args,'[]'), coalesce(auth_enc,'') <> '' FROM mcp_servers WHERE org_id=$1 ORDER BY created_at DESC`, orgID)
+		`SELECT id, org_id, name, url, transport, coalesce(command,''), coalesce(args,'[]'), coalesce(auth_enc,'') <> '' FROM mcp_servers WHERE workspace_id=$1 ORDER BY created_at DESC`, orgID)
 	if err != nil {
 		return nil, err
 	}
