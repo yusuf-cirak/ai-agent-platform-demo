@@ -93,12 +93,16 @@ func (h *Hub) Watch(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Hub) handleClientMsg(sessionID string, connID int64, m clientMsg, canControl bool, send func(any) error) {
+	// viewers are read-only: block every control-lock mutation uniformly (not just acquire).
 	switch m.Action {
-	case "acquire":
-		if !canControl { // viewer role: read-only, cannot take the controller lock
-			send(map[string]any{"type": "control", "action": "acquire", "ok": false, "error": "read-only (viewer)"})
+	case "acquire", "release", "intervene":
+		if !canControl {
+			send(map[string]any{"type": "control", "action": m.Action, "ok": false, "error": "read-only (viewer)"})
 			return
 		}
+	}
+	switch m.Action {
+	case "acquire":
 		ok := h.locks.acquire(sessionID, connID)
 		send(map[string]any{"type": "control", "action": "acquire", "ok": ok, "role": h.locks.role(sessionID, connID)})
 	case "release":

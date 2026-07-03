@@ -54,6 +54,21 @@ func (s *Store) AgentForWorkerToken(ctx context.Context, token string) (agentID,
 	return
 }
 
+// WorkspaceForWorkerToken resolves a live worker token to its session's workspace, so secret/
+// skill resolution scopes to the session's workspace (fail-closed; never a client-supplied id).
+func (s *Store) WorkspaceForWorkerToken(ctx context.Context, token string) (string, bool) {
+	var ws string
+	err := s.pool.QueryRow(ctx,
+		`SELECT coalesce(se.workspace_id::text,'')
+		   FROM worker_tokens wt JOIN sessions se ON se.id = wt.session_id
+		  WHERE wt.token=$1 AND wt.revoked_at IS NULL AND (wt.expires_at IS NULL OR wt.expires_at > now())`,
+		token).Scan(&ws)
+	if err != nil || ws == "" {
+		return "", false
+	}
+	return ws, true
+}
+
 // RevokeWorkerToken soft-deletes the session's token(s) when its work is done.
 func (s *Store) RevokeWorkerToken(ctx context.Context, sessionID string) error {
 	_, err := s.pool.Exec(ctx,

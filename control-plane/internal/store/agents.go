@@ -21,6 +21,7 @@ type MCPRef struct {
 type Agent struct {
 	ID           string   `json:"id"`
 	OrgID        string   `json:"org_id"`
+	WorkspaceID  string   `json:"workspace_id"`
 	Name         string   `json:"name"`
 	SystemPrompt string   `json:"system_prompt"`
 	Model        string   `json:"model"`
@@ -85,10 +86,10 @@ func (s *Store) ListAgents(ctx context.Context, orgID string) ([]Agent, error) {
 func (s *Store) GetAgent(ctx context.Context, id string) (*Agent, error) {
 	a := &Agent{}
 	err := s.pool.QueryRow(ctx,
-		`SELECT a.id, a.org_id, a.name, a.system_prompt, a.model, a.color, a.icon, a.soul,
+		`SELECT a.id, a.org_id, COALESCE(a.workspace_id::text,''), a.name, a.system_prompt, a.model, a.color, a.icon, a.soul,
 		        COALESCE(a.group_id::text,''), COALESCE(g.name,''), COALESCE(g.color,'')
 		   FROM agents a LEFT JOIN agent_groups g ON g.id = a.group_id WHERE a.id=$1`, id).
-		Scan(&a.ID, &a.OrgID, &a.Name, &a.SystemPrompt, &a.Model,
+		Scan(&a.ID, &a.OrgID, &a.WorkspaceID, &a.Name, &a.SystemPrompt, &a.Model,
 			&a.Color, &a.Icon, &a.Soul, &a.GroupID, &a.GroupName, &a.GroupColor)
 	if err != nil {
 		return nil, err

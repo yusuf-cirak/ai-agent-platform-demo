@@ -35,6 +35,7 @@ type Store interface {
 	GetAgent(ctx context.Context, id string) (*store.Agent, error)
 	MCPAuth(ctx context.Context, id string) (headers, env map[string]string, err error)
 	ResolveSecretsAudited(ctx context.Context, orgID, agentID, sessionID, text string) string
+	WorkspaceForWorkerToken(ctx context.Context, token string) (string, bool)
 	SearchKnowledge(ctx context.Context, kbIDs []string, embedding []float64, k int) ([]store.KHit, error)
 	RecallMemory(ctx context.Context, agentID, orgID string, embedding []float64, k int) ([]store.MemoryHit, error)
 	AgentForWorkerToken(ctx context.Context, token string) (agentID, orgID string, err error)
@@ -122,18 +123,28 @@ func (s *Server) GetAgent(ctx context.Context, req *pb.GetAgentRequest) (*pb.Age
 		Tools: a.Tools, Knowledge: a.Knowledge,
 	}
 	sessionID := "" // derive the calling session from its worker token (for the secret audit)
+	// Scope secret resolution to the SESSION'S WORKSPACE, derived fail-closed from the worker
+	// token (never a client-supplied id) — so an agent can only ever resolve its own
+	// workspace's secrets. Keyless dev (no token) falls back to the agent's own workspace.
+	scope := a.WorkspaceID
 	if md, ok := metadata.FromIncomingContext(ctx); ok {
 		if t := md.Get("x-worker-token"); len(t) > 0 && t[0] != "" {
 			sessionID, _ = s.store.WorkerTokenSession(ctx, t[0])
+			if ws, ok := s.store.WorkspaceForWorkerToken(ctx, t[0]); ok {
+				if a.WorkspaceID != "" && a.WorkspaceID != ws {
+					return nil, status.Error(codes.PermissionDenied, "agent not in this session's workspace")
+				}
+				scope = ws
+			}
 		}
 	}
 	for _, m := range a.MCPServers {
 		headers, env, _ := s.store.MCPAuth(ctx, m.ID) // decrypt CP-side; travels the secure gRPC channel
 		for k, v := range headers {                   // resolve {{secret:name}} refs + audit each use
-			headers[k] = s.store.ResolveSecretsAudited(ctx, a.OrgID, a.ID, sessionID, v)
+			headers[k] = s.store.ResolveSecretsAudited(ctx, scope, a.ID, sessionID, v)
 		}
 		for k, v := range env { // stdio env: same resolution + audit
-			env[k] = s.store.ResolveSecretsAudited(ctx, a.OrgID, a.ID, sessionID, v)
+			env[k] = s.store.ResolveSecretsAudited(ctx, scope, a.ID, sessionID, v)
 		}
 		cfg.McpServers = append(cfg.McpServers, &pb.McpServer{Name: m.Name, Url: m.URL, Transport: m.Transport,
 			Headers: headers, Command: m.Command, Args: m.Args, Env: env})
@@ -141,7 +152,7 @@ func (s *Server) GetAgent(ctx context.Context, req *pb.GetAgentRequest) (*pb.Age
 	for _, sk := range a.Skills {
 		env := map[string]string{} // resolve {{secret:name}} in skill env values (audited)
 		for k, v := range sk.Env {
-			env[k] = s.store.ResolveSecretsAudited(ctx, a.OrgID, a.ID, sessionID, v)
+			env[k] = s.store.ResolveSecretsAudited(ctx, scope, a.ID, sessionID, v)
 		}
 		cfg.Skills = append(cfg.Skills, &pb.Skill{Name: sk.Name, Prompt: sk.Prompt, Scripts: sk.Scripts, Env: env})
 	}

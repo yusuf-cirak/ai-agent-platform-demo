@@ -203,10 +203,14 @@ func (s *Store) CreateSession(ctx context.Context, workID, task, agentID string)
 	if agentID != "" {
 		agent = agentID
 	}
+	// a session inherits its agent's tenant + workspace (agent-less -> the defaults).
 	_, err := s.pool.Exec(ctx,
-		`INSERT INTO sessions (id, work_id, task, status, org_id, agent_id)
-		 VALUES ($1, $2, $3, 'pending', $4, $5)`,
-		id, workID, task, DefaultOrgID, agent)
+		`INSERT INTO sessions (id, work_id, task, status, org_id, agent_id, workspace_id)
+		 VALUES ($1, $2, $3, 'pending',
+		         COALESCE((SELECT org_id FROM agents WHERE id=$5), $4),
+		         $5,
+		         COALESCE((SELECT workspace_id FROM agents WHERE id=$5), $6))`,
+		id, workID, task, DefaultOrgID, agent, DefaultWorkspaceID)
 	return id, err
 }
 
