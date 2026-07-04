@@ -34,6 +34,15 @@ message Assignment {
   string traceparent = 8;  // W3C trace context so the worker joins the CP trace
   string rubric      = 9;  // outcome mode: grade the answer against this rubric + iterate
   int32  max_iter    = 10; // outcome mode: max iterate-until-satisfied rounds
+  ModelCredential model_cred = 11; // BYOK: model + workspace provider key, applied to every LLM call
+}
+
+// ModelCredential travels CP -> worker as one unit: the model and (for BYOK free
+// providers) the workspace's own provider key, applied uniformly to every LLM call.
+message ModelCredential {
+  string model    = 1;
+  string api_key  = 2;
+  string api_base = 3;
 }
 
 message UpdateTaskRequest {

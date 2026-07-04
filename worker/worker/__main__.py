@@ -7,6 +7,7 @@ speaks is to the LLM via the OpenAI SDK -> LiteLLM proxy (an external service).
 
 from __future__ import annotations
 
+import json
 import os
 import sys
 
@@ -46,6 +47,9 @@ def _await_assignment() -> None:
     if a.rubric:  # outcome mode
         os.environ["OUTCOME_RUBRIC"] = a.rubric
         os.environ["OUTCOME_MAX_ITER"] = str(a.max_iter or 3)
+    mc = getattr(a, "model_cred", None)
+    if mc is not None and (mc.model or mc.api_key):
+        os.environ["MODEL_CRED"] = json.dumps({"model": mc.model, "api_key": mc.api_key, "api_base": mc.api_base})
 
 
 def main() -> int:
@@ -129,6 +133,12 @@ def main() -> int:
             print(f"memory recall failed: {exc}", file=sys.stderr)
 
     client = openai_client()  # None unless LITELLM_URL set -> stays mock
+
+    from .llm import model_cred_from_env, set_model_cred
+    cred = model_cred_from_env()
+    set_model_cred(cred)
+    if cred.model:  # CP resolved the key for this exact model -> authoritative
+        model = cred.model
 
     # Permission config (mode + rules) over gRPC -> Claude-Code-style gating.
     perm = None
