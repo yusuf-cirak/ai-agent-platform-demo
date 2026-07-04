@@ -92,6 +92,7 @@ type Store interface {
 	GetSecretValue(ctx context.Context, scope, name string) (string, bool)
 	ListSecrets(ctx context.Context, orgID string) ([]store.Secret, error)
 	DeleteSecret(ctx context.Context, id string) error
+	DeleteSecretByName(ctx context.Context, orgID, name string) error
 	SecretAccessLog(ctx context.Context, orgID, name string, limit int) ([]store.SecretAccess, error)
 	ExchangeAndStore(ctx context.Context, orgID, provider, code string) error
 	ListOAuthConnections(ctx context.Context, orgID string) ([]store.OAuthConnection, error)
@@ -238,6 +239,10 @@ func (a *API) Routes() *http.ServeMux {
 	mux.HandleFunc("POST /secrets", a.createSecret)
 	mux.HandleFunc("GET /secrets/access", a.secretAccessLog)
 	mux.HandleFunc("DELETE /secrets/{id}", a.deleteSecret)
+	mux.HandleFunc("GET /providers", a.listProviders)
+	mux.HandleFunc("POST /providers/{name}", a.saveProvider)
+	mux.HandleFunc("POST /providers/{name}/test", a.testProvider)
+	mux.HandleFunc("DELETE /providers/{name}", a.deleteProvider)
 	mux.HandleFunc("GET /oauth/providers", a.oauthProviders)
 	mux.HandleFunc("GET /oauth/connections", a.oauthConnections)
 	mux.HandleFunc("GET /oauth/{provider}/connect", a.oauthConnect)

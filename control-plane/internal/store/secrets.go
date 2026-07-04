@@ -57,6 +57,13 @@ func (s *Store) DeleteSecret(ctx context.Context, id string) error {
 	return err
 }
 
+// DeleteSecretByName removes a workspace's secret by its name (the existing DeleteSecret
+// takes an id). Used by the AI Providers API to remove byok:<provider> keys.
+func (s *Store) DeleteSecretByName(ctx context.Context, orgID, name string) error {
+	_, err := s.pool.Exec(ctx, `DELETE FROM secrets WHERE workspace_id=$1 AND name=$2`, orgID, name)
+	return err
+}
+
 // GetSecretValue decrypts a named secret (server-side ONLY).
 func (s *Store) GetSecretValue(ctx context.Context, orgID, name string) (string, bool) {
 	var enc string
