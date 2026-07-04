@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AI Providers — AAOP</title>
+<style>
+  :root{--bg:#0d1117;--panel:#161b22;--line:#30363d;--mut:#8b949e;--fg:#e6edf3;--ok:#3fb950;--err:#f85149;--acc:#2f81f7}
+  *{box-sizing:border-box}
+  body{margin:0;font:14px/1.5 ui-sans-serif,system-ui,Segoe UI;background:var(--bg);color:var(--fg);padding:16px}
+  a{color:#58a6ff;text-decoration:none;margin-right:10px} h1{font-size:15px;display:inline}
+  input,button{background:var(--panel);border:1px solid var(--line);color:var(--fg);border-radius:6px;padding:8px;font:inherit}
+  button{cursor:pointer} button:hover{border-color:var(--acc)} button.primary{background:#1f6feb;border-color:#1f6feb;color:#fff}
+  button.danger:hover{border-color:var(--err);color:var(--err)}
+  .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px;margin-bottom:10px}
+  .card .key{flex:1;min-width:220px}
+  .result{font-size:12px;min-height:16px}
+</style>
+</head>
+<body>
+  <div style="margin-bottom:8px"><h1>🔑 AI Providers</h1> &nbsp;
+    <a href="/">live</a><a href="/agents.html">agents</a><a href="/integrations.html">integrations</a><a href="/dashboard.html">dashboard</a><a href="/secrets.html">secrets</a></div>
+  <p style="color:var(--mut);font-size:12px">Bring your own free API keys — each workspace uses its own quota. Keys are encrypted and never shown again.</p>
+
+  <div id="list"></div>
+
+<script>
+const $=s=>document.querySelector(s), esc=s=>(s||"").replace(/[<>&"']/g,c=>({"<":"&lt;",">":"&gt;","&":"&amp;",'"':'&quot;',"'":'&#39;'}[c]));
+
+function cardHtml(p){
+  const status=p.configured
+    ?'<span style="color:var(--ok)">••••• configured</span>'
+    :'<span style="color:var(--mut)">not configured</span>';
+  return `<div class="card" data-name="${esc(p.name)}">
+    <div class="row" style="justify-content:space-between">
+      <div><b>${esc(p.label)}</b> &nbsp;<a href="${esc(p.signup_url)}" target="_blank" rel="noopener">Get a free key ↗</a></div>
+      <div class="status">${status}</div>
+    </div>
+    <div class="row" style="margin-top:8px">
+      <input class="key" type="password" placeholder="paste API key">
+      <button class="test">Test</button>
+      <button class="primary save">Save</button>
+      ${p.configured?'<button class="danger remove">Remove</button>':''}
+    </div>
+    <div class="result"></div>
+  </div>`;
+}
+
+async function load(){
+  const provs=await (await fetch("/providers")).json();
+  $("#list").innerHTML=(provs||[]).map(cardHtml).join("") || '<div style="color:var(--mut)">no providers configured on this server</div>';
+  wire();
+}
+
+function wire(){
+  document.querySelectorAll(".card").forEach(card=>{
+    const name=card.dataset.name;
+    const keyEl=card.querySelector(".key");
+    const resEl=card.querySelector(".result");
+    card.querySelector(".test").onclick=async()=>{
+      resEl.style.color="var(--mut)"; resEl.textContent="testing…";
+      const r=await fetch("/providers/"+name+"/test",{method:"POST",body:JSON.stringify({key:keyEl.value})});
+      const j=await r.json().catch(()=>({ok:false,detail:"bad response"}));
+      if(j.ok){ resEl.style.color="var(--ok)"; resEl.textContent="✓ valid"; }
+      else{ resEl.style.color="var(--err)"; resEl.textContent="✗ "+(j.detail||"failed"); }
+    };
+    card.querySelector(".save").onclick=async()=>{
+      const r=await fetch("/providers/"+name,{method:"POST",body:JSON.stringify({key:keyEl.value})});
+      if(r.ok){ keyEl.value=""; resEl.style.color="var(--ok)"; resEl.textContent="saved"; load(); }
+      else{ resEl.style.color="var(--err)"; resEl.textContent=await r.text(); }
+    };
+    const rm=card.querySelector(".remove");
+    if(rm) rm.onclick=async()=>{
+      if(!confirm("Remove the stored key for "+name+"?")) return;
+      await fetch("/providers/"+name,{method:"DELETE"}); load();
+    };
+  });
+}
+
+load();
+</script>
+</body>
+</html>
