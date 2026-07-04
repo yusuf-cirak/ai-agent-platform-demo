@@ -3,8 +3,12 @@ package api
 import (
 	"encoding/json"
 	"net/http"
+	"os"
+	"strings"
 
 	"aapcp/internal/auth"
+	"aapcp/internal/planner"
+	"aapcp/internal/store"
 )
 
 func (a *API) createWork(w http.ResponseWriter, r *http.Request) {
@@ -87,12 +91,115 @@ func (a *API) forkWork(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, map[string]string{"id": id})
 }
 
+// planWork decomposes a Work goal into a task DAG via the CP-side planner, then either
+// returns the proposed DAG (default) or auto-runs it (auto_run). Fail-closed-soft: any
+// planner failure sets the Work planning_failed and returns 422.
+func (a *API) planWork(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	workID := r.PathValue("id")
+	var b struct {
+		Goal    string `json:"goal"`
+		AutoRun bool   `json:"auto_run"`
+	}
+	_ = json.NewDecoder(r.Body).Decode(&b)
+
+	// Resolve the planner LLM seam first; fail closed if unavailable (no silent empty run).
+	// A missing LITELLM_URL is a SERVER misconfig, not this Work's fault, so we return 422
+	// WITHOUT mutating the Work — and without touching the store, so the org-ownership
+	// check below stays the only place we read/write it (no cross-org status write).
+	chat := a.planChat
+	if chat == nil {
+		url := os.Getenv("LITELLM_URL")
+		if url == "" {
+			writeJSON(w, http.StatusUnprocessableEntity, map[string]string{
+				"error": "planner unavailable", "detail": "LITELLM_URL not configured"})
+			return
+		}
+		model := os.Getenv("PLANNER_MODEL")
+		if model == "" {
+			model = "auto"
+		}
+		key := os.Getenv("LITELLM_API_KEY")
+		if key == "" {
+			key = "sk-noauth"
+		}
+		chat = planner.NewLiteLLMChat(url, model, key)
+	}
+
+	loop, err := a.store.GetLoop(ctx, workID)
+	if err != nil {
+		http.Error(w, "work not found", http.StatusNotFound)
+		return
+	}
+	if loop.OrgID != auth.OrgID(ctx) { // no cross-org planning
+		http.Error(w, "work not found", http.StatusNotFound)
+		return
+	}
+	goal := strings.TrimSpace(b.Goal)
+	if goal == "" {
+		goal = loop.Goal
+	}
+	if goal == "" {
+		http.Error(w, "goal required", http.StatusBadRequest)
+		return
+	}
+
+	agentRows, err := a.store.ListAgents(ctx, auth.Scope(ctx)) // workspace-scoped
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	agents := make([]planner.AgentInfo, 0, len(agentRows))
+	for _, ag := range agentRows {
+		agents = append(agents, planner.AgentInfo{ID: ag.ID, Name: ag.Name, Soul: ag.Soul})
+	}
+
+	tasks, err := planner.Plan(ctx, goal, agents, chat)
+	if err != nil {
+		_ = a.store.SetLoopStatus(ctx, workID, "planning_failed")
+		writeJSON(w, http.StatusUnprocessableEntity, map[string]string{
+			"error": "planning failed", "detail": err.Error()})
+		return
+	}
+	if err := a.store.ReplacePendingTasks(ctx, workID, buildPlannedTasks(tasks)); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	if b.AutoRun {
+		if a.scheduler == nil {
+			http.Error(w, "scheduler unavailable", http.StatusServiceUnavailable)
+			return
+		}
+		if err := a.admitLoop(ctx, loop.OrgID); err != nil { // org-scoped limits (loop.OrgID, not workspace)
+			writeLaunchErr(w, err)
+			return
+		}
+		if err := a.scheduler.StartLoop(ctx, workID); err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+	}
+
+	fresh, _ := a.store.GetLoop(ctx, workID)
+	writeJSON(w, http.StatusOK, map[string]any{"auto_run": b.AutoRun, "work": fresh})
+}
+
+// buildPlannedTasks maps planner output to the store's NewTask shape (fields are identical).
+func buildPlannedTasks(in []planner.PlannedTask) []store.NewTask {
+	out := make([]store.NewTask, 0, len(in))
+	for _, t := range in {
+		out = append(out, store.NewTask{Key: t.Key, AgentID: t.AgentID, Title: t.Title, DependsOn: t.DependsOn})
+	}
+	return out
+}
+
 func (a *API) startWork(w http.ResponseWriter, r *http.Request) {
 	if a.scheduler == nil {
 		http.Error(w, "scheduler disabled (no k8s launcher)", http.StatusServiceUnavailable)
 		return
 	}
-	if err := a.admitLoop(r.Context(), auth.Scope(r.Context())); err != nil {
+	if err := a.admitLoop(r.Context(), auth.OrgID(r.Context())); err != nil { // org-scoped limits, not workspace scope
 		writeLaunchErr(w, err)
 		return
 	}

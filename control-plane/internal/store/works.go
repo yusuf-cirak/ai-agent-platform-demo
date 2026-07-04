@@ -24,6 +24,15 @@ type Task struct {
 	Status    string   `json:"status"`
 }
 
+// NewTask is one planned task for ReplacePendingTasks. Key is a plan-local id used to
+// wire DependsOn (also keys) before real IDs exist; the store maps keys->generated IDs.
+type NewTask struct {
+	Key       string
+	AgentID   string
+	Title     string
+	DependsOn []string // holds Keys of other NewTasks
+}
+
 func (s *Store) CreateLoop(ctx context.Context, orgID, goal string) (string, error) {
 	id := uuid.NewString()
 	_, err := s.pool.Exec(ctx, `INSERT INTO loops (id, org_id, workspace_id, goal) VALUES ($1,(SELECT org_id FROM workspaces WHERE id=$2),$2,$3)`, id, orgID, goal)
@@ -53,6 +62,50 @@ func (s *Store) CreateTask(ctx context.Context, workID, agentID, title string, d
 func (s *Store) SetTaskStatus(ctx context.Context, taskID, status string) error {
 	_, err := s.pool.Exec(ctx, `UPDATE loop_tasks SET status=$2 WHERE id=$1`, taskID, status)
 	return err
+}
+
+// ReplacePendingTasks atomically deletes this work's pending tasks and inserts the given
+// plan (all pending). running/completed/failed tasks are preserved. DependsOn keys are
+// resolved to freshly-generated IDs within the new plan only.
+func (s *Store) ReplacePendingTasks(ctx context.Context, workID string, tasks []NewTask) error {
+	ids := make(map[string]string, len(tasks)) // key -> generated id
+	for _, t := range tasks {
+		ids[t.Key] = uuid.NewString()
+	}
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+
+	// Serialize concurrent planners on the same Work: without this row lock, two
+	// overlapping re-plans (e.g. a double-clicked plan button) each DELETE only the
+	// pending rows visible in their pre-commit snapshot, so their new task sets UNION
+	// instead of last-writer-wins — blowing past the task cap. FOR UPDATE forces the
+	// second tx to wait and re-snapshot, so its DELETE sees the first tx's inserts.
+	if _, err := tx.Exec(ctx, `SELECT id FROM loops WHERE id=$1 FOR UPDATE`, workID); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `DELETE FROM loop_tasks WHERE work_id=$1 AND status='pending'`, workID); err != nil {
+		return err
+	}
+	for _, t := range tasks {
+		deps := make([]string, 0, len(t.DependsOn))
+		for _, k := range t.DependsOn {
+			deps = append(deps, ids[k]) // every key validated by planner; guaranteed present
+		}
+		var agent any // empty agent_id -> NULL (uuid column), same as CreateTask
+		if t.AgentID != "" {
+			agent = t.AgentID
+		}
+		if _, err := tx.Exec(ctx,
+			`INSERT INTO loop_tasks (id, work_id, agent_id, title, status, depends_on)
+			 VALUES ($1,$2,$3,$4,'pending',$5::uuid[])`,
+			ids[t.Key], workID, agent, t.Title, deps); err != nil {
+			return err
+		}
+	}
+	return tx.Commit(ctx)
 }
 
 // SetTaskResult records the agent's outcome on its task (status + result text).
