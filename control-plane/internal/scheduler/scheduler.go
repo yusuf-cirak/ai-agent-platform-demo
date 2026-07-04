@@ -94,7 +94,13 @@ func (sc *Scheduler) advance(ctx context.Context, workID string) {
 			task += "\n\nContext from prior tasks:\n- " + strings.Join(sums, "\n- ")
 		}
 		scope, model := "", ""
-		if ag, err := sc.store.GetAgent(ctx, t.AgentID); err == nil && ag != nil {
+		if t.AgentID != "" {
+			ag, err := sc.store.GetAgent(ctx, t.AgentID)
+			if err != nil || ag == nil { // can't confirm the agent's model -> fail closed, don't run on the default
+				log.Printf("scheduler %s: get agent %s: %v", t.ID, t.AgentID, err)
+				_ = sc.store.SetTaskStatus(ctx, t.ID, "failed")
+				continue
+			}
 			scope, model = ag.WorkspaceID, ag.Model
 		}
 		cred, err := provider.Resolve(ctx, model, scope, sc.store.GetSecretValue)

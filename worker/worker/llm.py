@@ -168,11 +168,11 @@ def _mark_cache(messages: list[dict]) -> list[dict]:
     return out
 
 
-def _stream_once(client, model, messages, tools, on_delta) -> dict:
+def _stream_once(client, model, messages, tools, on_delta, extra_body=None) -> dict:
     resp = client.chat.completions.create(
         model=model, messages=messages, tools=tools,
         stream=True, stream_options={"include_usage": True},
-        extra_body=cred_extra_body(_MODEL_CRED))
+        extra_body=extra_body or {})
     content = ""
     tcs: dict[int, dict] = {}
     usage: dict = {}
@@ -211,9 +211,13 @@ def complete(client, model: str, messages: list[dict], tools, *, on_delta=None) 
     transient = _retryable()
     last_err: Exception | None = None
     for m in models:
+        # Apply the workspace BYOK credential ONLY to the primary model. A fallback model is
+        # a different (platform-keyed) provider — never transmit the workspace's provider key
+        # to it (would leak e.g. a Groq key to Gemini).
+        eb = cred_extra_body(_MODEL_CRED) if m == models[0] else {}
         for attempt in range(max_retries + 1):
             try:
-                return _stream_once(client, m, msgs, tools or None, on_delta)
+                return _stream_once(client, m, msgs, tools or None, on_delta, extra_body=eb)
             except transient as e:  # rate limit / 5xx / timeout -> backoff + retry
                 last_err = e
                 time.sleep(min(2 ** attempt, 8))

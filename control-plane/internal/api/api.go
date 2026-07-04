@@ -312,9 +312,13 @@ func (a *API) launchSession(ctx context.Context, workID, task, agentID string, c
 	}
 	model := ""
 	if agentID != "" {
-		if ag, err := a.store.GetAgent(ctx, agentID); err == nil && ag != nil {
-			model = ag.Model
+		ag, err := a.store.GetAgent(ctx, agentID)
+		if err != nil || ag == nil {
+			// fail closed: can't confirm the agent's model, so we can't resolve its BYOK
+			// key — don't silently launch on the platform default with a platform key.
+			return "", fmt.Errorf("resolve agent %s for model credential: %w", agentID, err)
 		}
+		model = ag.Model
 	}
 	cred, err := a.resolveModelCred(ctx, model, auth.Scope(ctx))
 	if err != nil {
