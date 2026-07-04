@@ -25,6 +25,35 @@ model_list:
       model: ollama/llama3.1
       api_base: os.environ/OLLAMA_BASE_URL
 
+  # --- BYOK free providers: the workspace supplies api_key per request (overrides the
+  #     placeholder below — verified: LiteLLM forwards a request-body api_key to the
+  #     provider). These entries exist only so LiteLLM will route the model id.
+  - model_name: groq-byok
+    litellm_params:
+      model: groq/llama-3.3-70b-versatile
+      api_key: "byok-placeholder"
+  - model_name: gemini-byok
+    litellm_params:
+      model: gemini/gemini-2.5-flash
+      api_key: "byok-placeholder"
+  - model_name: cerebras
+    litellm_params:
+      model: cerebras/llama-3.3-70b
+      api_key: "byok-placeholder"
+  - model_name: mistral
+    litellm_params:
+      model: mistral/mistral-small-latest
+      api_key: "byok-placeholder"
+  - model_name: openrouter
+    litellm_params:
+      model: openrouter/meta-llama/llama-3.3-70b-instruct:free
+      api_key: "byok-placeholder"
+  - model_name: pollinations                   # keyless community endpoint
+    litellm_params:
+      model: openai/openai
+      api_base: https://text.pollinations.ai/openai
+      api_key: "keyless"
+
   # --- `auto` = a routing GROUP (3 deployments sharing one model_name). With
   #     router_settings.routing_strategy=cost-based-routing below, `model: auto` picks the
   #     CHEAPEST healthy provider per request. Only entries whose key is set actually route.
