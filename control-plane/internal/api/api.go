@@ -12,6 +12,7 @@ import (
 	"aapcp/internal/k8s"
 	"aapcp/internal/pb"
 	"aapcp/internal/auth"
+	"aapcp/internal/planner"
 	"aapcp/internal/store"
 
 	"go.opentelemetry.io/otel"
@@ -111,6 +112,8 @@ type Store interface {
 	LoopDetail(ctx context.Context, workID string) ([]store.LoopTask, error)
 	TokenTimeseries(ctx context.Context, orgID string, days int) ([]store.DayPoint, error)
 	ForkLoop(ctx context.Context, workID string) (string, error)
+	SetLoopStatus(ctx context.Context, workID, status string) error
+	ReplacePendingTasks(ctx context.Context, workID string, tasks []store.NewTask) error
 	// governance
 	GetSettings(ctx context.Context, orgID string) (store.Settings, error)
 	SetSettings(ctx context.Context, orgID string, budget float64, gateAll bool, mode, loopPrompt string, maxWorkers, maxLoops int) error
@@ -152,6 +155,7 @@ type API struct {
 	embedder  Embedder
 	scheduler Scheduler
 	pool      Pool
+	planChat  planner.ChatFn // planner LLM seam; nil -> built from LITELLM_URL per request
 }
 
 func New(store Store) *API { return &API{store: store} }
@@ -160,6 +164,9 @@ func (a *API) WithLauncher(l Launcher) *API   { a.launcher = l; return a }
 func (a *API) WithEmbedder(e Embedder) *API   { a.embedder = e; return a }
 func (a *API) WithScheduler(s Scheduler) *API { a.scheduler = s; return a }
 func (a *API) WithPool(p Pool) *API           { a.pool = p; return a }
+
+// WithPlanChat overrides the planner LLM seam (tests inject a fake).
+func (a *API) WithPlanChat(fn planner.ChatFn) *API { a.planChat = fn; return a }
 
 func (a *API) Routes() *http.ServeMux {
 	mux := http.NewServeMux()
@@ -230,6 +237,7 @@ func (a *API) Routes() *http.ServeMux {
 	mux.HandleFunc("GET /loops/{id}", a.getWork)
 	mux.HandleFunc("GET /loops/{id}/graph", a.workGraph)
 	mux.HandleFunc("POST /loops/{id}/tasks", a.createTask)
+	mux.HandleFunc("POST /loops/{id}/plan", a.planWork)
 	mux.HandleFunc("POST /loops/{id}/start", a.startWork)
 	mux.HandleFunc("POST /loops/{id}/fork", a.forkWork)
 	mux.HandleFunc("GET /governance", a.getGovernance)
