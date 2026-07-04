@@ -104,13 +104,13 @@ func (a *API) planWork(w http.ResponseWriter, r *http.Request) {
 	_ = json.NewDecoder(r.Body).Decode(&b)
 
 	// Resolve the planner LLM seam first; fail closed if unavailable (no silent empty run).
+	// A missing LITELLM_URL is a SERVER misconfig, not this Work's fault, so we return 422
+	// WITHOUT mutating the Work — and without touching the store, so the org-ownership
+	// check below stays the only place we read/write it (no cross-org status write).
 	chat := a.planChat
 	if chat == nil {
 		url := os.Getenv("LITELLM_URL")
 		if url == "" {
-			if a.store != nil {
-				_ = a.store.SetLoopStatus(ctx, workID, "planning_failed")
-			}
 			writeJSON(w, http.StatusUnprocessableEntity, map[string]string{
 				"error": "planner unavailable", "detail": "LITELLM_URL not configured"})
 			return

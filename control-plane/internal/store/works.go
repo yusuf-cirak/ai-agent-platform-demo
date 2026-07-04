@@ -78,6 +78,14 @@ func (s *Store) ReplacePendingTasks(ctx context.Context, workID string, tasks []
 	}
 	defer tx.Rollback(ctx)
 
+	// Serialize concurrent planners on the same Work: without this row lock, two
+	// overlapping re-plans (e.g. a double-clicked plan button) each DELETE only the
+	// pending rows visible in their pre-commit snapshot, so their new task sets UNION
+	// instead of last-writer-wins — blowing past the task cap. FOR UPDATE forces the
+	// second tx to wait and re-snapshot, so its DELETE sees the first tx's inserts.
+	if _, err := tx.Exec(ctx, `SELECT id FROM loops WHERE id=$1 FOR UPDATE`, workID); err != nil {
+		return err
+	}
 	if _, err := tx.Exec(ctx, `DELETE FROM loop_tasks WHERE work_id=$1 AND status='pending'`, workID); err != nil {
 		return err
 	}
