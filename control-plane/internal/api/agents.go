@@ -58,7 +58,9 @@ func (b agentBody) input() store.AgentInput {
 // untrusted, so the server re-enforces it instead of accepting any string.
 var allowedModels = map[string]bool{"": true, "gemini": true, "claude": true,
 	"gpt-4o-mini": true, "groq-llama": true, "local": true,
-	"auto": true, "cheap": true, "fast": true, "smart": true} // routing tiers (litellm groups/aliases)
+	"auto": true, "cheap": true, "fast": true, "smart": true, // routing tiers (litellm groups/aliases)
+	"groq-byok": true, "gemini-byok": true, "cerebras": true,
+	"mistral": true, "openrouter": true, "pollinations": true} // BYOK free providers
 
 // agentExists reports whether an agent id resolves (empty = platform default, allowed).
 func (a *API) agentExists(ctx context.Context, id string) bool {
