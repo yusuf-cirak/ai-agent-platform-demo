@@ -15,6 +15,44 @@ from typing import Any, Protocol
 
 
 @dataclass
+class ModelCredential:
+    model: str = ""
+    api_key: str = ""
+    api_base: str = ""
+
+
+_MODEL_CRED = ModelCredential()
+
+
+def model_cred_from_env() -> "ModelCredential":
+    """Parse the structured MODEL_CRED env (JSON) into the one credential used for every LLM call."""
+    raw = os.environ.get("MODEL_CRED", "")
+    if not raw:
+        return ModelCredential()
+    try:
+        d = json.loads(raw)
+        return ModelCredential(model=d.get("model", ""), api_key=d.get("api_key", ""), api_base=d.get("api_base", ""))
+    except Exception:  # noqa: BLE001
+        return ModelCredential()
+
+
+def set_model_cred(cred: "ModelCredential") -> None:
+    global _MODEL_CRED
+    _MODEL_CRED = cred
+
+
+def cred_extra_body(cred: "ModelCredential") -> dict:
+    """Per-request overrides LiteLLM reads from the body: provider api_key / api_base.
+    Empty when platform-default (worker keeps today's behavior)."""
+    eb: dict = {}
+    if cred.api_key:
+        eb["api_key"] = cred.api_key
+    if cred.api_base:
+        eb["api_base"] = cred.api_base
+    return eb
+
+
+@dataclass
 class Step:
     description: str
     tool: str | None = None
@@ -133,7 +171,8 @@ def _mark_cache(messages: list[dict]) -> list[dict]:
 def _stream_once(client, model, messages, tools, on_delta) -> dict:
     resp = client.chat.completions.create(
         model=model, messages=messages, tools=tools,
-        stream=True, stream_options={"include_usage": True})
+        stream=True, stream_options={"include_usage": True},
+        extra_body=cred_extra_body(_MODEL_CRED))
     content = ""
     tcs: dict[int, dict] = {}
     usage: dict = {}
