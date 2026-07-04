@@ -6,12 +6,14 @@ package scheduler
 
 import (
 	"context"
+	"encoding/json"
 	"log"
 	"strings"
 	"sync"
 	"time"
 
 	"aapcp/internal/k8s"
+	"aapcp/internal/provider"
 	"aapcp/internal/store"
 )
 
@@ -34,6 +36,8 @@ type Store interface {
 	ActiveSessions(ctx context.Context) (int, error)
 	GetSystemLimits(ctx context.Context) (store.SystemLimits, error)
 	RunningLoopIDs(ctx context.Context) ([]string, error)
+	GetAgent(ctx context.Context, id string) (*store.Agent, error)
+	GetSecretValue(ctx context.Context, scope, name string) (string, bool)
 }
 
 type Scheduler struct {
@@ -89,6 +93,16 @@ func (sc *Scheduler) advance(ctx context.Context, workID string) {
 		if sums, _ := sc.store.UpstreamSummaries(ctx, t.DependsOn); len(sums) > 0 {
 			task += "\n\nContext from prior tasks:\n- " + strings.Join(sums, "\n- ")
 		}
+		scope, model := "", ""
+		if ag, err := sc.store.GetAgent(ctx, t.AgentID); err == nil && ag != nil {
+			scope, model = ag.WorkspaceID, ag.Model
+		}
+		cred, err := provider.Resolve(ctx, model, scope, sc.store.GetSecretValue)
+		if err != nil { // BYOK model with no workspace key -> fail closed, no keyless run
+			log.Printf("scheduler %s: %v", t.ID, err)
+			_ = sc.store.SetTaskStatus(ctx, t.ID, "failed")
+			continue
+		}
 		sid, err := sc.store.CreateTaskSession(ctx, store.DefaultOrgID, workID, t.ID, t.AgentID, task)
 		if err != nil {
 			log.Printf("scheduler session %s: %v", t.ID, err)
@@ -96,10 +110,13 @@ func (sc *Scheduler) advance(ctx context.Context, workID string) {
 		}
 		_ = sc.store.SetTaskStatus(ctx, t.ID, "running")
 		token, _ := sc.store.IssueWorkerToken(ctx, workID, sid, sid)
-		_, err = sc.launcher.LaunchWorker(ctx, k8s.LaunchSpec{
+		spec := k8s.LaunchSpec{
 			SessionID: sid, WorkID: workID, Task: task, AgentID: t.AgentID,
-			Gate: settings.GateAll, LoopPrompt: settings.EffectiveLoopPrompt(), Token: token})
-		if err != nil {
+			Gate: settings.GateAll, LoopPrompt: settings.EffectiveLoopPrompt(), Token: token,
+			SecretEnv: map[string]string{}}
+		credJSON, _ := json.Marshal(cred)
+		spec.SecretEnv["MODEL_CRED"] = string(credJSON)
+		if _, err := sc.launcher.LaunchWorker(ctx, spec); err != nil {
 			log.Printf("scheduler launch %s: %v", t.ID, err)
 			_ = sc.store.SetTaskStatus(ctx, t.ID, "failed")
 		}

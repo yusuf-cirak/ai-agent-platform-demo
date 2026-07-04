@@ -9,10 +9,11 @@ import (
 	"strconv"
 	"time"
 
+	"aapcp/internal/auth"
 	"aapcp/internal/k8s"
 	"aapcp/internal/pb"
-	"aapcp/internal/auth"
 	"aapcp/internal/planner"
+	"aapcp/internal/provider"
 	"aapcp/internal/store"
 
 	"go.opentelemetry.io/otel"
@@ -88,6 +89,7 @@ type Store interface {
 	CreateMCPServer(ctx context.Context, orgID, name, url, transport string, headers, env map[string]string, command string, args []string) (string, error)
 	MCPAuth(ctx context.Context, id string) (headers, env map[string]string, err error)
 	CreateSecret(ctx context.Context, orgID, name, kind, value string) (string, error)
+	GetSecretValue(ctx context.Context, scope, name string) (string, bool)
 	ListSecrets(ctx context.Context, orgID string) ([]store.Secret, error)
 	DeleteSecret(ctx context.Context, id string) error
 	SecretAccessLog(ctx context.Context, orgID, name string, limit int) ([]store.SecretAccess, error)
@@ -155,10 +157,21 @@ type API struct {
 	embedder  Embedder
 	scheduler Scheduler
 	pool      Pool
-	planChat  planner.ChatFn // planner LLM seam; nil -> built from LITELLM_URL per request
+	planChat  planner.ChatFn        // planner LLM seam; nil -> built from LITELLM_URL per request
+	secretGet provider.SecretGetter // BYOK secret lookup seam; nil -> a.store.GetSecretValue
 }
 
 func New(store Store) *API { return &API{store: store} }
+
+// resolveModelCred resolves the credential a launching session must carry for model,
+// scoped to the workspace. BYOK models with no workspace key fail closed (provider.ErrMissingKey).
+func (a *API) resolveModelCred(ctx context.Context, model, scope string) (provider.ModelCredential, error) {
+	get := a.secretGet
+	if get == nil {
+		get = a.store.GetSecretValue
+	}
+	return provider.Resolve(ctx, model, scope, get)
+}
 
 func (a *API) WithLauncher(l Launcher) *API   { a.launcher = l; return a }
 func (a *API) WithEmbedder(e Embedder) *API   { a.embedder = e; return a }
@@ -292,6 +305,16 @@ func (a *API) launchSession(ctx context.Context, workID, task, agentID string, c
 		rubric, _ = outcome[0].(string)
 		maxIter, _ = outcome[1].(int)
 	}
+	model := ""
+	if agentID != "" {
+		if ag, err := a.store.GetAgent(ctx, agentID); err == nil && ag != nil {
+			model = ag.Model
+		}
+	}
+	cred, err := a.resolveModelCred(ctx, model, auth.Scope(ctx))
+	if err != nil {
+		return "", err // fail closed: BYOK model with no workspace key
+	}
 	if err := a.admitWorker(ctx, store.DefaultOrgID); err != nil {
 		return "", err
 	}
@@ -308,14 +331,18 @@ func (a *API) launchSession(ctx context.Context, workID, task, agentID string, c
 	token, _ := a.store.IssueWorkerToken(ctx, workID, id, id)
 	asg := &pb.Assignment{SessionId: id, Task: task, AgentId: agentID,
 		Chat: chat, Gate: settings.GateAll, LoopPrompt: settings.EffectiveLoopPrompt(), Token: token, Traceparent: traceparent,
-		Rubric: rubric, MaxIter: int32(maxIter)}
+		Rubric: rubric, MaxIter: int32(maxIter),
+		ModelCred: &pb.ModelCredential{Model: cred.Model, ApiKey: cred.APIKey, ApiBase: cred.APIBase}}
 	switch {
 	case a.pool != nil && a.pool.Assign(asg):
 	case a.launcher != nil:
-		if _, err := a.launcher.LaunchWorker(ctx, k8s.LaunchSpec{
+		spec := k8s.LaunchSpec{
 			SessionID: id, WorkID: workID, Task: task, AgentID: agentID,
 			Chat: chat, Gate: settings.GateAll, LoopPrompt: settings.EffectiveLoopPrompt(), Token: token, Traceparent: traceparent,
-			Rubric: rubric, MaxIter: maxIter}); err != nil {
+			Rubric: rubric, MaxIter: maxIter, SecretEnv: map[string]string{}}
+		credJSON, _ := json.Marshal(cred)
+		spec.SecretEnv["MODEL_CRED"] = string(credJSON)
+		if _, err := a.launcher.LaunchWorker(ctx, spec); err != nil {
 			return id, fmt.Errorf("launch worker: %w", err)
 		}
 	}
