@@ -171,7 +171,7 @@ func (a *API) planWork(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "scheduler unavailable", http.StatusServiceUnavailable)
 			return
 		}
-		if err := a.admitLoop(ctx, auth.Scope(ctx)); err != nil {
+		if err := a.admitLoop(ctx, loop.OrgID); err != nil { // org-scoped limits (loop.OrgID, not workspace)
 			writeLaunchErr(w, err)
 			return
 		}
@@ -199,7 +199,7 @@ func (a *API) startWork(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "scheduler disabled (no k8s launcher)", http.StatusServiceUnavailable)
 		return
 	}
-	if err := a.admitLoop(r.Context(), auth.Scope(r.Context())); err != nil {
+	if err := a.admitLoop(r.Context(), auth.OrgID(r.Context())); err != nil { // org-scoped limits, not workspace scope
 		writeLaunchErr(w, err)
 		return
 	}
