@@ -36,6 +36,14 @@
   </div>
   <div id="panel" style="display:none;flex-direction:column;gap:12px">
     <div>work: <b id="wgoal"></b> — <span id="wstatus" class="st"></span></div>
+    <div><h2>Auto-plan (LLM)</h2>
+      <div class="row">
+        <input id="plangoal" placeholder="plan goal (blank = use work goal)" style="flex:1">
+        <label class="dep"><input type="checkbox" id="autorun"> run immediately</label>
+        <button id="planbtn">✨ Auto-plan</button>
+      </div>
+      <div class="row" style="margin-top:6px"><span id="planmsg" class="deps"></span></div>
+    </div>
     <div><h2>Add task</h2>
       <div class="row">
         <input id="title" placeholder="task title" style="flex:1">
@@ -91,6 +99,16 @@ $("#addtask").onclick=async()=>{
 $("#start").onclick=async()=>{
   const r=await fetch(`/loops/${wid}/start`,{method:"POST"});
   if(!r.ok) alert(await r.text());
+};
+$("#planbtn").onclick=async()=>{
+  if(!wid) return;
+  const goal=$("#plangoal").value.trim(), auto_run=$("#autorun").checked, msg=$("#planmsg");
+  msg.textContent="planning…"; msg.style.color="var(--mut)";
+  const r=await fetch(`/loops/${wid}/plan`,{method:"POST",body:JSON.stringify({goal,auto_run})});
+  const d=await r.json().catch(()=>({}));
+  if(!r.ok){ msg.style.color="var(--err)"; msg.textContent="✗ "+(d.detail||d.error||"planning failed")+" — retry or add tasks manually"; return; }
+  msg.style.color="var(--ok)"; msg.textContent=auto_run?"✓ planned & started":"✓ planned — review the DAG, then Start";
+  await refresh();
 };
 loadAgents();
 </script>
