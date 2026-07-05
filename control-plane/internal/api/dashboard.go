@@ -2,38 +2,15 @@ package api
 
 import (
 	"net/http"
-	"strings"
 
 	"aapcp/internal/auth"
 	"aapcp/internal/store"
 )
 
-// price is USD per 1M tokens (input, output). Illustrative; tune per provider.
-type price struct{ in, out float64 }
-
-var pricing = map[string]price{
-	"gemini":      {0.10, 0.40}, // flash-class
-	"claude":      {1.0, 5.0},   // haiku-class
-	"gpt-4o-mini": {0.15, 0.60},
-	"gpt-4o":      {2.5, 10.0},
-	"groq-llama":  {0.59, 0.79},
-	"local":       {0, 0}, // self-hosted
-}
-
+// costUSD (display) delegates to the SINGLE pricing source used by the budget meter, so
+// shown spend always matches enforced spend. See store.TokenCostUSD.
 func costUSD(model string, prompt, completion int) float64 {
-	p, ok := pricing[model]
-	if !ok {
-		for k, v := range pricing { // prefix match (e.g. "claude-haiku-4-5")
-			if strings.HasPrefix(model, k) {
-				p, ok = v, true
-				break
-			}
-		}
-	}
-	if !ok {
-		p = price{1.0, 3.0} // default
-	}
-	return float64(prompt)/1e6*p.in + float64(completion)/1e6*p.out
+	return store.TokenCostUSD(model, prompt, completion)
 }
 
 type sessionView struct {

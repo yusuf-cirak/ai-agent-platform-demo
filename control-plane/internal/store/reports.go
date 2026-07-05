@@ -76,7 +76,7 @@ func (s *Store) AgentReports(ctx context.Context, orgID string) ([]AgentReport, 
 		r.PromptTokens += f.Prompt
 		r.CompletionTokens += f.Completion
 		r.ToolCalls += f.Tools
-		r.CostUSD += tokenCostUSD(f.Model, f.Prompt, f.Completion)
+		r.CostUSD += TokenCostUSD(f.Model, f.Prompt, f.Completion)
 		switch f.Status {
 		case "completed":
 			r.Completed++
@@ -134,7 +134,7 @@ func (s *Store) LoopReports(ctx context.Context, orgID string) ([]LoopReport, er
 		r.Sessions++
 		r.PromptTokens += f.Prompt
 		r.CompletionTokens += f.Completion
-		r.CostUSD += tokenCostUSD(f.Model, f.Prompt, f.Completion)
+		r.CostUSD += TokenCostUSD(f.Model, f.Prompt, f.Completion)
 		if f.Status == "running" || f.Status == "pending" {
 			r.Live = true
 		}
@@ -203,7 +203,7 @@ func (s *Store) LoopDetail(ctx context.Context, workID string) ([]LoopTask, erro
 		if err := rows.Scan(&t.Task, &t.Agent, &t.Status, &t.SessionID, &model, &t.PromptTokens, &t.CompletionTokens); err != nil {
 			return nil, err
 		}
-		t.CostUSD = tokenCostUSD(model, t.PromptTokens, t.CompletionTokens)
+		t.CostUSD = TokenCostUSD(model, t.PromptTokens, t.CompletionTokens)
 		out = append(out, t)
 	}
 	return out, rows.Err()
@@ -235,7 +235,7 @@ func (s *Store) TokenTimeseries(ctx context.Context, orgID string, days int) ([]
 		}
 		p.Sessions++
 		p.TotalTokens += f.Prompt + f.Completion
-		p.CostUSD += tokenCostUSD(f.Model, f.Prompt, f.Completion)
+		p.CostUSD += TokenCostUSD(f.Model, f.Prompt, f.Completion)
 	}
 	// last `days` dates present, ascending
 	dates := make([]string, 0, len(by))
