@@ -196,14 +196,17 @@ func main() {
 
 	// Auth: resolve the logged-in user + active workspace into the request context. Disabled
 	// (default-admin bypass) for keyless dev/tests unless a real admin is seeded.
-	authDisabled := env("AUTH_DISABLED", "") != "" || env("AAP_ADMIN_EMAIL", "") == ""
+	// Auth is ON by default; disable ONLY on an explicit AUTH_DISABLED opt-out. Previously a
+	// missing AAP_ADMIN_EMAIL silently disabled auth — a prod footgun (forget the env → open
+	// server). Signup is a public path, so the first tenant can still be created when authed.
+	authDisabled := env("AUTH_DISABLED", "") != ""
 	if e, p := env("AAP_ADMIN_EMAIL", ""), env("AAP_ADMIN_PASSWORD", ""); e != "" && p != "" {
 		if err := st.SeedAdmin(ctx, e, p); err != nil {
 			log.Printf("seed admin: %v", err)
 		}
 	}
 	if authDisabled {
-		log.Printf("AUTH DISABLED (dev): all requests run as default-workspace owner. Set AAP_ADMIN_EMAIL/PASSWORD to enable login.")
+		log.Printf("!! AUTH_DISABLED is set — all requests run as default-workspace owner (DEV ONLY; never in prod).")
 	}
 	requireAuth := auth.Require(st, authDisabled)
 	hs := &http.Server{
