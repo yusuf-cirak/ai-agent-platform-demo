@@ -127,6 +127,7 @@ func main() {
 			LiteLLMURL:       os.Getenv("LITELLM_URL"),
 			StepDelay:        env("WORKER_STEP_DELAY", "0.3"),
 			Gate:             os.Getenv("WORKER_GATE"),
+			RuntimeClassName: os.Getenv("WORKER_RUNTIME_CLASS"), // e.g. "gvisor" to sandbox worker pods (needs runsc on nodes)
 		})
 		if err != nil {
 			log.Fatalf("k8s launcher: %v", err)
