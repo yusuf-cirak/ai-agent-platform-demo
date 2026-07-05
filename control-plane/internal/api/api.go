@@ -303,12 +303,20 @@ func (a *API) createSession(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "org budget exceeded", http.StatusPaymentRequired)
 		return
 	}
-	if ws := auth.Scope(r.Context()); ws != "" {
-		if wb, _ := a.store.GetWorkspaceBudget(r.Context(), ws); wb > 0 {
-			if spend, _ := a.store.WorkspaceSpendUSD(r.Context(), ws); spend >= wb {
-				http.Error(w, "workspace budget exceeded", http.StatusPaymentRequired)
-				return
-			}
+	// Gate the workspace the session will ACTUALLY spend against — the agent's workspace
+	// (else default), exactly as CreateSession records it and as the meter / mid-flight key
+	// off — NOT the caller's active scope. Otherwise a cross-workspace or agentless session
+	// is admitted against the wrong workspace's cap.
+	targetWS := store.DefaultWorkspaceID
+	if body.AgentID != "" {
+		if ag, err := a.store.GetAgent(r.Context(), body.AgentID); err == nil && ag != nil && ag.WorkspaceID != "" {
+			targetWS = ag.WorkspaceID
+		}
+	}
+	if wb, _ := a.store.GetWorkspaceBudget(r.Context(), targetWS); wb > 0 {
+		if spend, _ := a.store.WorkspaceSpendUSD(r.Context(), targetWS); spend >= wb {
+			http.Error(w, "workspace budget exceeded", http.StatusPaymentRequired)
+			return
 		}
 	}
 	id, err := a.launchSession(r.Context(), body.WorkID, body.Task, body.AgentID, body.Chat, settings, body.Rubric, body.MaxIter)
