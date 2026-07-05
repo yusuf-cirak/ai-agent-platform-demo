@@ -2,10 +2,14 @@ package store
 
 import (
 	"context"
+	"errors"
 	"strings"
 
 	"github.com/google/uuid"
 )
+
+// ErrLastAdmin blocks removing the only admin/owner of a workspace (would orphan it).
+var ErrLastAdmin = errors.New("cannot remove the last admin of a workspace")
 
 type Workspace struct {
 	ID    string `json:"id"`
@@ -96,6 +100,18 @@ func (s *Store) AddMember(ctx context.Context, orgID, workspaceID, email, role s
 }
 
 func (s *Store) RemoveMember(ctx context.Context, workspaceID, userID string) error {
+	// Don't orphan a workspace: if the target is an admin/owner and the last one, refuse.
+	var role string
+	_ = s.pool.QueryRow(ctx, `SELECT coalesce(role,'') FROM memberships WHERE workspace_id=$1 AND user_id=$2`,
+		workspaceID, userID).Scan(&role)
+	if role == "admin" || role == "owner" {
+		var n int
+		if err := s.pool.QueryRow(ctx,
+			`SELECT count(*) FROM memberships WHERE workspace_id=$1 AND role IN ('admin','owner')`,
+			workspaceID).Scan(&n); err == nil && n <= 1 {
+			return ErrLastAdmin
+		}
+	}
 	_, err := s.pool.Exec(ctx, `DELETE FROM memberships WHERE workspace_id=$1 AND user_id=$2`, workspaceID, userID)
 	return err
 }

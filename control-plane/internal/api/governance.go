@@ -10,15 +10,11 @@ import (
 
 // orgSpend totals USD cost across the org's sessions (read-model over events).
 func (a *API) orgSpend(ctx context.Context) float64 {
-	rows, err := a.store.ListSessionsEnriched(ctx, auth.OrgID(ctx), 1000)
-	if err != nil {
-		return 0
-	}
-	var total float64
-	for _, r := range rows {
-		total += costUSD(r.Model, r.PromptTokens, r.CompletionTokens)
-	}
-	return total
+	// Use the SQL meter (same one mid-flight uses) — the old ListSessionsEnriched(…,1000)
+	// path capped at 1000 sessions, so a very active org's spend was undercounted and the
+	// create-time budget gate wouldn't fire when it should.
+	spend, _ := a.store.OrgSpendUSD(ctx, auth.OrgID(ctx))
+	return spend
 }
 
 func (a *API) getGovernance(w http.ResponseWriter, r *http.Request) {
