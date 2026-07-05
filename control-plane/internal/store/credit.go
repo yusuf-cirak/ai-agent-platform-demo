@@ -1,18 +1,43 @@
 package store
 
-import "context"
+import (
+	"context"
+	"strings"
+)
 
-// priceUSDper1M is {input, output} USD per 1M tokens. Illustrative; keep in sync with
-// api/dashboard.go. Used to enforce the org credit limit (= budget_usd) mid-flight.
+// priceUSDper1M is {input, output} USD per 1M tokens — the SINGLE source of truth for both
+// the budget meter (OrgSpendUSD/WorkspaceSpendUSD) and the display (api costUSD delegates
+// here), so enforced spend always matches shown spend. BYOK/free models are 0: they run on
+// the workspace's own free provider key, so they cost the platform nothing and shouldn't
+// count against a USD budget.
 var priceUSDper1M = map[string][2]float64{
 	"gpt-4o-mini": {0.15, 0.60},
+	"gpt-4o":      {2.5, 10.0},
 	"gemini":      {0.075, 0.30},
 	"claude":      {3.0, 15.0},
 	"groq-llama":  {0.59, 0.79},
+	"local":       {0, 0},
+	// BYOK free providers (user's own key -> no platform cost):
+	"groq-byok": {0, 0}, "gemini-byok": {0, 0}, "cerebras": {0, 0},
+	"mistral": {0, 0}, "openrouter": {0, 0}, "pollinations": {0, 0},
 }
 
-func tokenCostUSD(model string, prompt, completion int) float64 {
+// TokenCostUSD prices a turn. Exact match first, then LONGEST-prefix match (so
+// "claude-haiku-4-5" -> "claude", "gemini-byok" -> the byok entry not "gemini"), else a
+// conservative default. Exported so the API's display path uses identical math.
+func TokenCostUSD(model string, prompt, completion int) float64 {
 	p, ok := priceUSDper1M[model]
+	if !ok {
+		best := ""
+		for k := range priceUSDper1M {
+			if strings.HasPrefix(model, k) && len(k) > len(best) {
+				best = k
+			}
+		}
+		if best != "" {
+			p, ok = priceUSDper1M[best], true
+		}
+	}
 	if !ok {
 		p = [2]float64{1.0, 3.0}
 	}
@@ -40,7 +65,7 @@ func (s *Store) OrgSpendUSD(ctx context.Context, orgID string) (float64, error) 
 		if err := rows.Scan(&model, &prompt, &completion); err != nil {
 			return 0, err
 		}
-		total += tokenCostUSD(model, prompt, completion)
+		total += TokenCostUSD(model, prompt, completion)
 	}
 	return total, rows.Err()
 }
@@ -85,7 +110,7 @@ func (s *Store) WorkspaceSpendUSD(ctx context.Context, workspaceID string) (floa
 		if err := rows.Scan(&model, &prompt, &completion); err != nil {
 			return 0, err
 		}
-		total += tokenCostUSD(model, prompt, completion)
+		total += TokenCostUSD(model, prompt, completion)
 	}
 	return total, rows.Err()
 }
