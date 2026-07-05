@@ -44,6 +44,10 @@ type Store interface {
 	GetSessionMeta(ctx context.Context, id string) (workID, agentID, task, status string, err error)
 	SetStatus(ctx context.Context, sessionID, status string) error
 	OrgSpendUSD(ctx context.Context, orgID string) (float64, error)
+	GetWorkspaceBudget(ctx context.Context, workspaceID string) (float64, error)
+	WorkspaceSpendUSD(ctx context.Context, workspaceID string) (float64, error)
+	SetWorkspaceBudget(ctx context.Context, workspaceID string, usd float64) error
+	SessionWorkspace(ctx context.Context, id string) (string, error)
 	SuspendedSessions(ctx context.Context, orgID string) ([]string, error)
 	ListEvents(ctx context.Context, sessionID string, afterSeq int64) ([]*pb.Event, error)
 	SearchMemory(ctx context.Context, embedding []float64, k int) ([]store.MemoryHit, error)
@@ -296,6 +300,14 @@ func (a *API) createSession(w http.ResponseWriter, r *http.Request) {
 	if settings.BudgetUSD > 0 && a.orgSpend(r.Context()) >= settings.BudgetUSD {
 		http.Error(w, "org budget exceeded", http.StatusPaymentRequired)
 		return
+	}
+	if ws := auth.Scope(r.Context()); ws != "" {
+		if wb, _ := a.store.GetWorkspaceBudget(r.Context(), ws); wb > 0 {
+			if spend, _ := a.store.WorkspaceSpendUSD(r.Context(), ws); spend >= wb {
+				http.Error(w, "workspace budget exceeded", http.StatusPaymentRequired)
+				return
+			}
+		}
 	}
 	id, err := a.launchSession(r.Context(), body.WorkID, body.Task, body.AgentID, body.Chat, settings, body.Rubric, body.MaxIter)
 	if err != nil {

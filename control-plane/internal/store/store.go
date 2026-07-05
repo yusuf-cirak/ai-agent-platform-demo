@@ -222,6 +222,13 @@ func (s *Store) GetSessionMeta(ctx context.Context, id string) (workID, agentID,
 	return
 }
 
+// SessionWorkspace returns the workspace a session belongs to (for per-workspace budget gates).
+func (s *Store) SessionWorkspace(ctx context.Context, id string) (string, error) {
+	var ws string
+	err := s.pool.QueryRow(ctx, `SELECT coalesce(workspace_id::text,'') FROM sessions WHERE id=$1`, id).Scan(&ws)
+	return ws, err
+}
+
 // SetSessionTrace records the W3C trace id for a session so the UI can deep-link to it.
 func (s *Store) SetSessionTrace(ctx context.Context, sessionID, traceID string) error {
 	_, err := s.pool.Exec(ctx, `UPDATE sessions SET trace_id=$2 WHERE id=$1`, sessionID, traceID)
