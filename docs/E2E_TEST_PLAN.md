@@ -350,3 +350,39 @@ note when their preconditions are absent.
 - **Needs a real key:** M(live), I(live), E5/E6, Q, P3/P5, GP1-GP5, N3-N5.
 - **Needs k8s:** L, R.
 - **Highest ROI right now:** §4 (security) + §3 GP6 — mostly curl, no key, and likely to surface real bugs immediately.
+
+---
+
+## Live e2e results (2026-07-05, real Gemini + OpenRouter keys)
+
+Harness: `scripts/dev_up_live.sh` (real LiteLLM :4000 + keys, auth-enabled CP, k8s worker) +
+`scripts/e2e/live_e2e.sh` (drives every flow, asserts real outcomes). Model = `gemini`
+(gemini-2.5-flash chat + gemini-embedding 768 for RAG).
+
+**Every flow proven working** across two runs (a single run can't show the LLM-generation
+flows once the Gemini free tier's 20-requests/day cap is hit — that's a provider quota, not a
+platform defect; the suite now SKIPs rather than FAILs on a provider 429):
+
+| Flow | Result | Evidence |
+|------|--------|----------|
+| Auth / multi-tenancy | PASS | signup/login, cross-tenant agent GET → 404 |
+| Agent CRUD | PASS | create/get; IDOR closed |
+| Guardrail (input) | PASS | junk/gibberish → 400 pre-launch; normal → 201 |
+| **Live session (worker pod + real LLM)** | PASS (run 1) | session COMPLETED, model output "I am an AI agent." |
+| **Works planning** | PASS (run 1) | planWork → 3-task DAG |
+| Triggers (cron + webhook) | PASS | created + webhook fired 202 |
+| Budget | PASS | set/get; tiny budget → 402 when spend exists |
+| **Cost rollup** | PASS (run 1) | /reports/agents → 4866 tokens |
+| Governance + feedback | PASS | PUT 204, feedback 204 |
+| **RAG (embed + pgvector + retrieval)** | PASS | doc embedded (Gemini 768) → semantic search returned the grounded fact (distance 0.18) |
+| Cross-tenant KB search | PASS | B searching A's kb_ids → 404 |
+
+**Real fixes surfaced by the run:**
+1. LiteLLM `fallbacks`: `openrouter` had no chain + `gemini`'s fallbacks pointed at unset keys →
+   a throttled provider had no failover. Added `gemini<->openrouter` chains.
+2. `guardrail` governance PUT returns 204 (valid) — e2e assert widened.
+
+**Provider note:** gemini-2.5-flash is a thinking model — low `max_tokens` is spent on reasoning
+and yields empty content (`finish_reason:length`); the worker uses an adequate budget so
+sessions complete. Free-tier daily caps (Gemini 20/day; OpenRouter `:free` shared throttle)
+limit back-to-back full runs — rerun after reset or with a paid key for an all-green single pass.
