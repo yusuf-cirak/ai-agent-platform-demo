@@ -208,6 +208,10 @@ func (a *API) planWork(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "goal required", http.StatusBadRequest)
 		return
 	}
+	if blocked, reason := promptJunk(goal); blocked {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "guardrail_blocked", "reason": reason})
+		return
+	}
 
 	agentRows, err := a.store.ListAgents(ctx, auth.Scope(ctx)) // workspace-scoped
 	if err != nil {
