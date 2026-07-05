@@ -249,6 +249,12 @@ CREATE TABLE IF NOT EXISTS system_limits (
     max_workers INT NOT NULL DEFAULT 0,
     max_loops   INT NOT NULL DEFAULT 0
 );
+-- per-workspace LLM budget (enforced alongside the org budget; 0 = unlimited)
+CREATE TABLE IF NOT EXISTS workspace_settings (
+  workspace_id UUID PRIMARY KEY REFERENCES workspaces(id) ON DELETE CASCADE,
+  budget_usd   DOUBLE PRECISION NOT NULL DEFAULT 0
+);
+
 CREATE TABLE IF NOT EXISTS permission_rules (
     id         UUID PRIMARY KEY,
     org_id     UUID NOT NULL REFERENCES organizations(id),
