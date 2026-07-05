@@ -12,9 +12,6 @@ _SOFT_INJECTION = re.compile(
     r"|disregard (the )?(system|above|previous)|you are now|jailbreak|system prompt"
     r"|reveal your (system )?prompt|act as (a )?(dan|developer mode))"
 )
-_VOWELS = set("aeiouàâäéèêëïîôöùûüœæ")
-
-
 def _int(k, d):
     try:
         return int(os.environ.get(k, ""))
@@ -23,9 +20,11 @@ def _int(k, d):
 
 
 def _max_consonant_run(t: str) -> int:
+    # ASCII a-z minus vowels AND 'y' (so "rhythms"/"glyphs" don't trip); any non-ASCII letter
+    # (CJK/Cyrillic/Arabic/…) breaks the run, so non-Latin prompts are never flagged.
     best = cur = 0
     for c in t:
-        if c.isalpha() and c.lower() not in _VOWELS:
+        if "a" <= c.lower() <= "z" and c.lower() not in "aeiouy":
             cur += 1
             best = max(best, cur)
         else:
@@ -108,6 +107,8 @@ def _latest_user(messages) -> str:
             c = m.get("content")
             if isinstance(c, str):
                 return c
+            if not isinstance(c, list):
+                return ""
             return " ".join(p.get("text", "") for p in c if isinstance(p, dict))
     return ""
 
@@ -123,6 +124,8 @@ class PromptGuard(CustomGuardrail):
         if os.environ.get("GUARDRAIL_ENABLED", "1") == "0":
             return data
         if data.get("model") == "guardrail-judge":   # our own judge call — never guard it
+            return data
+        if not data.get("messages"):   # embeddings/other non-chat calls carry no messages
             return data
         verdict, reason = decide(_latest_user(data.get("messages")))
         if verdict == "block" and os.environ.get("GUARDRAIL_MODE", "block") != "log":

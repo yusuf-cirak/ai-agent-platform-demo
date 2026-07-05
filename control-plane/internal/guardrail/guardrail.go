@@ -51,7 +51,7 @@ func Check(text string, cfg Config) Result {
 	if len([]rune(t)) < cfg.MinLen {
 		return Result{VerdictJunk, "too short"}
 	}
-	if len(t) > cfg.MaxLen {
+	if len([]rune(t)) > cfg.MaxLen {
 		return Result{VerdictJunk, "too long"}
 	}
 	if softInjection.MatchString(t) {
@@ -74,23 +74,27 @@ func Check(text string, cfg Config) Result {
 	if maxRuneRun(t) >= 6 {
 		return Result{VerdictJunk, "gibberish (repeated character)"}
 	}
-	// keyboard-mash: a run of >=6 consecutive consonants. English tops out ~5 ("lengths"),
-	// so this catches "asdfghjkl"/"qwertyuiop" while sparing real words. Spaces/vowels break
-	// the run, so normal multi-word prompts don't trip it.
+	// keyboard-mash: a run of >=6 consecutive ASCII consonants. Scoped to ASCII a-z (minus
+	// vowels AND 'y', so real words like "rhythms"/"glyphs" don't trip); any non-ASCII letter
+	// (CJK/Cyrillic/Arabic/…) breaks the run, so non-Latin prompts are never flagged. Catches
+	// "asdfghjkl"/"qwertyuiop"; spaces/vowels break the run in normal multi-word prompts.
 	if maxConsonantRun(t) >= 6 {
 		return Result{VerdictJunk, "gibberish (consonant run)"}
 	}
 	return Result{VerdictClean, ""}
 }
 
-func isVowel(r rune) bool {
-	return strings.ContainsRune("aeiouàâäéèêëïîôöùûüœæ", unicode.ToLower(r))
+func isASCIIConsonant(r rune) bool {
+	if r >= 'A' && r <= 'Z' {
+		r += 'a' - 'A'
+	}
+	return r >= 'a' && r <= 'z' && !strings.ContainsRune("aeiouy", r)
 }
 
 func maxConsonantRun(s string) int {
 	best, cur := 0, 0
 	for _, r := range s {
-		if unicode.IsLetter(r) && !isVowel(r) {
+		if isASCIIConsonant(r) {
 			cur++
 			if cur > best {
 				best = cur
