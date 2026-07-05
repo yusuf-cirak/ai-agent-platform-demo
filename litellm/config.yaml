@@ -106,11 +106,12 @@ router_settings:
   # exhausted, LiteLLM transparently re-routes to the next healthy model in the chain — the
   # worker never sees the outage. Only chains for keys you've set will actually fire.
   fallbacks:
-    - auto: [gpt-4o-mini, groq-llama, gemini]
-    - gemini: [gpt-4o-mini, groq-llama]
+    - auto: [gpt-4o-mini, groq-llama, gemini, openrouter]
+    - gemini: [openrouter, gpt-4o-mini, groq-llama]
+    - openrouter: [gemini, groq-llama, gpt-4o-mini]
     - gpt-4o-mini: [gemini, groq-llama]
     - claude: [gpt-4o-mini, gemini]
-    - groq-llama: [gpt-4o-mini, gemini]
+    - groq-llama: [gpt-4o-mini, gemini, openrouter]
   # Named tiers — agents pick a tier without knowing providers (pure aliases to one model).
   model_group_alias:
     cheap: groq-llama
