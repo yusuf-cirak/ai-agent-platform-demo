@@ -27,6 +27,7 @@ type Store interface {
 	SetLoopStatus(ctx context.Context, workID, status string) error
 	ReadyTasks(ctx context.Context, workID string) ([]store.Task, error)
 	SetTaskStatus(ctx context.Context, taskID, status string) error
+	SetTaskStatusIfRunning(ctx context.Context, taskID, status string) (bool, error)
 	CreateTaskSession(ctx context.Context, orgID, workID, taskID, agentID, task string) (string, error)
 	UpstreamSummaries(ctx context.Context, dependsOn []string) ([]string, error)
 	TaskForSession(ctx context.Context, sessionID string) (taskID, workID string, err error)
@@ -71,7 +72,12 @@ func (sc *Scheduler) OnSessionTerminal(ctx context.Context, sessionID, status st
 	if status != "completed" {
 		ts = "failed"
 	}
-	_ = sc.store.SetTaskStatus(ctx, taskID, ts)
+	// Only transition from running: if a rollback concurrently reset this task to pending,
+	// the update no-ops and we must NOT advance off its stale result (the rollback re-runs it).
+	moved, err := sc.store.SetTaskStatusIfRunning(ctx, taskID, ts)
+	if err != nil || !moved {
+		return
+	}
 	sc.advance(ctx, workID)
 }
 

@@ -230,7 +230,7 @@ func (s *Store) SetSessionTrace(ctx context.Context, sessionID, traceID string) 
 
 func (s *Store) SetStatus(ctx context.Context, sessionID, status string) error {
 	_, err := s.pool.Exec(ctx,
-		`UPDATE sessions SET status = $2, ended_at = CASE WHEN $2 IN ('completed','failed','cancelled') THEN now() ELSE ended_at END WHERE id = $1`,
+		`UPDATE sessions SET status = $2, ended_at = CASE WHEN $2 IN ('completed','failed','cancelled') THEN now() ELSE ended_at END WHERE id = $1 AND status <> 'cancelled'`,
 		sessionID, status)
 	return err
 }

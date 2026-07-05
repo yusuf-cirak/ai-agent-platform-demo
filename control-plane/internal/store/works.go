@@ -70,6 +70,15 @@ func (s *Store) SetTaskStatus(ctx context.Context, taskID, status string) error 
 	return err
 }
 
+// SetTaskStatusIfRunning transitions a task to a terminal status ONLY if it is currently
+// running. Returns false (no update) otherwise. Used by OnSessionTerminal so a task that a
+// rollback just reset to pending can't be flipped back to completed/failed by the reaped or
+// naturally-terminating session's late event.
+func (s *Store) SetTaskStatusIfRunning(ctx context.Context, taskID, status string) (bool, error) {
+	ct, err := s.pool.Exec(ctx, `UPDATE loop_tasks SET status=$2 WHERE id=$1 AND status='running'`, taskID, status)
+	return ct.RowsAffected() > 0, err
+}
+
 // ReplacePendingTasks atomically deletes this work's pending tasks and inserts the given
 // plan (all pending). running/completed/failed tasks are preserved. DependsOn keys are
 // resolved to freshly-generated IDs within the new plan only.
