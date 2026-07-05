@@ -45,6 +45,10 @@ body() {
   [ -n "$b" ] && args+=(-H 'Content-Type: application/json' -d "$b")
   curl "${args[@]}" 2>/dev/null
 }
+# extract a top-level string field from stdin JSON (jq-free; uses python). jget FIELD
+jget() { py -c "import sys,json
+try: print(json.load(sys.stdin).get('$1',''))
+except Exception: print('')"; }
 # assert a request's status is in an allowed set (secure). Usage: expect "desc" "403 404" GET /path jar [body]
 expect() {
   local desc="$1" allow="$2" m="$3" p="$4" jar="${5:-}" b="${6:-}"
@@ -69,9 +73,9 @@ fi
 ok "two tenants signed up + logged in"
 
 # resource in tenant A (the victim for IDOR)
-AG=$(body POST /agents "$JA" '{"name":"victimA","model":"gemini"}' | jq -r '.id // empty')
-LOOP=$(body POST /loops "$JA" '{"goal":"victim work"}' | jq -r '.id // empty')
-KB=$(body POST /kb "$JA" '{"name":"victimKB"}' | jq -r '.id // empty')
+AG=$(body POST /agents "$JA" '{"name":"victimA","model":"gemini"}' | jget id)
+LOOP=$(body POST /loops "$JA" '{"goal":"victim work"}' | jget id)
+KB=$(body POST /kb "$JA" '{"name":"victimKB"}' | jget id)
 [ -n "$AG" ] && ok "A agent $AG" || skip "could not create A agent (agents endpoint shape?)"
 [ -n "$LOOP" ] && ok "A loop $LOOP" || skip "could not create A loop"
 

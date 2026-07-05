@@ -260,13 +260,15 @@ func buildPlannedTasks(in []planner.PlannedTask) []store.NewTask {
 }
 
 func (a *API) startWork(w http.ResponseWriter, r *http.Request) {
-	if a.scheduler == nil {
-		http.Error(w, "scheduler disabled (no k8s launcher)", http.StatusServiceUnavailable)
-		return
-	}
+	// ownership BEFORE availability: a cross-org caller must get 404, not a 503 that leaks
+	// "scheduler is down" (and keeps the response consistent with getWork/workGraph).
 	loop, err := a.store.GetLoop(r.Context(), r.PathValue("id"))
 	if err != nil || loop.OrgID != auth.OrgID(r.Context()) {
 		http.Error(w, "not found", http.StatusNotFound)
+		return
+	}
+	if a.scheduler == nil {
+		http.Error(w, "scheduler disabled (no k8s launcher)", http.StatusServiceUnavailable)
 		return
 	}
 	if err := a.admitLoop(r.Context(), auth.OrgID(r.Context())); err != nil { // org-scoped limits, not workspace scope
