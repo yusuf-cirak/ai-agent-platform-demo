@@ -72,9 +72,10 @@ function renderDeps(){
 function renderTasks(){
   $("#tasks").innerHTML=tasks.map(t=>{
     const deps=(t.depends_on||[]).map(d=>{const x=tasks.find(z=>z.id===d);return x?x.title.slice(0,14):d.slice(0,6);});
+    const rb=(t.status==='completed'||t.status==='failed')?`<button class="rb" data-task="${esc(t.id)}" title="reset this task + everything downstream and re-run">↩</button>`:'';
     return `<div class="task"><span class="t">${esc(t.title)} ${t.agent_name?'<span class=deps>@'+esc(t.agent_name)+'</span>':''}</span>
       ${deps.length?'<span class="deps">⟵ '+deps.map(esc).join(", ")+'</span>':''}
-      <span class="st ${esc(t.status)}">${esc(t.status)}</span></div>`;
+      <span class="st ${esc(t.status)}">${esc(t.status)}</span>${rb}</div>`;
   }).join("");
 }
 async function refresh(){
@@ -110,6 +111,12 @@ $("#planbtn").onclick=async()=>{
   msg.style.color="var(--ok)"; msg.textContent=auto_run?"✓ planned & started":"✓ planned — review the DAG, then Start";
   await refresh();
 };
+document.addEventListener("click", async(e)=>{
+  const b=e.target.closest(".rb"); if(!b||!wid) return;
+  const r=await fetch(`/loops/${wid}/tasks/${b.dataset.task}/rollback`,{method:"POST"});
+  if(!r.ok){ const d=await r.json().catch(()=>({})); alert(d.detail||"rollback failed"); return; }
+  await refresh();
+});
 loadAgents();
 </script>
 </body>

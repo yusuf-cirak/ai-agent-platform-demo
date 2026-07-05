@@ -2,9 +2,15 @@ package store
 
 import (
 	"context"
+	"errors"
+	"fmt"
 
 	"github.com/google/uuid"
 )
+
+// ErrNotRollbackable means the task isn't in a state that can be rolled back (only
+// completed/failed tasks are — a pending task has no result to undo).
+var ErrNotRollbackable = errors.New("task not rollbackable")
 
 type Loop struct {
 	ID     string `json:"id"`
@@ -64,6 +70,15 @@ func (s *Store) SetTaskStatus(ctx context.Context, taskID, status string) error 
 	return err
 }
 
+// SetTaskStatusIfRunning transitions a task to a terminal status ONLY if it is currently
+// running. Returns false (no update) otherwise. Used by OnSessionTerminal so a task that a
+// rollback just reset to pending can't be flipped back to completed/failed by the reaped or
+// naturally-terminating session's late event.
+func (s *Store) SetTaskStatusIfRunning(ctx context.Context, taskID, status string) (bool, error) {
+	ct, err := s.pool.Exec(ctx, `UPDATE loop_tasks SET status=$2 WHERE id=$1 AND status='running'`, taskID, status)
+	return ct.RowsAffected() > 0, err
+}
+
 // ReplacePendingTasks atomically deletes this work's pending tasks and inserts the given
 // plan (all pending). running/completed/failed tasks are preserved. DependsOn keys are
 // resolved to freshly-generated IDs within the new plan only.
@@ -112,6 +127,107 @@ func (s *Store) ReplacePendingTasks(ctx context.Context, workID string, tasks []
 func (s *Store) SetTaskResult(ctx context.Context, taskID, status, result string) error {
 	_, err := s.pool.Exec(ctx, `UPDATE loop_tasks SET status=$2, result=$3 WHERE id=$1`, taskID, status, result)
 	return err
+}
+
+// RollbackTask resets a completed/failed task and all its transitive downstream dependents
+// to pending (clearing results), cancelling any running sessions among them. Returns the
+// reset task ids and the ids of sessions it cancelled. Atomic; serialized on the loop row.
+func (s *Store) RollbackTask(ctx context.Context, workID, taskID string) (resetIDs, cancelledSessions []string, err error) {
+	rows, err := s.pool.Query(ctx,
+		`SELECT id::text, status, depends_on::text[] FROM loop_tasks WHERE work_id=$1`, workID)
+	if err != nil {
+		return nil, nil, err
+	}
+	type row struct {
+		id, status string
+		deps       []string
+	}
+	var all []row
+	target := ""
+	for rows.Next() {
+		var r row
+		if err := rows.Scan(&r.id, &r.status, &r.deps); err != nil {
+			rows.Close()
+			return nil, nil, err
+		}
+		all = append(all, r)
+		if r.id == taskID {
+			target = r.status
+		}
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, nil, err
+	}
+	if target == "" {
+		return nil, nil, fmt.Errorf("task %s not in work %s", taskID, workID)
+	}
+	if target != "completed" && target != "failed" {
+		return nil, nil, ErrNotRollbackable
+	}
+
+	inSet := map[string]bool{taskID: true}
+	for changed := true; changed; {
+		changed = false
+		for _, r := range all {
+			if inSet[r.id] {
+				continue
+			}
+			for _, d := range r.deps {
+				if inSet[d] {
+					inSet[r.id] = true
+					changed = true
+					break
+				}
+			}
+		}
+	}
+	resetIDs = make([]string, 0, len(inSet))
+	for id := range inSet {
+		resetIDs = append(resetIDs, id)
+	}
+
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer tx.Rollback(ctx)
+	if _, err := tx.Exec(ctx, `SELECT id FROM loops WHERE id=$1 FOR UPDATE`, workID); err != nil {
+		return nil, nil, err
+	}
+	crows, err := tx.Query(ctx,
+		`SELECT id::text FROM sessions WHERE work_task_id = ANY($1::uuid[]) AND status='running'`, resetIDs)
+	if err != nil {
+		return nil, nil, err
+	}
+	for crows.Next() {
+		var sid string
+		if err := crows.Scan(&sid); err != nil {
+			crows.Close()
+			return nil, nil, err
+		}
+		cancelledSessions = append(cancelledSessions, sid)
+	}
+	crows.Close()
+	if err := crows.Err(); err != nil {
+		return nil, nil, err
+	}
+	if len(cancelledSessions) > 0 {
+		if _, err := tx.Exec(ctx,
+			`UPDATE sessions SET status='cancelled', ended_at=now() WHERE id = ANY($1::uuid[])`,
+			cancelledSessions); err != nil {
+			return nil, nil, err
+		}
+	}
+	// result is NOT NULL DEFAULT '' (see schema_aaop.sql), so clear it to '' not NULL.
+	if _, err := tx.Exec(ctx,
+		`UPDATE loop_tasks SET status='pending', result='' WHERE id = ANY($1::uuid[])`, resetIDs); err != nil {
+		return nil, nil, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return nil, nil, err
+	}
+	return resetIDs, cancelledSessions, nil
 }
 
 // RunningLoopIDs returns ids of loops currently running (for the scheduler re-advance tick).

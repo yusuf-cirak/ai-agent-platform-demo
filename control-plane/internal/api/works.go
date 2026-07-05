@@ -2,6 +2,8 @@ package api
 
 import (
 	"encoding/json"
+	"errors"
+	"log"
 	"net/http"
 	"os"
 	"strings"
@@ -10,6 +12,53 @@ import (
 	"aapcp/internal/planner"
 	"aapcp/internal/store"
 )
+
+// rollbackTask resets a completed/failed task + its transitive downstream to pending,
+// reaps any cancelled sessions' pods, and re-runs the DAG from that task.
+func (a *API) rollbackTask(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	workID := r.PathValue("id")
+	taskID := r.PathValue("taskId")
+
+	loop, err := a.store.GetLoop(ctx, workID)
+	if err != nil {
+		http.Error(w, "work not found", http.StatusNotFound)
+		return
+	}
+	if loop.OrgID != auth.OrgID(ctx) {
+		http.Error(w, "work not found", http.StatusNotFound)
+		return
+	}
+
+	resetIDs, cancelled, err := a.store.RollbackTask(ctx, workID, taskID)
+	if err != nil {
+		if errors.Is(err, store.ErrNotRollbackable) {
+			writeJSON(w, http.StatusConflict, map[string]string{
+				"error": "not_rollbackable", "detail": "only completed or failed tasks can be rolled back"})
+			return
+		}
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	// Best-effort reap of the cancelled sessions' pods (DB is already the source of truth).
+	if a.launcher != nil {
+		for _, sid := range cancelled {
+			if err := a.launcher.ReapWorker(ctx, sid); err != nil {
+				log.Printf("rollback: reap %s: %v", sid, err)
+			}
+		}
+	}
+	// Re-run the DAG from the now-pending target.
+	if a.scheduler != nil {
+		if err := a.scheduler.StartLoop(ctx, workID); err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+	}
+	fresh, _ := a.store.GetLoop(ctx, workID)
+	writeJSON(w, http.StatusOK, map[string]any{"reset": resetIDs, "work": fresh})
+}
 
 func (a *API) createWork(w http.ResponseWriter, r *http.Request) {
 	var b struct {

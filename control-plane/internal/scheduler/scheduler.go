@@ -27,9 +27,11 @@ type Store interface {
 	SetLoopStatus(ctx context.Context, workID, status string) error
 	ReadyTasks(ctx context.Context, workID string) ([]store.Task, error)
 	SetTaskStatus(ctx context.Context, taskID, status string) error
+	SetTaskStatusIfRunning(ctx context.Context, taskID, status string) (bool, error)
 	CreateTaskSession(ctx context.Context, orgID, workID, taskID, agentID, task string) (string, error)
 	UpstreamSummaries(ctx context.Context, dependsOn []string) ([]string, error)
 	TaskForSession(ctx context.Context, sessionID string) (taskID, workID string, err error)
+	SessionStatus(ctx context.Context, id string) (string, error)
 	LoopCounts(ctx context.Context, workID string) (pending, running, done, failed int, err error)
 	IssueWorkerToken(ctx context.Context, loopID, podID, sessionID string) (string, error)
 	OrgActiveSessions(ctx context.Context, orgID string) (int, error)
@@ -59,6 +61,9 @@ func (sc *Scheduler) StartLoop(ctx context.Context, workID string) error {
 // OnSessionTerminal advances the DAG when a task's session ends. Called from the
 // runtime service on TaskCompleted/TaskFailed. No-op for non-task sessions.
 func (sc *Scheduler) OnSessionTerminal(ctx context.Context, sessionID, status string) {
+	if st, err := sc.store.SessionStatus(ctx, sessionID); err == nil && st == "cancelled" {
+		return // rolled back — the rollback owns this task's state now
+	}
 	taskID, workID, err := sc.store.TaskForSession(ctx, sessionID)
 	if err != nil || taskID == "" {
 		return
@@ -67,7 +72,12 @@ func (sc *Scheduler) OnSessionTerminal(ctx context.Context, sessionID, status st
 	if status != "completed" {
 		ts = "failed"
 	}
-	_ = sc.store.SetTaskStatus(ctx, taskID, ts)
+	// Only transition from running: if a rollback concurrently reset this task to pending,
+	// the update no-ops and we must NOT advance off its stale result (the rollback re-runs it).
+	moved, err := sc.store.SetTaskStatusIfRunning(ctx, taskID, ts)
+	if err != nil || !moved {
+		return
+	}
 	sc.advance(ctx, workID)
 }
 

@@ -230,9 +230,17 @@ func (s *Store) SetSessionTrace(ctx context.Context, sessionID, traceID string) 
 
 func (s *Store) SetStatus(ctx context.Context, sessionID, status string) error {
 	_, err := s.pool.Exec(ctx,
-		`UPDATE sessions SET status = $2, ended_at = CASE WHEN $2 IN ('completed','failed','cancelled') THEN now() ELSE ended_at END WHERE id = $1`,
+		`UPDATE sessions SET status = $2, ended_at = CASE WHEN $2 IN ('completed','failed','cancelled') THEN now() ELSE ended_at END WHERE id = $1 AND status <> 'cancelled'`,
 		sessionID, status)
 	return err
+}
+
+// SessionStatus returns a session's current status (used by the scheduler to skip late
+// terminals for cancelled sessions).
+func (s *Store) SessionStatus(ctx context.Context, id string) (string, error) {
+	var st string
+	err := s.pool.QueryRow(ctx, `SELECT status FROM sessions WHERE id=$1`, id).Scan(&st)
+	return st, err
 }
 
 // RecordIntervention logs a human command for audit (who paused/injected/approved).
