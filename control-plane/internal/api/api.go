@@ -303,16 +303,27 @@ func (a *API) createSession(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "org budget exceeded", http.StatusPaymentRequired)
 		return
 	}
-	// Gate the workspace the session will ACTUALLY spend against — the agent's workspace
-	// (else default), exactly as CreateSession records it and as the meter / mid-flight key
-	// off — NOT the caller's active scope. Otherwise a cross-workspace or agentless session
-	// is admitted against the wrong workspace's cap.
+	// Resolve the workspace this session runs in, and fail closed. A named agent must exist,
+	// and a caller cannot launch another workspace's agent (cross-workspace IDOR) — closing
+	// that also makes budget attribution unambiguous (target == caller's workspace).
+	callerWS := auth.Scope(r.Context())
 	targetWS := store.DefaultWorkspaceID
 	if body.AgentID != "" {
-		if ag, err := a.store.GetAgent(r.Context(), body.AgentID); err == nil && ag != nil && ag.WorkspaceID != "" {
+		ag, err := a.store.GetAgent(r.Context(), body.AgentID)
+		if err != nil || ag == nil {
+			http.Error(w, "agent not found", http.StatusNotFound)
+			return
+		}
+		if callerWS != "" && ag.WorkspaceID != "" && ag.WorkspaceID != callerWS {
+			http.Error(w, "forbidden: agent belongs to another workspace", http.StatusForbidden)
+			return
+		}
+		if ag.WorkspaceID != "" {
 			targetWS = ag.WorkspaceID
 		}
 	}
+	// Workspace budget: the session spends against targetWS (== caller's, cross-workspace now
+	// blocked; default for agentless). Gate it alongside the org budget above.
 	if wb, _ := a.store.GetWorkspaceBudget(r.Context(), targetWS); wb > 0 {
 		if spend, _ := a.store.WorkspaceSpendUSD(r.Context(), targetWS); spend >= wb {
 			http.Error(w, "workspace budget exceeded", http.StatusPaymentRequired)
