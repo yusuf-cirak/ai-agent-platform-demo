@@ -19,10 +19,14 @@ func (a *API) launchResume(ctx context.Context, id string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if err := a.admitWorker(ctx, store.DefaultOrgID); err != nil {
+	orgID, _ := a.store.SessionOrg(ctx, id) // this session's real org, not DefaultOrgID
+	if orgID == "" {
+		orgID = store.DefaultOrgID
+	}
+	if err := a.admitWorker(ctx, orgID); err != nil {
 		return "", err // a resumed session still occupies a worker slot
 	}
-	settings, _ := a.store.GetSettings(ctx, store.DefaultOrgID)
+	settings, _ := a.store.GetSettings(ctx, orgID)
 	carrier := propagation.MapCarrier{}
 	otel.GetTextMapPropagator().Inject(ctx, carrier)
 	token, _ := a.store.IssueWorkerToken(ctx, workID, id, id)
@@ -51,9 +55,13 @@ func (a *API) resumeSession(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "session is not suspended", http.StatusConflict)
 		return
 	}
-	settings, _ := a.store.GetSettings(r.Context(), store.DefaultOrgID)
+	orgID, _ := a.store.SessionOrg(r.Context(), id) // gate on THIS session's org, not DefaultOrgID
+	if orgID == "" {
+		orgID = store.DefaultOrgID
+	}
+	settings, _ := a.store.GetSettings(r.Context(), orgID)
 	if settings.BudgetUSD > 0 {
-		if spend, _ := a.store.OrgSpendUSD(r.Context(), store.DefaultOrgID); spend >= settings.BudgetUSD {
+		if spend, _ := a.store.OrgSpendUSD(r.Context(), orgID); spend >= settings.BudgetUSD {
 			http.Error(w, "still over budget — raise the credit limit first", http.StatusPaymentRequired)
 			return
 		}
@@ -76,13 +84,16 @@ func (a *API) resumeSession(w http.ResponseWriter, r *http.Request) {
 
 // autoResumeUnderBudget resumes the org's suspended sessions when the budget now covers
 // current spend (called after a credit top-up). Best-effort.
-func (a *API) autoResumeUnderBudget(ctx context.Context) {
-	settings, _ := a.store.GetSettings(ctx, store.DefaultOrgID)
-	spend, _ := a.store.OrgSpendUSD(ctx, store.DefaultOrgID)
+func (a *API) autoResumeUnderBudget(ctx context.Context, orgID string) {
+	if orgID == "" {
+		orgID = store.DefaultOrgID
+	}
+	settings, _ := a.store.GetSettings(ctx, orgID)
+	spend, _ := a.store.OrgSpendUSD(ctx, orgID)
 	if settings.BudgetUSD > 0 && spend >= settings.BudgetUSD {
 		return // still over budget
 	}
-	ids, err := a.store.SuspendedSessions(ctx, store.DefaultOrgID)
+	ids, err := a.store.SuspendedSessions(ctx, orgID)
 	if err != nil {
 		return
 	}
