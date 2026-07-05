@@ -47,6 +47,14 @@
     <div style="margin-top:12px"><button id="save">Save policy</button> <span id="msg" style="color:var(--ok)"></span></div>
   </div>
   <div class="card">
+    <h2>Workspace budget</h2>
+    <div class="big"><span id="wsspend">$0</span> <span style="color:var(--mut);font-size:14px">/ <span id="wsbudgetlbl">∞</span></span></div>
+    <div class="row" style="margin-top:12px">
+      <div style="flex:1"><label>Budget (USD, 0 = unlimited)</label><input id="wsbudget" type="number" step="0.0001" min="0"></div>
+    </div>
+    <div style="margin-top:12px"><button id="wssave">Save workspace budget</button> <span id="wsmsg" style="color:var(--ok)"></span></div>
+  </div>
+  <div class="card">
     <h2>Tool permissions</h2>
     <label>Mode</label>
     <select id="mode" style="width:100%;font:inherit;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:8px 10px">
@@ -121,7 +129,21 @@ $("#report").onclick=async()=>{
   $("#out").style.display="block"; $("#out").textContent=d.summary;
   $("#report").disabled=false; $("#report").textContent="Generate status report";
 };
+async function loadWsBudget(){
+  const d=await (await fetch("/workspace/budget")).json();
+  $("#wsspend").textContent="$"+(d.spent_usd||0).toFixed(4);
+  $("#wsbudgetlbl").textContent=d.budget_usd>0?"$"+d.budget_usd.toFixed(4):"∞";
+  $("#wsbudget").value=d.budget_usd||0;
+}
+$("#wssave").onclick=async()=>{
+  const r=await fetch("/workspace/budget",{method:"POST",body:JSON.stringify({budget_usd:+$("#wsbudget").value})});
+  $("#wsmsg").textContent=r.status===403?"admin only":r.ok?"saved":"error";
+  $("#wsmsg").style.color=r.ok?"var(--ok)":"var(--err)";
+  setTimeout(()=>$("#wsmsg").textContent="",1500);
+  if(r.ok) loadWsBudget();
+};
 load();
+loadWsBudget();
 </script>
 </body>
 </html>

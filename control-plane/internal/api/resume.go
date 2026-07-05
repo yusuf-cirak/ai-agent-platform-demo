@@ -53,6 +53,14 @@ func (a *API) resumeSession(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	if ws, _ := a.store.SessionWorkspace(r.Context(), id); ws != "" {
+		if wb, _ := a.store.GetWorkspaceBudget(r.Context(), ws); wb > 0 {
+			if spend, _ := a.store.WorkspaceSpendUSD(r.Context(), ws); spend >= wb {
+				http.Error(w, "still over workspace budget", http.StatusPaymentRequired)
+				return
+			}
+		}
+	}
 	job, err := a.launchResume(r.Context(), id)
 	if err != nil {
 		writeLaunchErr(w, err)
@@ -74,6 +82,13 @@ func (a *API) autoResumeUnderBudget(ctx context.Context) {
 		return
 	}
 	for _, id := range ids {
+		if ws, _ := a.store.SessionWorkspace(ctx, id); ws != "" {
+			if wb, _ := a.store.GetWorkspaceBudget(ctx, ws); wb > 0 {
+				if wspend, _ := a.store.WorkspaceSpendUSD(ctx, ws); wspend >= wb {
+					continue // still over this session's workspace budget
+				}
+			}
+		}
 		_, _ = a.launchResume(ctx, id)
 	}
 }

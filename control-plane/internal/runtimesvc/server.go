@@ -132,6 +132,8 @@ type Store interface {
 	GetFile(ctx context.Context, kbIDs []string, path string) (string, error)
 	GetSettings(ctx context.Context, orgID string) (store.Settings, error)
 	OrgSpendUSD(ctx context.Context, orgID string) (float64, error)
+	GetWorkspaceBudget(ctx context.Context, workspaceID string) (float64, error)
+	WorkspaceSpendUSD(ctx context.Context, workspaceID string) (float64, error)
 	ListRules(ctx context.Context, orgID string) ([]store.PermRule, error)
 	ListEvents(ctx context.Context, sessionID string, afterSeq int64) ([]*pb.Event, error)
 	TaskForSession(ctx context.Context, sessionID string) (taskID, workID string, err error)
@@ -409,6 +411,7 @@ func (s *Server) Session(stream pb.Runtime_SessionServer) error {
 
 func (s *Server) recvLoop(ctx context.Context, stream pb.Runtime_SessionServer, ready chan<- string) error {
 	bound := s.tokenSession(ctx) // session this worker's token authorizes ("" = insecure dev, no binding)
+	token := workerToken(ctx)    // raw worker token, for the per-event workspace budget check below
 	first := true
 	for {
 		ev, err := stream.Recv()
@@ -463,6 +466,14 @@ func (s *Server) recvLoop(ctx context.Context, stream pb.Runtime_SessionServer, 
 					s.router.Send(ev.SessionId, &pb.Command{Type: "suspend"})
 				}
 			}
+			// workspace budget: suspend when the per-workspace cap (not just the org cap) is exceeded.
+			if ws, ok := s.store.WorkspaceForWorkerToken(ctx, token); ok && ws != "" {
+				if wb, _ := s.store.GetWorkspaceBudget(ctx, ws); wb > 0 {
+					if spend, _ := s.store.WorkspaceSpendUSD(ctx, ws); spend >= wb {
+						s.router.Send(ev.SessionId, &pb.Command{Type: "suspend"})
+					}
+				}
+			}
 		case "TaskCompleted":
 			_ = s.store.SetStatus(ctx, ev.SessionId, "completed")
 			s.onTerminal(ev.SessionId, "completed")
@@ -499,6 +510,16 @@ func (s *Server) tokenSession(ctx context.Context) string {
 	}
 	sid, _ := s.store.WorkerTokenSession(ctx, t[0])
 	return sid
+}
+
+// workerToken extracts the raw x-worker-token from a request's metadata ("" if absent).
+func workerToken(ctx context.Context) string {
+	md, _ := metadata.FromIncomingContext(ctx)
+	t := md.Get("x-worker-token")
+	if len(t) == 0 {
+		return ""
+	}
+	return t[0]
 }
 
 func (s *Server) reap(sessionID string) {
