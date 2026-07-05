@@ -3,13 +3,13 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"strings"
 	"time"
 
 	"aapcp/internal/auth"
-	"aapcp/internal/store"
 	"aapcp/internal/triggers"
 
 	"github.com/google/uuid"
@@ -17,8 +17,18 @@ import (
 
 // LaunchTriggerSession launches a session for an agent with a task (used by the cron engine
 // and the webhook endpoint). Exported so the engine can call it.
+//
+// Triggers/webhooks carry no authenticated user context, so we derive the tenant scope from
+// the agent itself and inject it — otherwise auth.Scope(ctx) is empty and workspace-scoped
+// resolution (BYOK provider keys) can't find the workspace's key, and governance settings
+// key off the wrong org. Fails closed if the agent can't be loaded.
 func (a *API) LaunchTriggerSession(ctx context.Context, agentID, task string) (string, error) {
-	settings, _ := a.store.GetSettings(ctx, store.DefaultOrgID) // trigger→workspace scoping: P5
+	ag, err := a.store.GetAgent(ctx, agentID)
+	if err != nil || ag == nil {
+		return "", fmt.Errorf("trigger: load agent %s: %w", agentID, err)
+	}
+	ctx = auth.With(ctx, auth.Ctx{OrgID: ag.OrgID, WorkspaceID: ag.WorkspaceID, Role: "system"})
+	settings, _ := a.store.GetSettings(ctx, ag.OrgID)
 	return a.launchSession(ctx, "trigger", task, agentID, false, settings)
 }
 
