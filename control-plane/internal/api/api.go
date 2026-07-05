@@ -48,6 +48,7 @@ type Store interface {
 	WorkspaceSpendUSD(ctx context.Context, workspaceID string) (float64, error)
 	SetWorkspaceBudget(ctx context.Context, workspaceID string, usd float64) error
 	SessionWorkspace(ctx context.Context, id string) (string, error)
+	SessionOrg(ctx context.Context, id string) (string, error)
 	SuspendedSessions(ctx context.Context, orgID string) ([]string, error)
 	ListEvents(ctx context.Context, sessionID string, afterSeq int64) ([]*pb.Event, error)
 	SearchMemory(ctx context.Context, orgID string, embedding []float64, k int) ([]store.MemoryHit, error)

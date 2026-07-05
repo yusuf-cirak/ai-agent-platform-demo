@@ -271,8 +271,14 @@ func (s *Server) GetHistory(ctx context.Context, req *pb.SessionRef) (*pb.Histor
 
 // GetPermissions serves the session's permission mode + rules over gRPC.
 func (s *Server) GetPermissions(ctx context.Context, _ *pb.PermRequest) (*pb.PermConfig, error) {
-	settings, _ := s.store.GetSettings(ctx, store.DefaultOrgID)
-	rules, _ := s.store.ListRules(ctx, store.DefaultOrgID)
+	// Resolve the worker's real org from its token (token-bound) — not DefaultOrgID, else a
+	// non-default org's sessions get the default org's rules/mode.
+	orgID := store.DefaultOrgID
+	if _, org, err := s.store.AgentForWorkerToken(ctx, workerToken(ctx)); err == nil && org != "" {
+		orgID = org
+	}
+	settings, _ := s.store.GetSettings(ctx, orgID)
+	rules, _ := s.store.ListRules(ctx, orgID)
 	cfg := &pb.PermConfig{Mode: settings.EffectiveMode()}
 	for _, r := range rules {
 		cfg.Rules = append(cfg.Rules, &pb.PermRule{Effect: r.Effect, Pattern: r.Pattern})

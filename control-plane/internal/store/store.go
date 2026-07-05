@@ -215,6 +215,14 @@ func (s *Store) CreateSession(ctx context.Context, workID, task, agentID string)
 	return id, err
 }
 
+// SessionOrg returns a session's owning org id (for budget/settings/permission scoping on
+// resume + gRPC — never assume DefaultOrgID for a multi-tenant session).
+func (s *Store) SessionOrg(ctx context.Context, id string) (string, error) {
+	var org string
+	err := s.pool.QueryRow(ctx, `SELECT coalesce(org_id::text,'') FROM sessions WHERE id=$1`, id).Scan(&org)
+	return org, err
+}
+
 // GetSessionMeta returns a session's launch metadata + status (for resume).
 func (s *Store) GetSessionMeta(ctx context.Context, id string) (workID, agentID, task, status string, err error) {
 	err = s.pool.QueryRow(ctx,
