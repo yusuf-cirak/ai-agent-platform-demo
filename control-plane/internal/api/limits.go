@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"os"
 
 	"aapcp/internal/auth"
 )
@@ -53,8 +54,14 @@ func (a *API) getSystemLimits(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *API) setSystemLimits(w http.ResponseWriter, r *http.Request) {
-	// system_limits is a single platform-global row affecting every tenant — restrict to the
-	// highest role (owner). Without this any non-viewer could set max_workers:0 and DoS all orgs.
+	// system_limits is a single platform-global row affecting EVERY tenant, and there is no
+	// super-admin role — so a tenant owner shouldn't be able to change it via the API at all.
+	// It's ops-managed: writable only when explicitly enabled (AAP_SYSTEM_LIMITS_WRITABLE=1),
+	// and even then only by an owner. Default: 403 (set caps via config/env, not the API).
+	if os.Getenv("AAP_SYSTEM_LIMITS_WRITABLE") != "1" {
+		http.Error(w, "system limits are managed by ops (AAP_SYSTEM_LIMITS_WRITABLE not enabled)", http.StatusForbidden)
+		return
+	}
 	if !auth.AtLeast(auth.Role(r.Context()), "owner") {
 		http.Error(w, "owner required", http.StatusForbidden)
 		return
