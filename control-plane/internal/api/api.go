@@ -117,6 +117,7 @@ type Store interface {
 	ForkLoop(ctx context.Context, workID string) (string, error)
 	SetLoopStatus(ctx context.Context, workID, status string) error
 	ReplacePendingTasks(ctx context.Context, workID string, tasks []store.NewTask) error
+	RollbackTask(ctx context.Context, workID, taskID string) (resetIDs, cancelledSessions []string, err error)
 	// governance
 	GetSettings(ctx context.Context, orgID string) (store.Settings, error)
 	SetSettings(ctx context.Context, orgID string, budget float64, gateAll bool, mode, loopPrompt string, maxWorkers, maxLoops int) error
@@ -140,6 +141,7 @@ type Scheduler interface {
 // (worker started manually), which keeps local dev/tests simple.
 type Launcher interface {
 	LaunchWorker(ctx context.Context, spec k8s.LaunchSpec) (string, error)
+	ReapWorker(ctx context.Context, sessionID string) error
 }
 
 // Embedder turns a search query into a vector. nil disables /memory/search.
@@ -257,6 +259,7 @@ func (a *API) Routes() *http.ServeMux {
 	mux.HandleFunc("POST /loops/{id}/tasks", a.createTask)
 	mux.HandleFunc("POST /loops/{id}/plan", a.planWork)
 	mux.HandleFunc("POST /loops/{id}/start", a.startWork)
+	mux.HandleFunc("POST /loops/{id}/tasks/{taskId}/rollback", a.rollbackTask)
 	mux.HandleFunc("POST /loops/{id}/fork", a.forkWork)
 	mux.HandleFunc("GET /governance", a.getGovernance)
 	mux.HandleFunc("PUT /governance", a.setGovernance)
