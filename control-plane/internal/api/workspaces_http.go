@@ -2,9 +2,11 @@ package api
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 
 	"aapcp/internal/auth"
+	"aapcp/internal/store"
 )
 
 // GET /workspaces — workspaces in the caller's tenant.
@@ -86,6 +88,10 @@ func (a *API) removeMember(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := a.store.RemoveMember(r.Context(), wsID, r.PathValue("uid")); err != nil {
+		if errors.Is(err, store.ErrLastAdmin) {
+			http.Error(w, err.Error(), http.StatusConflict)
+			return
+		}
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}

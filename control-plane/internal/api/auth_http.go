@@ -16,6 +16,9 @@ func setSessionCookie(w http.ResponseWriter, r *http.Request, name, val string, 
 }
 
 func (a *API) signup(w http.ResponseWriter, r *http.Request) {
+	if !a.authRateOK(w, r) {
+		return
+	}
 	var b struct{ Email, Password, Name string }
 	if err := json.NewDecoder(r.Body).Decode(&b); err != nil {
 		http.Error(w, "bad body", http.StatusBadRequest)
@@ -31,6 +34,9 @@ func (a *API) signup(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *API) login(w http.ResponseWriter, r *http.Request) {
+	if !a.authRateOK(w, r) {
+		return
+	}
 	var b struct{ Email, Password string }
 	if err := json.NewDecoder(r.Body).Decode(&b); err != nil {
 		http.Error(w, "bad body", http.StatusBadRequest)
