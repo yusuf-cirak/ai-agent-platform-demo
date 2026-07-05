@@ -118,6 +118,12 @@ reads the length/gibberish/enabled/mode subset).
 - No full-prompt logging (privacy); only a hash + verdict + reason.
 - The judge runs on a platform-keyed model (via the `guardrail-judge` alias), so the guard
   works even for a workspace with no BYOK key.
+- Residual (review-noted): the `guardrail-judge` bypass is closed on the CP path (absent from
+  `agents.go allowedModels`, so no agent can be created with it), but the LiteLLM proxy would
+  still serve `model:"guardrail-judge"` (and skip the guard) to anything with direct proxy
+  access + a valid key. This is not an escalation (it only routes to `groq-llama`) but it is an
+  input-guard bypass that relies on NetworkPolicy isolating the proxy from worker pods. A
+  proxy-side internal-only route guard would fully close it — deferred.
 
 ## Out of scope (later)
 

@@ -27,6 +27,9 @@ func (a *API) LaunchTriggerSession(ctx context.Context, agentID, task string) (s
 	if err != nil || ag == nil {
 		return "", fmt.Errorf("trigger: load agent %s: %w", agentID, err)
 	}
+	if blocked, reason := promptJunk(task); blocked {
+		return "", fmt.Errorf("guardrail blocked the trigger task: %s", reason)
+	}
 	ctx = auth.With(ctx, auth.Ctx{OrgID: ag.OrgID, WorkspaceID: ag.WorkspaceID, Role: "system"})
 	settings, _ := a.store.GetSettings(ctx, ag.OrgID)
 	return a.launchSession(ctx, "trigger", task, agentID, false, settings)

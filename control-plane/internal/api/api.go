@@ -292,6 +292,11 @@ func (a *API) createSession(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "task required", http.StatusBadRequest)
 		return
 	}
+	// Guardrail: block obvious junk before touching the store or launching a pod.
+	if blocked, reason := promptJunk(body.Task); blocked {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "guardrail_blocked", "reason": reason})
+		return
+	}
 	if !a.agentExists(r.Context(), body.AgentID) {
 		http.Error(w, "unknown agent_id", http.StatusBadRequest)
 		return
