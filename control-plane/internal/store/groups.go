@@ -41,10 +41,16 @@ func (s *Store) ListGroups(ctx context.Context, orgID string) ([]AgentGroup, err
 }
 
 // DeleteGroup removes a group; its agents fall back to ungrouped (group_id -> NULL via FK).
-func (s *Store) DeleteGroup(ctx context.Context, id string) error {
-	if _, err := s.pool.Exec(ctx, `UPDATE agents SET group_id=NULL WHERE group_id=$1`, id); err != nil {
-		return err
+// DeleteGroup removes a workspace's group by id (scoped — a caller can't delete another
+// workspace's group or null its agents). Returns false when the group isn't in this workspace.
+func (s *Store) DeleteGroup(ctx context.Context, id, workspaceID string) (bool, error) {
+	ct, err := s.pool.Exec(ctx, `DELETE FROM agent_groups WHERE id=$1 AND workspace_id=$2`, id, workspaceID)
+	if err != nil {
+		return false, err
 	}
-	_, err := s.pool.Exec(ctx, `DELETE FROM agent_groups WHERE id=$1`, id)
-	return err
+	if ct.RowsAffected() == 0 {
+		return false, nil // not found / not owned — don't touch agents
+	}
+	_, err = s.pool.Exec(ctx, `UPDATE agents SET group_id=NULL WHERE group_id=$1`, id)
+	return true, err
 }

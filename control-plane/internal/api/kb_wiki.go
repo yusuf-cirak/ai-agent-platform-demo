@@ -8,6 +8,8 @@ import (
 	"io"
 	"net/http"
 	"strings"
+
+	"aapcp/internal/auth"
 )
 
 type mdSection struct {
@@ -79,6 +81,10 @@ func (a *API) upsertFile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	kbID := r.PathValue("id")
+	if ws, err := a.store.KBWorkspace(r.Context(), kbID); err != nil || ws != auth.Scope(r.Context()) {
+		http.Error(w, "not found", http.StatusNotFound)
+		return
+	}
 	var b struct {
 		Path    string `json:"path"`
 		Content string `json:"content"`
@@ -103,6 +109,10 @@ func (a *API) uploadFiles(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	kbID := r.PathValue("id")
+	if ws, err := a.store.KBWorkspace(r.Context(), kbID); err != nil || ws != auth.Scope(r.Context()) {
+		http.Error(w, "not found", http.StatusNotFound)
+		return
+	}
 	r.Body = http.MaxBytesReader(w, r.Body, 64<<20) // cap the upload body (pre-decompression)
 	if err := r.ParseMultipartForm(32 << 20); err != nil {
 		http.Error(w, "upload too large or malformed", http.StatusBadRequest)
@@ -172,7 +182,12 @@ func (a *API) ingestZip(ctx context.Context, kbID string, data []byte) int {
 
 // listFilesAPI: GET /kb/{id}/files — the file tree.
 func (a *API) listFilesAPI(w http.ResponseWriter, r *http.Request) {
-	files, err := a.store.ListFiles(r.Context(), []string{r.PathValue("id")})
+	kbID := r.PathValue("id")
+	if ws, err := a.store.KBWorkspace(r.Context(), kbID); err != nil || ws != auth.Scope(r.Context()) {
+		http.Error(w, "not found", http.StatusNotFound)
+		return
+	}
+	files, err := a.store.ListFiles(r.Context(), []string{kbID})
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -182,7 +197,12 @@ func (a *API) listFilesAPI(w http.ResponseWriter, r *http.Request) {
 
 // getFileAPI: GET /kb/{id}/file?path=... — one file's markdown.
 func (a *API) getFileAPI(w http.ResponseWriter, r *http.Request) {
-	content, err := a.store.GetFile(r.Context(), []string{r.PathValue("id")}, r.URL.Query().Get("path"))
+	kbID := r.PathValue("id")
+	if ws, err := a.store.KBWorkspace(r.Context(), kbID); err != nil || ws != auth.Scope(r.Context()) {
+		http.Error(w, "not found", http.StatusNotFound)
+		return
+	}
+	content, err := a.store.GetFile(r.Context(), []string{kbID}, r.URL.Query().Get("path"))
 	if err != nil {
 		http.Error(w, "not found", http.StatusNotFound)
 		return
@@ -192,12 +212,17 @@ func (a *API) getFileAPI(w http.ResponseWriter, r *http.Request) {
 
 // deleteFileAPI: DELETE /kb/{id}/file?path=...
 func (a *API) deleteFileAPI(w http.ResponseWriter, r *http.Request) {
+	kbID := r.PathValue("id")
+	if ws, err := a.store.KBWorkspace(r.Context(), kbID); err != nil || ws != auth.Scope(r.Context()) {
+		http.Error(w, "not found", http.StatusNotFound)
+		return
+	}
 	path := strings.TrimSpace(r.URL.Query().Get("path"))
 	if path == "" {  // empty path would match legacy flat docs (path='') — reject
 		http.Error(w, "path required", http.StatusBadRequest)
 		return
 	}
-	if err := a.store.DeleteFile(r.Context(), r.PathValue("id"), path); err != nil {
+	if err := a.store.DeleteFile(r.Context(), kbID, path); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}

@@ -3,10 +3,16 @@ package api
 import (
 	"encoding/json"
 	"net/http"
+
+	"aapcp/internal/auth"
 )
 
 // addFeedback: POST /sessions/{id}/feedback {rating:+1|-1, comment}
 func (a *API) addFeedback(w http.ResponseWriter, r *http.Request) {
+	if ws, err := a.store.SessionWorkspace(r.Context(), r.PathValue("id")); err != nil || ws != auth.Scope(r.Context()) {
+		http.Error(w, "session not found", http.StatusNotFound)
+		return
+	}
 	var b struct {
 		Rating  int    `json:"rating"`
 		Comment string `json:"comment"`

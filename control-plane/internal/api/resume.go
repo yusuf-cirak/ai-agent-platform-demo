@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 
+	"aapcp/internal/auth"
 	"aapcp/internal/k8s"
 	"aapcp/internal/store"
 
@@ -37,6 +38,10 @@ func (a *API) launchResume(ctx context.Context, id string) (string, error) {
 // resumeSession: POST /sessions/{id}/resume — resume a suspended session (if not over budget).
 func (a *API) resumeSession(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
+	if ws, err := a.store.SessionWorkspace(r.Context(), id); err != nil || ws != auth.Scope(r.Context()) {
+		http.Error(w, "session not found", http.StatusNotFound)
+		return
+	}
 	_, _, _, status, err := a.store.GetSessionMeta(r.Context(), id)
 	if err != nil {
 		http.Error(w, "session not found", http.StatusNotFound)

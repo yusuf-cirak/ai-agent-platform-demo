@@ -40,6 +40,10 @@ func (a *API) ingestDoc(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	kbID := r.PathValue("id")
+	if ws, err := a.store.KBWorkspace(r.Context(), kbID); err != nil || ws != auth.Scope(r.Context()) {
+		http.Error(w, "not found", http.StatusNotFound)
+		return
+	}
 	var b struct {
 		Title   string `json:"title"`
 		Source  string `json:"source"`
@@ -84,6 +88,13 @@ func (a *API) searchKB(w http.ResponseWriter, r *http.Request) {
 	if err := json.NewDecoder(r.Body).Decode(&b); err != nil || b.Query == "" {
 		http.Error(w, "query required", http.StatusBadRequest)
 		return
+	}
+	scope := auth.Scope(r.Context())
+	for _, kbID := range b.KBIDs {
+		if ws, err := a.store.KBWorkspace(r.Context(), kbID); err != nil || ws != scope {
+			http.Error(w, "not found", http.StatusNotFound)
+			return
+		}
 	}
 	vec, err := a.embedder.Embed(b.Query)
 	if err != nil {

@@ -52,12 +52,23 @@ func (s *Store) ListEvalCases(ctx context.Context, orgID string) ([]EvalCase, er
 	return out, rows.Err()
 }
 
-func (s *Store) DeleteEvalCase(ctx context.Context, id string) error {
+// DeleteEvalCase removes an eval case (+ its runs) by id, scoped to the caller's workspace.
+// Returns (false, nil) if the id doesn't exist or belongs to another workspace.
+func (s *Store) DeleteEvalCase(ctx context.Context, id, workspaceID string) (bool, error) {
+	var owned bool
+	if err := s.pool.QueryRow(ctx,
+		`SELECT EXISTS(SELECT 1 FROM eval_cases WHERE id=$1 AND workspace_id=$2)`, id, workspaceID,
+	).Scan(&owned); err != nil {
+		return false, err
+	}
+	if !owned {
+		return false, nil
+	}
 	if _, err := s.pool.Exec(ctx, `DELETE FROM eval_runs WHERE case_id=$1`, id); err != nil {
-		return err
+		return false, err
 	}
 	_, err := s.pool.Exec(ctx, `DELETE FROM eval_cases WHERE id=$1`, id)
-	return err
+	return true, err
 }
 
 func (s *Store) CreateEvalRun(ctx context.Context, caseID, sessionID string) (string, error) {

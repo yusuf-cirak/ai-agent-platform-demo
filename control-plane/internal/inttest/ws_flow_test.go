@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"aapcp/internal/api"
+	"aapcp/internal/auth"
 	"aapcp/internal/bus"
 	"aapcp/internal/pb"
 	"aapcp/internal/runtimesvc"
@@ -71,7 +72,13 @@ func TestLiveViewersAndLock(t *testing.T) {
 	// HTTP + WS hub
 	mux := api.New(st).Routes()
 	hub := ws.NewHub(st, broker, router)
-	mux.HandleFunc("GET /sessions/{id}/watch", hub.Watch)
+	// hub.Watch checks the session's workspace against auth.Scope(ctx) (IDOR guard); the
+	// production router wires this route behind auth.Require, so inject the same dev
+	// principal that CreateSession's agentless session defaults to.
+	mux.HandleFunc("GET /sessions/{id}/watch", func(w http.ResponseWriter, r *http.Request) {
+		ctx := auth.With(r.Context(), auth.Ctx{UserID: "dev", OrgID: store.DefaultOrgID, WorkspaceID: store.DefaultWorkspaceID, Role: "owner"})
+		hub.Watch(w, r.WithContext(ctx))
+	})
 	httpSrv := httptest.NewServer(mux)
 	defer httpSrv.Close()
 	wsURL := strings.Replace(httpSrv.URL, "http", "ws", 1) + "/sessions/" + sessionID + "/watch?last_seq=0"

@@ -48,8 +48,13 @@ func (a *API) createEvalCase(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *API) deleteEvalCase(w http.ResponseWriter, r *http.Request) {
-	if err := a.store.DeleteEvalCase(r.Context(), r.PathValue("id")); err != nil {
+	ok, err := a.store.DeleteEvalCase(r.Context(), r.PathValue("id"), auth.Scope(r.Context()))
+	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	if !ok {
+		http.Error(w, "not found", http.StatusNotFound)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)

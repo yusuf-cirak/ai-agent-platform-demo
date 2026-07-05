@@ -52,9 +52,12 @@ func (s *Store) ListSecrets(ctx context.Context, orgID string) ([]Secret, error)
 	return out, rows.Err()
 }
 
-func (s *Store) DeleteSecret(ctx context.Context, id string) error {
-	_, err := s.pool.Exec(ctx, `DELETE FROM secrets WHERE id=$1`, id)
-	return err
+// DeleteSecret removes a secret by id, scoped to the caller's workspace. Returns
+// (false, nil) if the id doesn't exist or belongs to another workspace — handler
+// treats that as 404 rather than revealing existence.
+func (s *Store) DeleteSecret(ctx context.Context, id, workspaceID string) (bool, error) {
+	ct, err := s.pool.Exec(ctx, `DELETE FROM secrets WHERE id=$1 AND workspace_id=$2`, id, workspaceID)
+	return ct.RowsAffected() > 0, err
 }
 
 // DeleteSecretByName removes a workspace's secret by its name (the existing DeleteSecret

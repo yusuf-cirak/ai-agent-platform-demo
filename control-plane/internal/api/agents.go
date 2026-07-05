@@ -169,7 +169,7 @@ func (a *API) createAgent(w http.ResponseWriter, r *http.Request) {
 
 func (a *API) getAgent(w http.ResponseWriter, r *http.Request) {
 	ag, err := a.store.GetAgent(r.Context(), r.PathValue("id"))
-	if err != nil {
+	if err != nil || ag == nil || ag.WorkspaceID != auth.Scope(r.Context()) {
 		http.Error(w, "not found", http.StatusNotFound)
 		return
 	}
@@ -178,6 +178,11 @@ func (a *API) getAgent(w http.ResponseWriter, r *http.Request) {
 
 func (a *API) updateAgent(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
+	ag, err := a.store.GetAgent(r.Context(), id)
+	if err != nil || ag == nil || ag.WorkspaceID != auth.Scope(r.Context()) {
+		http.Error(w, "not found", http.StatusNotFound)
+		return
+	}
 	var b agentBody
 	if err := json.NewDecoder(r.Body).Decode(&b); err != nil || b.Name == "" {
 		http.Error(w, "name required", http.StatusBadRequest)
@@ -199,7 +204,13 @@ func (a *API) updateAgent(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *API) deleteAgent(w http.ResponseWriter, r *http.Request) {
-	if err := a.store.DeleteAgent(r.Context(), r.PathValue("id")); err != nil {
+	id := r.PathValue("id")
+	ag, err := a.store.GetAgent(r.Context(), id)
+	if err != nil || ag == nil || ag.WorkspaceID != auth.Scope(r.Context()) {
+		http.Error(w, "not found", http.StatusNotFound)
+		return
+	}
+	if err := a.store.DeleteAgent(r.Context(), id); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}

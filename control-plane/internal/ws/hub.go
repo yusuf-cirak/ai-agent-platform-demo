@@ -25,6 +25,7 @@ import (
 type StoreReader interface {
 	ListEvents(ctx context.Context, sessionID string, afterSeq int64) ([]*pb.Event, error)
 	RecordIntervention(ctx context.Context, sessionID, kind, payload string) error
+	SessionWorkspace(ctx context.Context, id string) (string, error)
 }
 
 type Hub struct {
@@ -56,6 +57,10 @@ type clientMsg struct {
 // Watch handles GET /sessions/{id}/watch?last_seq=N
 func (h *Hub) Watch(w http.ResponseWriter, r *http.Request) {
 	sessionID := r.PathValue("id")
+	if ws, err := h.store.SessionWorkspace(r.Context(), sessionID); err != nil || ws != auth.Scope(r.Context()) {
+		http.Error(w, "not found", http.StatusNotFound)
+		return
+	}
 	lastSeq, _ := strconv.ParseInt(r.URL.Query().Get("last_seq"), 10, 64)
 
 	conn, err := h.upgrader.Upgrade(w, r, nil)

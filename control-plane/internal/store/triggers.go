@@ -61,15 +61,19 @@ func (s *Store) ListTriggers(ctx context.Context, orgID string) ([]Trigger, erro
 	return out, rows.Err()
 }
 
-func (s *Store) DeleteTrigger(ctx context.Context, id string) error {
-	_, err := s.pool.Exec(ctx, `DELETE FROM triggers WHERE id=$1`, id)
-	return err
+// DeleteTrigger removes a trigger by id, scoped to the caller's workspace. Returns
+// (false, nil) if the id doesn't exist or belongs to another workspace.
+func (s *Store) DeleteTrigger(ctx context.Context, id, workspaceID string) (bool, error) {
+	ct, err := s.pool.Exec(ctx, `DELETE FROM triggers WHERE id=$1 AND workspace_id=$2`, id, workspaceID)
+	return ct.RowsAffected() > 0, err
 }
 
-func (s *Store) SetTriggerEnabled(ctx context.Context, id string, enabled bool, nextRun time.Time) error {
-	_, err := s.pool.Exec(ctx, `UPDATE triggers SET enabled=$2, next_run=$3 WHERE id=$1`,
-		id, enabled, nullTime(nextRun))
-	return err
+// SetTriggerEnabled toggles a trigger, scoped to the caller's workspace. Returns
+// (false, nil) if the id doesn't exist or belongs to another workspace.
+func (s *Store) SetTriggerEnabled(ctx context.Context, id, workspaceID string, enabled bool, nextRun time.Time) (bool, error) {
+	ct, err := s.pool.Exec(ctx, `UPDATE triggers SET enabled=$2, next_run=$3 WHERE id=$1 AND workspace_id=$4`,
+		id, enabled, nullTime(nextRun), workspaceID)
+	return ct.RowsAffected() > 0, err
 }
 
 // DueCron is a cron trigger ready to fire.

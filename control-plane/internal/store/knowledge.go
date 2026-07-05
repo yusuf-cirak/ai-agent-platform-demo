@@ -49,6 +49,13 @@ func (s *Store) ListKBs(ctx context.Context, orgID string) ([]KB, error) {
 	return out, rows.Err()
 }
 
+// KBWorkspace returns the workspace a knowledge base belongs to (for by-id ownership checks).
+func (s *Store) KBWorkspace(ctx context.Context, id string) (string, error) {
+	var ws string
+	err := s.pool.QueryRow(ctx, `SELECT workspace_id FROM knowledge_bases WHERE id=$1`, id).Scan(&ws)
+	return ws, err
+}
+
 func (s *Store) CreateDoc(ctx context.Context, kbID, title, source string) (string, error) {
 	id := uuid.NewString()
 	_, err := s.pool.Exec(ctx, `INSERT INTO knowledge_docs (id, kb_id, title, source) VALUES ($1,$2,$3,$4)`,
