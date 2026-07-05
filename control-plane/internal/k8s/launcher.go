@@ -26,6 +26,16 @@ type Config struct {
 	LiteLLMURL       string // empty -> worker uses MockLLM
 	StepDelay        string
 	Gate             string
+	RuntimeClassName string // empty -> default runtime; set (e.g. "gvisor") to sandbox worker pods
+}
+
+// runtimeClassPtr returns nil for the default runtime (no RuntimeClass) or a pointer to the
+// named RuntimeClass (e.g. "gvisor"/runsc) for kernel-level sandboxing of untrusted workers.
+func runtimeClassPtr(name string) *string {
+	if name == "" {
+		return nil
+	}
+	return &name
 }
 
 type Launcher struct {
@@ -176,7 +186,8 @@ func (l *Launcher) LaunchWorker(ctx context.Context, spec LaunchSpec) (string, e
 			Template: corev1.PodTemplateSpec{
 				ObjectMeta: metav1.ObjectMeta{Labels: map[string]string{"app": "agent-worker"}},
 				Spec: corev1.PodSpec{
-					RestartPolicy: corev1.RestartPolicyNever,
+					RestartPolicy:    corev1.RestartPolicyNever,
+					RuntimeClassName: runtimeClassPtr(l.cfg.RuntimeClassName), // opt-in gVisor/runsc sandbox
 					SecurityContext: &corev1.PodSecurityContext{
 						RunAsNonRoot:   ptrBool(true),
 						RunAsUser:      ptrInt64(1000),
