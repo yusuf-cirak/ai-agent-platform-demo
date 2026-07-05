@@ -20,6 +20,10 @@ model_list:
     litellm_params:
       model: groq/llama-3.3-70b-versatile
       api_key: os.environ/GROQ_API_KEY
+  - model_name: guardrail-judge               # internal — NOT in the API allowedModels (recursion bypass)
+    litellm_params:
+      model: groq/llama-3.3-70b-versatile
+      api_key: os.environ/GROQ_API_KEY
   - model_name: local                         # local Ollama (no key)
     litellm_params:
       model: ollama/llama3.1
@@ -112,3 +116,13 @@ router_settings:
     cheap: groq-llama
     fast: groq-llama
     smart: claude
+
+# Global input guardrail: a pre_call custom guardrail (litellm/guardrail.py, mounted at
+# /app/guardrail.py) that blocks junk/injection prompts before the model call. default_on
+# = applies to every request; it skips the guardrail-judge model to avoid recursion.
+guardrails:
+  - guardrail_name: "prompt-guard"
+    litellm_params:
+      guardrail: guardrail.PromptGuard
+      mode: "pre_call"
+      default_on: true
