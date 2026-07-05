@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+
+	"aapcp/internal/auth"
 )
 
 // ErrLimit signals a concurrency cap was hit -> handlers map it to 429.
@@ -51,6 +53,12 @@ func (a *API) getSystemLimits(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *API) setSystemLimits(w http.ResponseWriter, r *http.Request) {
+	// system_limits is a single platform-global row affecting every tenant — restrict to the
+	// highest role (owner). Without this any non-viewer could set max_workers:0 and DoS all orgs.
+	if !auth.AtLeast(auth.Role(r.Context()), "owner") {
+		http.Error(w, "owner required", http.StatusForbidden)
+		return
+	}
 	var b struct {
 		MaxWorkers int `json:"max_workers"`
 		MaxLoops   int `json:"max_loops"`

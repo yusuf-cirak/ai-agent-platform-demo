@@ -50,6 +50,10 @@ func (a *API) listProviders(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *API) saveProvider(w http.ResponseWriter, r *http.Request) {
+	if !auth.AtLeast(auth.Role(r.Context()), "admin") { // workspace-wide BYOK key: admin-only (like budget/governance)
+		http.Error(w, "admin required", http.StatusForbidden)
+		return
+	}
 	name := r.PathValue("name")
 	if !validProvider(name) {
 		http.Error(w, "unknown provider", http.StatusBadRequest)
@@ -71,6 +75,10 @@ func (a *API) saveProvider(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *API) deleteProvider(w http.ResponseWriter, r *http.Request) {
+	if !auth.AtLeast(auth.Role(r.Context()), "admin") {
+		http.Error(w, "admin required", http.StatusForbidden)
+		return
+	}
 	name := r.PathValue("name")
 	if !validProvider(name) {
 		http.Error(w, "unknown provider", http.StatusBadRequest)

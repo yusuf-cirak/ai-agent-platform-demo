@@ -49,7 +49,7 @@ type Resolver interface {
 
 // publicPrefixes bypass auth entirely (login, health, provider callback, webhook, worker ingest).
 var publicPrefixes = []string{
-	"/auth/login", "/auth/signup", "/healthz", "/login.html", "/hooks/", "/report",
+	"/auth/login", "/auth/signup", "/healthz", "/login.html", "/hooks/",
 }
 
 func isPublic(path string) bool {
