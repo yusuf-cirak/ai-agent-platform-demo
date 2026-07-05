@@ -235,6 +235,14 @@ func (s *Store) SetStatus(ctx context.Context, sessionID, status string) error {
 	return err
 }
 
+// SessionStatus returns a session's current status (used by the scheduler to skip late
+// terminals for cancelled sessions).
+func (s *Store) SessionStatus(ctx context.Context, id string) (string, error) {
+	var st string
+	err := s.pool.QueryRow(ctx, `SELECT status FROM sessions WHERE id=$1`, id).Scan(&st)
+	return st, err
+}
+
 // RecordIntervention logs a human command for audit (who paused/injected/approved).
 func (s *Store) RecordIntervention(ctx context.Context, sessionID, kind, payload string) error {
 	if payload == "" {
