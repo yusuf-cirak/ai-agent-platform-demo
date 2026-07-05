@@ -50,7 +50,7 @@ type Store interface {
 	SessionWorkspace(ctx context.Context, id string) (string, error)
 	SuspendedSessions(ctx context.Context, orgID string) ([]string, error)
 	ListEvents(ctx context.Context, sessionID string, afterSeq int64) ([]*pb.Event, error)
-	SearchMemory(ctx context.Context, embedding []float64, k int) ([]store.MemoryHit, error)
+	SearchMemory(ctx context.Context, orgID string, embedding []float64, k int) ([]store.MemoryHit, error)
 	// agents
 	CreateAgent(ctx context.Context, orgID string, in store.AgentInput) (string, error)
 	ListAgents(ctx context.Context, orgID string) ([]store.Agent, error)
@@ -64,21 +64,22 @@ type Store interface {
 	FeedbackByAgent(ctx context.Context, orgID string) ([]store.AgentFeedback, error)
 	CreateEvalCase(ctx context.Context, orgID, agentID, task, rubric string) (string, error)
 	ListEvalCases(ctx context.Context, orgID string) ([]store.EvalCase, error)
-	DeleteEvalCase(ctx context.Context, id string) error
+	DeleteEvalCase(ctx context.Context, id, workspaceID string) (bool, error)
 	CreateEvalRun(ctx context.Context, caseID, sessionID string) (string, error)
 	ListEvalRuns(ctx context.Context, orgID string) ([]store.EvalRun, error)
 	UnscoredCompleted(ctx context.Context, orgID string) ([]store.PendingEval, error)
 	ScoreEvalRun(ctx context.Context, runID string, score int, verdict string) error
 	CreateTrigger(ctx context.Context, orgID, agentID, name, kind, spec, taskTemplate, secret string, nextRun time.Time) (string, error)
 	ListTriggers(ctx context.Context, orgID string) ([]store.Trigger, error)
-	DeleteTrigger(ctx context.Context, id string) error
-	SetTriggerEnabled(ctx context.Context, id string, enabled bool, nextRun time.Time) error
+	DeleteTrigger(ctx context.Context, id, workspaceID string) (bool, error)
+	SetTriggerEnabled(ctx context.Context, id, workspaceID string, enabled bool, nextRun time.Time) (bool, error)
 	TriggerBySecret(ctx context.Context, secret string) (agentID, taskTemplate string, ok bool)
 	SetAgentTools(ctx context.Context, agentID string, toolKeys []string) error
 	SetAgentKnowledge(ctx context.Context, agentID string, kbIDs []string) error
 	// knowledge
 	CreateKB(ctx context.Context, orgID, name string) (string, error)
 	ListKBs(ctx context.Context, orgID string) ([]store.KB, error)
+	KBWorkspace(ctx context.Context, id string) (string, error)
 	CreateDoc(ctx context.Context, kbID, title, source string) (string, error)
 	AddChunk(ctx context.Context, kbID, docID, content string, embedding []float64) error
 	SearchKnowledge(ctx context.Context, kbIDs []string, embedding []float64, k int) ([]store.KHit, error)
@@ -95,7 +96,7 @@ type Store interface {
 	CreateSecret(ctx context.Context, orgID, name, kind, value string) (string, error)
 	GetSecretValue(ctx context.Context, scope, name string) (string, bool)
 	ListSecrets(ctx context.Context, orgID string) ([]store.Secret, error)
-	DeleteSecret(ctx context.Context, id string) error
+	DeleteSecret(ctx context.Context, id, workspaceID string) (bool, error)
 	DeleteSecretByName(ctx context.Context, orgID, name string) error
 	SecretAccessLog(ctx context.Context, orgID, name string, limit int) ([]store.SecretAccess, error)
 	ExchangeAndStore(ctx context.Context, orgID, provider, code string) error
@@ -106,7 +107,7 @@ type Store interface {
 	// skills
 	CreateSkill(ctx context.Context, orgID, name, prompt string, isSystem bool) (string, error)
 	ListSkills(ctx context.Context, orgID string) ([]store.Skill, error)
-	DeleteSkill(ctx context.Context, id string) error
+	DeleteSkill(ctx context.Context, id, workspaceID string) (bool, error)
 	SetAgentSkills(ctx context.Context, agentID string, skillIDs []string) error
 	// works (multi-agent DAG)
 	CreateLoop(ctx context.Context, orgID, goal string) (string, error)
@@ -133,7 +134,7 @@ type Store interface {
 	ActiveLoops(ctx context.Context) (int, error)
 	ListRules(ctx context.Context, orgID string) ([]store.PermRule, error)
 	CreateRule(ctx context.Context, orgID, effect, pattern string) (string, error)
-	DeleteRule(ctx context.Context, id string) error
+	DeleteRule(ctx context.Context, id, orgID string) (bool, error)
 }
 
 // Scheduler starts a Work's task DAG. nil disables multi-agent runs.
@@ -396,6 +397,10 @@ func (a *API) launchSession(ctx context.Context, workID, task, agentID string, c
 
 func (a *API) listEvents(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
+	if ws, err := a.store.SessionWorkspace(r.Context(), id); err != nil || ws != auth.Scope(r.Context()) {
+		http.Error(w, "not found", http.StatusNotFound)
+		return
+	}
 	after, _ := strconv.ParseInt(r.URL.Query().Get("after"), 10, 64)
 	events, err := a.store.ListEvents(r.Context(), id, after)
 	if err != nil {
@@ -429,7 +434,7 @@ func (a *API) searchMemory(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "embed: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
-	hits, err := a.store.SearchMemory(r.Context(), vec, body.K)
+	hits, err := a.store.SearchMemory(r.Context(), auth.OrgID(r.Context()), vec, body.K)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return

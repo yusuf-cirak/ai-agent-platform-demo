@@ -100,8 +100,13 @@ func (a *API) deleteRule(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "admin required", http.StatusForbidden)
 		return
 	}
-	if err := a.store.DeleteRule(r.Context(), r.PathValue("id")); err != nil {
+	ok, err := a.store.DeleteRule(r.Context(), r.PathValue("id"), auth.OrgID(r.Context()))
+	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	if !ok {
+		http.Error(w, "not found", http.StatusNotFound)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)

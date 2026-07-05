@@ -48,9 +48,11 @@ func (s *Store) ListSkills(ctx context.Context, orgID string) ([]Skill, error) {
 	return out, rows.Err()
 }
 
-func (s *Store) DeleteSkill(ctx context.Context, id string) error {
-	_, err := s.pool.Exec(ctx, `DELETE FROM skills WHERE id=$1`, id)
-	return err
+// DeleteSkill removes a skill by id, scoped to the caller's workspace. Returns
+// (false, nil) if the id doesn't exist or belongs to another workspace.
+func (s *Store) DeleteSkill(ctx context.Context, id, workspaceID string) (bool, error) {
+	ct, err := s.pool.Exec(ctx, `DELETE FROM skills WHERE id=$1 AND workspace_id=$2`, id, workspaceID)
+	return ct.RowsAffected() > 0, err
 }
 
 func (s *Store) SetAgentSkills(ctx context.Context, agentID string, skillIDs []string) error {

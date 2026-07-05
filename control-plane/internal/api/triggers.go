@@ -80,8 +80,13 @@ func (a *API) createTrigger(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *API) deleteTrigger(w http.ResponseWriter, r *http.Request) {
-	if err := a.store.DeleteTrigger(r.Context(), r.PathValue("id")); err != nil {
+	ok, err := a.store.DeleteTrigger(r.Context(), r.PathValue("id"), auth.Scope(r.Context()))
+	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	if !ok {
+		http.Error(w, "not found", http.StatusNotFound)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -100,8 +105,13 @@ func (a *API) toggleTrigger(w http.ResponseWriter, r *http.Request) {
 	if b.Enabled && b.Spec != "" { // re-enabling a cron -> schedule the next fire
 		next = triggers.NextRun(b.Spec, time.Now())
 	}
-	if err := a.store.SetTriggerEnabled(r.Context(), r.PathValue("id"), b.Enabled, next); err != nil {
+	ok, err := a.store.SetTriggerEnabled(r.Context(), r.PathValue("id"), auth.Scope(r.Context()), b.Enabled, next)
+	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	if !ok {
+		http.Error(w, "not found", http.StatusNotFound)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)

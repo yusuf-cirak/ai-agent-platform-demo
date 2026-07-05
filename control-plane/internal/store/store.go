@@ -143,15 +143,16 @@ func (s *Store) StoreMemory(ctx context.Context, sessionID, content string, embe
 	return err
 }
 
-// SearchMemory returns the k nearest session memories by cosine distance.
-func (s *Store) SearchMemory(ctx context.Context, embedding []float64, k int) ([]MemoryHit, error) {
+// SearchMemory returns the k nearest session memories by cosine distance, scoped to the
+// caller's org (memories are agent+org scoped; unscoped search would leak cross-tenant data).
+func (s *Store) SearchMemory(ctx context.Context, orgID string, embedding []float64, k int) ([]MemoryHit, error) {
 	if k <= 0 {
 		k = 5
 	}
 	rows, err := s.pool.Query(ctx,
 		`SELECT session_id, content, embedding <=> $1::vector AS distance, ts
-		   FROM memory ORDER BY distance LIMIT $2`,
-		vecLiteral(embedding), k)
+		   FROM memory WHERE org_id::text = $3 ORDER BY distance LIMIT $2`,
+		vecLiteral(embedding), k, orgID)
 	if err != nil {
 		return nil, err
 	}

@@ -147,7 +147,9 @@ func (s *Store) CreateRule(ctx context.Context, orgID, effect, pattern string) (
 	return id, err
 }
 
-func (s *Store) DeleteRule(ctx context.Context, id string) error {
-	_, err := s.pool.Exec(ctx, `DELETE FROM permission_rules WHERE id=$1`, id)
-	return err
+// DeleteRule removes a permission rule by id, scoped to the caller's org. Returns
+// (false, nil) if the id doesn't exist or belongs to another org.
+func (s *Store) DeleteRule(ctx context.Context, id, orgID string) (bool, error) {
+	ct, err := s.pool.Exec(ctx, `DELETE FROM permission_rules WHERE id=$1 AND org_id=$2`, id, orgID)
+	return ct.RowsAffected() > 0, err
 }

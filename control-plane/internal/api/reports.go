@@ -26,7 +26,13 @@ func (a *API) reportLoops(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *API) reportLoopDetail(w http.ResponseWriter, r *http.Request) {
-	rs, err := a.store.LoopDetail(r.Context(), r.PathValue("id"))
+	id := r.PathValue("id")
+	loop, err := a.store.GetLoop(r.Context(), id)
+	if err != nil || loop.OrgID != auth.OrgID(r.Context()) {
+		http.Error(w, "not found", http.StatusNotFound)
+		return
+	}
+	rs, err := a.store.LoopDetail(r.Context(), id)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return

@@ -78,6 +78,11 @@ func (a *API) createWork(w http.ResponseWriter, r *http.Request) {
 
 func (a *API) createTask(w http.ResponseWriter, r *http.Request) {
 	workID := r.PathValue("id")
+	loop, err := a.store.GetLoop(r.Context(), workID)
+	if err != nil || loop.OrgID != auth.OrgID(r.Context()) {
+		http.Error(w, "work not found", http.StatusNotFound)
+		return
+	}
 	var b struct {
 		Title     string   `json:"title"`
 		AgentID   string   `json:"agent_id"`
@@ -115,7 +120,7 @@ func (a *API) createTask(w http.ResponseWriter, r *http.Request) {
 
 func (a *API) getWork(w http.ResponseWriter, r *http.Request) {
 	work, err := a.store.GetLoop(r.Context(), r.PathValue("id"))
-	if err != nil {
+	if err != nil || work.OrgID != auth.OrgID(r.Context()) {
 		http.Error(w, "not found", http.StatusNotFound)
 		return
 	}
@@ -132,6 +137,11 @@ func (a *API) workGraph(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *API) forkWork(w http.ResponseWriter, r *http.Request) {
+	loop, err := a.store.GetLoop(r.Context(), r.PathValue("id"))
+	if err != nil || loop.OrgID != auth.OrgID(r.Context()) {
+		http.Error(w, "not found", http.StatusNotFound)
+		return
+	}
 	id, err := a.store.ForkLoop(r.Context(), r.PathValue("id"))
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
@@ -246,6 +256,11 @@ func buildPlannedTasks(in []planner.PlannedTask) []store.NewTask {
 func (a *API) startWork(w http.ResponseWriter, r *http.Request) {
 	if a.scheduler == nil {
 		http.Error(w, "scheduler disabled (no k8s launcher)", http.StatusServiceUnavailable)
+		return
+	}
+	loop, err := a.store.GetLoop(r.Context(), r.PathValue("id"))
+	if err != nil || loop.OrgID != auth.OrgID(r.Context()) {
+		http.Error(w, "not found", http.StatusNotFound)
 		return
 	}
 	if err := a.admitLoop(r.Context(), auth.OrgID(r.Context())); err != nil { // org-scoped limits, not workspace scope
