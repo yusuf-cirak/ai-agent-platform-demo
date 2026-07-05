@@ -267,6 +267,8 @@ func (a *API) Routes() *http.ServeMux {
 	mux.HandleFunc("POST /loops/{id}/fork", a.forkWork)
 	mux.HandleFunc("GET /governance", a.getGovernance)
 	mux.HandleFunc("PUT /governance", a.setGovernance)
+	mux.HandleFunc("GET /workspace/budget", a.getWorkspaceBudget)
+	mux.HandleFunc("POST /workspace/budget", a.setWorkspaceBudget)
 	mux.HandleFunc("POST /permission_rules", a.createRule)
 	mux.HandleFunc("DELETE /permission_rules/{id}", a.deleteRule)
 	mux.HandleFunc("POST /report", a.report)
