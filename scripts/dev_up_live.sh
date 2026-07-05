@@ -31,6 +31,7 @@ DATABASE_URL="$DB" REDIS_ADDR="localhost:6379" \
 AAP_ADMIN_EMAIL="admin@e2e.test" \
 LAUNCH_K8S=1 WORKER_IMAGE="aap-worker:latest" WORKER_CP_ADDR="host.docker.internal:9090" \
 LITELLM_URL="http://host.docker.internal:4000" WORKER_STEP_DELAY="0.5" \
+EMBED_MODEL="gemini-embedding" EMBED_DIM="768" \
 GUARDRAIL_ENABLED="1" GUARDRAIL_MODE="block" \
 GUARDRAIL_SCOPE="an internal business/ops AI agent platform: data analysis, reports, engineering, ops automation" \
 OTEL_EXPORTER_OTLP_ENDPOINT="http://localhost:4318" WORKER_OTEL_ENDPOINT="http://host.docker.internal:4318" \
@@ -40,5 +41,5 @@ curl -s -o /dev/null -w "   control plane http=%{http_code}\n" localhost:8080/he
 
 echo
 echo "READY (LIVE) → http://localhost:8080  | proxy :4000  | auth ENABLED"
-echo "  run: BASE_URL=http://localhost:8080 MODEL=openrouter bash scripts/e2e/live_e2e.sh"
+echo "  run: BASE_URL=http://localhost:8080 MODEL=gemini bash scripts/e2e/live_e2e.sh"
 echo "  logs: /tmp/cp.log ; proxy: docker logs litellm-litellm-1"

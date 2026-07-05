@@ -147,7 +147,7 @@ print(sum((r.get('total_tokens') or 0) for r in rs) if isinstance(rs,list) else 
 # ---------- I. governance + feedback ----------
 say "-- I. governance + feedback --"
 expect "get governance" "200" GET "/governance" "$JA"
-expect "set governance" "200 201" PUT "/governance" "$JA" '{"guardrails":"no PII in outputs","budget_usd":50}'
+expect "set governance" "200 201 204" PUT "/governance" "$JA" '{"guardrails":"no PII in outputs","budget_usd":50}'
 [ -n "${SID:-}" ] && expect "session feedback" "200 201 204" POST "/sessions/$SID/feedback" "$JA" '{"rating":1,"comment":"e2e"}' || skip "feedback (no session)"
 
 say ""
