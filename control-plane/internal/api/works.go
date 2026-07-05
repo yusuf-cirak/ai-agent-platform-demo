@@ -128,6 +128,12 @@ func (a *API) getWork(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *API) workGraph(w http.ResponseWriter, r *http.Request) {
+	// ownership: LoopGraph is org-unscoped, so gate on the loop's org first (else another
+	// tenant reads this work's full DAG + sessions + events by id).
+	if loop, err := a.store.GetLoop(r.Context(), r.PathValue("id")); err != nil || loop.OrgID != auth.OrgID(r.Context()) {
+		http.Error(w, "not found", http.StatusNotFound)
+		return
+	}
 	g, err := a.store.LoopGraph(r.Context(), r.PathValue("id"))
 	if err != nil {
 		http.Error(w, "not found", http.StatusNotFound)

@@ -59,7 +59,7 @@ type Store interface {
 	DeleteAgent(ctx context.Context, id string) error
 	CreateGroup(ctx context.Context, orgID, name, color string) (string, error)
 	ListGroups(ctx context.Context, orgID string) ([]store.AgentGroup, error)
-	DeleteGroup(ctx context.Context, id string) error
+	DeleteGroup(ctx context.Context, id, workspaceID string) (bool, error)
 	AddFeedback(ctx context.Context, sessionID string, rating int, comment string) error
 	FeedbackByAgent(ctx context.Context, orgID string) ([]store.AgentFeedback, error)
 	CreateEvalCase(ctx context.Context, orgID, agentID, task, rubric string) (string, error)
