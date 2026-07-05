@@ -34,7 +34,14 @@ def env_name_ok(name: str) -> bool:
 
 
 def _path(rel: str) -> str:
-    return os.path.normpath(os.path.join(WORKSPACE, rel))
+    # Contain every file-tool path inside WORKSPACE. Without this, `../../etc/passwd` or an
+    # absolute path escapes the sandbox dir (os.path.join drops the base on an absolute arg).
+    # realpath also resolves symlinks, so a symlink planted in the workspace can't point out.
+    base = os.path.realpath(WORKSPACE)
+    p = os.path.realpath(os.path.join(base, rel))
+    if p != base and not p.startswith(base + os.sep):
+        raise ValueError(f"path escapes workspace: {rel!r}")
+    return p
 
 
 def _bash(args: dict[str, Any]) -> Any:
