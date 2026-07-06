@@ -363,7 +363,7 @@ func (a *API) launchSession(ctx context.Context, workID, task, agentID string, c
 		}
 		model = ag.Model
 	}
-	cred, err := a.resolveModelCred(ctx, model, auth.Scope(ctx))
+	cred, err := a.resolveModelCred(ctx, model, auth.OrgID(ctx))
 	if err != nil {
 		return "", err // fail closed: BYOK model with no workspace key
 	}

@@ -38,7 +38,7 @@ func looksLikeKey(name, key string) bool {
 }
 
 func (a *API) listProviders(w http.ResponseWriter, r *http.Request) {
-	scope := auth.Scope(r.Context())
+	scope := auth.OrgID(r.Context()) // tenant-scoped BYOK keys
 	out := []map[string]any{}
 	for _, p := range provider.Catalog {
 		_, ok := a.store.GetSecretValue(r.Context(), scope, "byok:"+p.Name)
@@ -67,7 +67,7 @@ func (a *API) saveProvider(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "key looks invalid for this provider", http.StatusBadRequest)
 		return
 	}
-	if _, err := a.store.CreateSecret(r.Context(), auth.Scope(r.Context()), "byok:"+name, "byok", b.Key); err != nil {
+	if _, err := a.store.CreateSecret(r.Context(), auth.OrgID(r.Context()), "byok:"+name, "byok", b.Key); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
@@ -84,7 +84,7 @@ func (a *API) deleteProvider(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "admin required", http.StatusForbidden)
 		return
 	}
-	if err := a.store.DeleteSecretByName(r.Context(), auth.Scope(r.Context()), "byok:"+name); err != nil {
+	if err := a.store.DeleteSecretByName(r.Context(), auth.OrgID(r.Context()), "byok:"+name); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
@@ -104,7 +104,7 @@ func (a *API) testProvider(w http.ResponseWriter, r *http.Request) {
 	modelID := ""
 	for _, p := range provider.Catalog {
 		if p.Name == name {
-			modelID = p.ModelID
+			modelID = p.Ping
 		}
 	}
 	ok, detail := pingLiteLLM(r.Context(), modelID, b.Key)
