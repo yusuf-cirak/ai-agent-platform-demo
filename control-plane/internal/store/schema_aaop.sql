@@ -326,6 +326,7 @@ ALTER TABLE oauth_connections  ADD COLUMN IF NOT EXISTS workspace_id UUID REFERE
 ALTER TABLE knowledge_bases    ADD COLUMN IF NOT EXISTS workspace_id UUID REFERENCES workspaces(id);
 ALTER TABLE loops              ADD COLUMN IF NOT EXISTS workspace_id UUID REFERENCES workspaces(id);
 ALTER TABLE org_settings       ADD COLUMN IF NOT EXISTS workspace_id UUID REFERENCES workspaces(id);
+ALTER TABLE org_settings       ADD COLUMN IF NOT EXISTS ops_model    TEXT NOT NULL DEFAULT ''; -- tenant default model for planner/grader/eval ('' = platform default)
 ALTER TABLE permission_rules   ADD COLUMN IF NOT EXISTS workspace_id UUID REFERENCES workspaces(id);
 ALTER TABLE feedback           ADD COLUMN IF NOT EXISTS workspace_id UUID;
 ALTER TABLE eval_cases         ADD COLUMN IF NOT EXISTS workspace_id UUID REFERENCES workspaces(id);

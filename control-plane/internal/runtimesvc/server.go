@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"aapcp/internal/pb"
+	"aapcp/internal/provider"
 	"aapcp/internal/store"
 
 	"google.golang.org/grpc/codes"
@@ -30,11 +31,16 @@ func (s *Server) GradeOutcome(ctx context.Context, req *pb.GradeRequest) (*pb.Gr
 	if url == "" || strings.TrimSpace(req.Rubric) == "" || strings.TrimSpace(req.Answer) == "" {
 		return &pb.GradeResponse{Satisfied: true, Score: 100, Feedback: ""}, nil
 	}
-	model := os.Getenv("LLM_MODEL")
-	if model == "" {
-		model = "claude"
+	// tenant ops model (replaces the hardcoded "claude"): resolve org from the worker token.
+	orgID := store.DefaultOrgID
+	if _, org, err := s.store.AgentForWorkerToken(ctx, workerToken(ctx)); err == nil && org != "" {
+		orgID = org
 	}
-	body, _ := json.Marshal(map[string]any{
+	settings, _ := s.store.GetSettings(ctx, orgID)
+	model, opsCred := provider.OpsModel(settings.OpsModel, envOr("OPS_MODEL_DEFAULT", "auto"), func(name string) (string, bool) {
+		return s.store.GetSecretValue(ctx, orgID, name)
+	})
+	payload := map[string]any{
 		"model": model,
 		"messages": []map[string]string{
 			{"role": "system", "content": "You are a strict grader for an autonomous agent. Score the ANSWER 0-100 " +
@@ -42,7 +48,11 @@ func (s *Server) GradeOutcome(ctx context.Context, req *pb.GradeRequest) (*pb.Gr
 				`{"score": <0-100>, "satisfied": <true|false>, "feedback": "<specific gaps to fix, empty if satisfied>"}.`},
 			{"role": "user", "content": "TASK:\n" + req.Task + "\n\nRUBRIC:\n" + req.Rubric + "\n\nANSWER:\n" + req.Answer},
 		},
-	})
+	}
+	if opsCred.APIKey != "" {
+		payload["api_key"] = opsCred.APIKey
+	}
+	body, _ := json.Marshal(payload)
 	hreq, _ := http.NewRequestWithContext(ctx, "POST", url+"/chat/completions", bytes.NewReader(body))
 	hreq.Header.Set("Content-Type", "application/json")
 	hreq.Header.Set("Authorization", "Bearer "+envOr("LITELLM_API_KEY", "sk-noauth"))
@@ -131,6 +141,7 @@ type Store interface {
 	ListFiles(ctx context.Context, kbIDs []string) ([]store.KFile, error)
 	GetFile(ctx context.Context, kbIDs []string, path string) (string, error)
 	GetSettings(ctx context.Context, orgID string) (store.Settings, error)
+	GetSecretValue(ctx context.Context, scope, name string) (string, bool)
 	OrgSpendUSD(ctx context.Context, orgID string) (float64, error)
 	GetWorkspaceBudget(ctx context.Context, workspaceID string) (float64, error)
 	WorkspaceSpendUSD(ctx context.Context, workspaceID string) (float64, error)

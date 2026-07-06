@@ -13,6 +13,7 @@ type Settings struct {
 	LoopPrompt     string  `json:"loop_prompt"`     // base loop system prompt (injected per container)
 	MaxWorkers     int     `json:"max_workers"`     // max concurrent running sessions for this org (0 = unlimited)
 	MaxLoops       int     `json:"max_loops"`       // max concurrent running loops for this org (0 = unlimited)
+	OpsModel       string  `json:"ops_model"`       // tenant default model for planner/grader/eval ("" = platform default)
 }
 
 // DefaultLoopPrompt (Ralph-loop style) is the system-wide base loop prompt used
@@ -40,24 +41,24 @@ type PermRule struct {
 func (s *Store) GetSettings(ctx context.Context, orgID string) (Settings, error) {
 	var st Settings
 	err := s.pool.QueryRow(ctx, `SELECT budget_usd, gate_all, permission_mode, loop_prompt,
-		coalesce(max_workers,0), coalesce(max_loops,0) FROM org_settings WHERE org_id=$1`, orgID).
-		Scan(&st.BudgetUSD, &st.GateAll, &st.PermissionMode, &st.LoopPrompt, &st.MaxWorkers, &st.MaxLoops)
+		coalesce(max_workers,0), coalesce(max_loops,0), coalesce(ops_model,'') FROM org_settings WHERE org_id=$1`, orgID).
+		Scan(&st.BudgetUSD, &st.GateAll, &st.PermissionMode, &st.LoopPrompt, &st.MaxWorkers, &st.MaxLoops, &st.OpsModel)
 	if err != nil {
 		return Settings{PermissionMode: "auto"}, nil // no row -> defaults
 	}
 	return st, nil
 }
 
-func (s *Store) SetSettings(ctx context.Context, orgID string, budget float64, gateAll bool, mode, loopPrompt string, maxWorkers, maxLoops int) error {
+func (s *Store) SetSettings(ctx context.Context, orgID string, budget float64, gateAll bool, mode, loopPrompt string, maxWorkers, maxLoops int, opsModel string) error {
 	if mode == "" {
 		mode = "auto"
 	}
 	_, err := s.pool.Exec(ctx, `
-		INSERT INTO org_settings (org_id, budget_usd, gate_all, permission_mode, loop_prompt, max_workers, max_loops, updated_at)
-		VALUES ($1,$2,$3,$4,$5,$6,$7, now())
+		INSERT INTO org_settings (org_id, budget_usd, gate_all, permission_mode, loop_prompt, max_workers, max_loops, ops_model, updated_at)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8, now())
 		ON CONFLICT (org_id) DO UPDATE SET budget_usd=$2, gate_all=$3, permission_mode=$4, loop_prompt=$5,
-			max_workers=$6, max_loops=$7, updated_at=now()`,
-		orgID, budget, gateAll, mode, loopPrompt, maxWorkers, maxLoops)
+			max_workers=$6, max_loops=$7, ops_model=$8, updated_at=now()`,
+		orgID, budget, gateAll, mode, loopPrompt, maxWorkers, maxLoops, opsModel)
 	return err
 }
 

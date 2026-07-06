@@ -126,7 +126,7 @@ type Store interface {
 	RollbackTask(ctx context.Context, workID, taskID string) (resetIDs, cancelledSessions []string, err error)
 	// governance
 	GetSettings(ctx context.Context, orgID string) (store.Settings, error)
-	SetSettings(ctx context.Context, orgID string, budget float64, gateAll bool, mode, loopPrompt string, maxWorkers, maxLoops int) error
+	SetSettings(ctx context.Context, orgID string, budget float64, gateAll bool, mode, loopPrompt string, maxWorkers, maxLoops int, opsModel string) error
 	GetSystemLimits(ctx context.Context) (store.SystemLimits, error)
 	SetSystemLimits(ctx context.Context, maxWorkers, maxLoops int) error
 	OrgActiveSessions(ctx context.Context, orgID string) (int, error)
