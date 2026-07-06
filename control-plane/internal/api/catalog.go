@@ -137,7 +137,7 @@ func (a *API) litellmModelIDs(ctx context.Context) []string {
 func (a *API) listModels(w http.ResponseWriter, r *http.Request) {
 	org := auth.OrgID(r.Context())
 	hasKey := func(prov string) bool {
-		_, ok := a.store.GetSecretValue(r.Context(), org, "byok:"+prov)
+		_, ok := a.store.OrgSecretValue(r.Context(), org, "byok:"+prov)
 		return ok
 	}
 	// merge curated per-provider models with any live provider/model ids from LiteLLM, deduped

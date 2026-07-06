@@ -12,6 +12,6 @@ import (
 func (a *API) tenantOpsModel(ctx context.Context, orgID string) (string, provider.ModelCredential) {
 	s, _ := a.store.GetSettings(ctx, orgID)
 	return provider.OpsModel(s.OpsModel, envOr("OPS_MODEL_DEFAULT", "auto"), func(name string) (string, bool) {
-		return a.store.GetSecretValue(ctx, orgID, name)
+		return a.store.OrgSecretValue(ctx, orgID, name)
 	})
 }

@@ -38,7 +38,7 @@ func (s *Server) GradeOutcome(ctx context.Context, req *pb.GradeRequest) (*pb.Gr
 	}
 	settings, _ := s.store.GetSettings(ctx, orgID)
 	model, opsCred := provider.OpsModel(settings.OpsModel, envOr("OPS_MODEL_DEFAULT", "auto"), func(name string) (string, bool) {
-		return s.store.GetSecretValue(ctx, orgID, name)
+		return s.store.OrgSecretValue(ctx, orgID, name)
 	})
 	payload := map[string]any{
 		"model": model,
@@ -141,7 +141,7 @@ type Store interface {
 	ListFiles(ctx context.Context, kbIDs []string) ([]store.KFile, error)
 	GetFile(ctx context.Context, kbIDs []string, path string) (string, error)
 	GetSettings(ctx context.Context, orgID string) (store.Settings, error)
-	GetSecretValue(ctx context.Context, scope, name string) (string, bool)
+	OrgSecretValue(ctx context.Context, orgID, name string) (string, bool)
 	OrgSpendUSD(ctx context.Context, orgID string) (float64, error)
 	GetWorkspaceBudget(ctx context.Context, workspaceID string) (float64, error)
 	WorkspaceSpendUSD(ctx context.Context, workspaceID string) (float64, error)

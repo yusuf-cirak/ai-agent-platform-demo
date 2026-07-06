@@ -89,7 +89,7 @@ func idSet[T any](xs []T, id func(T) string) map[string]bool {
 // referenced id (group + knowledge/mcp/skill bindings) actually exists in the org.
 func (a *API) validateAgent(ctx context.Context, b agentBody) error {
 	hasKey := func(prov string) bool {
-		_, ok := a.store.GetSecretValue(ctx, auth.OrgID(ctx), "byok:"+prov)
+		_, ok := a.store.OrgSecretValue(ctx, auth.OrgID(ctx), "byok:"+prov)
 		return ok
 	}
 	if !validAgentModel(b.Model, hasKey) {

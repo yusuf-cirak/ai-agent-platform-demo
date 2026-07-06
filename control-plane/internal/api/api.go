@@ -96,6 +96,9 @@ type Store interface {
 	MCPAuth(ctx context.Context, id string) (headers, env map[string]string, err error)
 	CreateSecret(ctx context.Context, orgID, name, kind, value string) (string, error)
 	GetSecretValue(ctx context.Context, scope, name string) (string, bool)
+	CreateOrgSecret(ctx context.Context, orgID, name, kind, value string) (string, error)
+	OrgSecretValue(ctx context.Context, orgID, name string) (string, bool)
+	DeleteOrgSecretByName(ctx context.Context, orgID, name string) error
 	ListSecrets(ctx context.Context, orgID string) ([]store.Secret, error)
 	DeleteSecret(ctx context.Context, id, workspaceID string) (bool, error)
 	DeleteSecretByName(ctx context.Context, orgID, name string) error
@@ -172,14 +175,14 @@ type API struct {
 
 func New(store Store) *API { return &API{store: store} }
 
-// resolveModelCred resolves the credential a launching session must carry for model,
-// scoped to the workspace. BYOK models with no workspace key fail closed (provider.ErrMissingKey).
-func (a *API) resolveModelCred(ctx context.Context, model, scope string) (provider.ModelCredential, error) {
+// resolveModelCred resolves the credential a launching session must carry for model, scoped to
+// the TENANT (org). BYOK models with no tenant key fail closed (provider.ErrMissingKey).
+func (a *API) resolveModelCred(ctx context.Context, model, orgID string) (provider.ModelCredential, error) {
 	get := a.secretGet
 	if get == nil {
-		get = a.store.GetSecretValue
+		get = a.store.OrgSecretValue
 	}
-	return provider.Resolve(ctx, model, scope, get)
+	return provider.Resolve(ctx, model, orgID, get)
 }
 
 func (a *API) WithLauncher(l Launcher) *API   { a.launcher = l; return a }
