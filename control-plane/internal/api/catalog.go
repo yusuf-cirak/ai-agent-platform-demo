@@ -32,6 +32,32 @@ type modelGroup struct {
 	Models   []modelEntry `json:"models"`
 }
 
+// curatedModels seeds the dropdown per provider. LiteLLM's /v1/models does not expand the
+// provider/* wildcards in the current build, so this gives a useful grouped list; routing still
+// accepts ANY provider/model the tenant types/selects. Live /v1/models ids (when present) are
+// merged on top. Keep reasonably current; a missing model can still be routed directly.
+var curatedModels = map[string][]string{
+	"openai":     {"gpt-4o-mini", "gpt-4o", "o3-mini"},
+	"anthropic":  {"claude-haiku-4-5-20251001", "claude-sonnet-4-5", "claude-opus-4-1"},
+	"gemini":     {"gemini-2.5-flash", "gemini-2.5-pro", "gemini-2.0-flash"},
+	"groq":       {"llama-3.3-70b-versatile", "llama-3.1-8b-instant", "openai/gpt-oss-120b"},
+	"openrouter": {"meta-llama/llama-3.3-70b-instruct:free", "deepseek/deepseek-chat"},
+	"mistral":    {"mistral-small-latest", "mistral-large-latest"},
+	"cerebras":   {"llama-3.3-70b", "llama3.1-8b"},
+	"deepseek":   {"deepseek-chat", "deepseek-reasoner"},
+}
+
+// curatedIDs returns curated ids as full "provider/model" strings.
+func curatedIDs() []string {
+	var out []string
+	for prov, models := range curatedModels {
+		for _, m := range models {
+			out = append(out, prov+"/"+m)
+		}
+	}
+	return out
+}
+
 // providerMeta gives each provider a display label + icon; unknown providers fall back to the raw name.
 var providerMeta = map[string]struct{ Label, Icon string }{
 	"openai":     {"OpenAI", "🤖"},
@@ -114,6 +140,15 @@ func (a *API) listModels(w http.ResponseWriter, r *http.Request) {
 		_, ok := a.store.GetSecretValue(r.Context(), org, "byok:"+prov)
 		return ok
 	}
-	groups := groupModels(a.litellmModelIDs(r.Context()), hasKey)
+	// merge curated per-provider models with any live provider/model ids from LiteLLM, deduped
+	seen := map[string]bool{}
+	var ids []string
+	for _, id := range append(curatedIDs(), a.litellmModelIDs(r.Context())...) {
+		if !seen[id] {
+			seen[id] = true
+			ids = append(ids, id)
+		}
+	}
+	groups := groupModels(ids, hasKey)
 	writeJSON(w, http.StatusOK, groups)
 }

@@ -7,21 +7,21 @@ model_list:
   #     (request body / extra_body) overrides the env enumeration key (clientside auth), so a
   #     tenant's own key is used. Adding a MODEL needs no config edit; a new PROVIDER = one line.
   - model_name: "openai/*"
-    litellm_params: { model: "openai/*", api_key: os.environ/OPENAI_API_KEY, configurable_clientside_auth_params: ["api_key", "api_base"] }
+    litellm_params: { model: "openai/*", api_key: os.environ/OPENAI_API_KEY, configurable_clientside_auth_params: ["api_key"] }
   - model_name: "anthropic/*"
-    litellm_params: { model: "anthropic/*", api_key: os.environ/ANTHROPIC_API_KEY, configurable_clientside_auth_params: ["api_key", "api_base"] }
+    litellm_params: { model: "anthropic/*", api_key: os.environ/ANTHROPIC_API_KEY, configurable_clientside_auth_params: ["api_key"] }
   - model_name: "gemini/*"
-    litellm_params: { model: "gemini/*", api_key: os.environ/GEMINI_API_KEY, configurable_clientside_auth_params: ["api_key", "api_base"] }
+    litellm_params: { model: "gemini/*", api_key: os.environ/GEMINI_API_KEY, configurable_clientside_auth_params: ["api_key"] }
   - model_name: "groq/*"
-    litellm_params: { model: "groq/*", api_key: os.environ/GROQ_API_KEY, configurable_clientside_auth_params: ["api_key", "api_base"] }
+    litellm_params: { model: "groq/*", api_key: os.environ/GROQ_API_KEY, configurable_clientside_auth_params: ["api_key"] }
   - model_name: "openrouter/*"
-    litellm_params: { model: "openrouter/*", api_key: os.environ/OPENROUTER_API_KEY, configurable_clientside_auth_params: ["api_key", "api_base"] }
+    litellm_params: { model: "openrouter/*", api_key: os.environ/OPENROUTER_API_KEY, configurable_clientside_auth_params: ["api_key"] }
   - model_name: "mistral/*"
-    litellm_params: { model: "mistral/*", api_key: os.environ/MISTRAL_API_KEY, configurable_clientside_auth_params: ["api_key", "api_base"] }
+    litellm_params: { model: "mistral/*", api_key: os.environ/MISTRAL_API_KEY, configurable_clientside_auth_params: ["api_key"] }
   - model_name: "cerebras/*"
-    litellm_params: { model: "cerebras/*", api_key: os.environ/CEREBRAS_API_KEY, configurable_clientside_auth_params: ["api_key", "api_base"] }
+    litellm_params: { model: "cerebras/*", api_key: os.environ/CEREBRAS_API_KEY, configurable_clientside_auth_params: ["api_key"] }
   - model_name: "deepseek/*"
-    litellm_params: { model: "deepseek/*", api_key: os.environ/DEEPSEEK_API_KEY, configurable_clientside_auth_params: ["api_key", "api_base"] }
+    litellm_params: { model: "deepseek/*", api_key: os.environ/DEEPSEEK_API_KEY, configurable_clientside_auth_params: ["api_key"] }
 
   # --- chat models (agent `model` field picks one) ---
   - model_name: gemini                       # Google Gemini
