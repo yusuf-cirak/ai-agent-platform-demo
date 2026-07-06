@@ -256,6 +256,7 @@ func (a *API) Routes() *http.ServeMux {
 	mux.HandleFunc("GET /oauth/{provider}/connect", a.oauthConnect)
 	mux.HandleFunc("GET /oauth/{provider}/callback", a.oauthCallback)
 	mux.HandleFunc("DELETE /oauth/{provider}", a.oauthDisconnect)
+	mux.HandleFunc("GET /models", a.listModels)
 	mux.HandleFunc("GET /skills", a.listSkills)
 	mux.HandleFunc("POST /skills", a.createSkill)
 	mux.HandleFunc("DELETE /skills/{id}", a.deleteSkill)
