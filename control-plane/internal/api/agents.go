@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"aapcp/internal/auth"
+	"aapcp/internal/provider"
 	"aapcp/internal/store"
 )
 
@@ -54,13 +55,18 @@ func (b agentBody) input() store.AgentInput {
 		Color: sanitizeColor(b.Color), Icon: sanitizeIcon(b.Icon), Soul: b.Soul, GroupID: b.GroupID}
 }
 
-// allowedModels mirrors the UI's model dropdown ("" = platform default). The client is
-// untrusted, so the server re-enforces it instead of accepting any string.
-var allowedModels = map[string]bool{"": true, "gemini": true, "claude": true,
-	"gpt-4o-mini": true, "groq-llama": true, "local": true,
-	"auto": true, "cheap": true, "fast": true, "smart": true, // routing tiers (litellm groups/aliases)
-	"groq-byok": true, "gemini-byok": true, "cerebras": true,
-	"mistral": true, "openrouter": true, "pollinations": true} // BYOK free providers
+// aliasModels are bare (no-provider) ids that always route via LiteLLM config (tiers/keyless).
+var aliasModels = map[string]bool{"": true, "auto": true, "cheap": true, "fast": true, "smart": true, "local": true, "pollinations": true}
+
+// validAgentModel accepts an alias, or a provider/model whose provider the tenant has a key for.
+// The client is untrusted, so the server re-enforces this instead of accepting any string.
+func validAgentModel(model string, hasKey func(prov string) bool) bool {
+	if aliasModels[model] {
+		return true
+	}
+	prov := provider.ProviderOf(model)
+	return prov != "" && hasKey(prov)
+}
 
 // agentExists reports whether an agent id resolves (empty = platform default, allowed).
 func (a *API) agentExists(ctx context.Context, id string) bool {
@@ -82,8 +88,12 @@ func idSet[T any](xs []T, id func(T) string) map[string]bool {
 // validateAgent re-enforces every UI constraint server-side: model allowlist + that each
 // referenced id (group + knowledge/mcp/skill bindings) actually exists in the org.
 func (a *API) validateAgent(ctx context.Context, b agentBody) error {
-	if !allowedModels[b.Model] {
-		return fmt.Errorf("model %q not allowed", b.Model)
+	hasKey := func(prov string) bool {
+		_, ok := a.store.GetSecretValue(ctx, auth.OrgID(ctx), "byok:"+prov)
+		return ok
+	}
+	if !validAgentModel(b.Model, hasKey) {
+		return fmt.Errorf("model %q: unknown, or no API key for its provider — add the key on the Providers page", b.Model)
 	}
 	if b.GroupID != "" {
 		gs, err := a.store.ListGroups(ctx, auth.Scope(ctx))
