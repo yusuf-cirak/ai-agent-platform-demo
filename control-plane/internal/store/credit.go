@@ -44,12 +44,22 @@ func TokenCostUSD(model string, prompt, completion int) float64 {
 	return float64(prompt)/1e6*p[0] + float64(completion)/1e6*p[1]
 }
 
+// usageCostUSD prefers LiteLLM's real response_cost (accurate for ANY model, incl. ones not in
+// the price table); it falls back to the token price table only when response_cost is absent (0).
+func usageCostUSD(model string, prompt, completion int, responseCost float64) float64 {
+	if responseCost > 0 {
+		return responseCost
+	}
+	return TokenCostUSD(model, prompt, completion)
+}
+
 // OrgSpendUSD totals the org's LLM cost from the event store (the credit meter).
 func (s *Store) OrgSpendUSD(ctx context.Context, orgID string) (float64, error) {
 	rows, err := s.pool.Query(ctx, `
 		SELECT coalesce((SELECT payload->>'model' FROM events WHERE session_id = s.id AND type = 'PlanCreated' LIMIT 1), ''),
 		       coalesce(sum((e.payload->'usage'->>'prompt_tokens')::int) FILTER (WHERE e.type = 'StepCompleted'), 0),
-		       coalesce(sum((e.payload->'usage'->>'completion_tokens')::int) FILTER (WHERE e.type = 'StepCompleted'), 0)
+		       coalesce(sum((e.payload->'usage'->>'completion_tokens')::int) FILTER (WHERE e.type = 'StepCompleted'), 0),
+		       coalesce(sum((e.payload->'usage'->>'response_cost')::float8) FILTER (WHERE e.type = 'StepCompleted'), 0)
 		  FROM sessions s
 		  LEFT JOIN events e ON e.session_id = s.id
 		 WHERE s.org_id = $1
@@ -62,10 +72,11 @@ func (s *Store) OrgSpendUSD(ctx context.Context, orgID string) (float64, error) 
 	for rows.Next() {
 		var model string
 		var prompt, completion int
-		if err := rows.Scan(&model, &prompt, &completion); err != nil {
+		var respCost float64
+		if err := rows.Scan(&model, &prompt, &completion, &respCost); err != nil {
 			return 0, err
 		}
-		total += TokenCostUSD(model, prompt, completion)
+		total += usageCostUSD(model, prompt, completion, respCost)
 	}
 	return total, rows.Err()
 }
@@ -94,7 +105,8 @@ func (s *Store) WorkspaceSpendUSD(ctx context.Context, workspaceID string) (floa
 	rows, err := s.pool.Query(ctx, `
 		SELECT coalesce((SELECT payload->>'model' FROM events WHERE session_id = s.id AND type = 'PlanCreated' LIMIT 1), ''),
 		       coalesce(sum((e.payload->'usage'->>'prompt_tokens')::int) FILTER (WHERE e.type = 'StepCompleted'), 0),
-		       coalesce(sum((e.payload->'usage'->>'completion_tokens')::int) FILTER (WHERE e.type = 'StepCompleted'), 0)
+		       coalesce(sum((e.payload->'usage'->>'completion_tokens')::int) FILTER (WHERE e.type = 'StepCompleted'), 0),
+		       coalesce(sum((e.payload->'usage'->>'response_cost')::float8) FILTER (WHERE e.type = 'StepCompleted'), 0)
 		  FROM sessions s
 		  LEFT JOIN events e ON e.session_id = s.id
 		 WHERE s.workspace_id = $1
@@ -107,10 +119,11 @@ func (s *Store) WorkspaceSpendUSD(ctx context.Context, workspaceID string) (floa
 	for rows.Next() {
 		var model string
 		var prompt, completion int
-		if err := rows.Scan(&model, &prompt, &completion); err != nil {
+		var respCost float64
+		if err := rows.Scan(&model, &prompt, &completion, &respCost); err != nil {
 			return 0, err
 		}
-		total += TokenCostUSD(model, prompt, completion)
+		total += usageCostUSD(model, prompt, completion, respCost)
 	}
 	return total, rows.Err()
 }
