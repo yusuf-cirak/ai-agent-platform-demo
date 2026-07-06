@@ -181,6 +181,15 @@ def _stream_once(client, model, messages, tools, on_delta, extra_body=None) -> d
         if u:
             usage = {"prompt_tokens": u.prompt_tokens, "completion_tokens": u.completion_tokens,
                      "total_tokens": u.total_tokens}
+        # Best-effort: LiteLLM attaches the real per-call cost to the final chunk's
+        # _hidden_params. If present, the CP prefers it over its token price table (any model);
+        # if absent, cost falls back to the table (no regression).
+        hp = getattr(chunk, "_hidden_params", None)
+        if isinstance(hp, dict) and hp.get("response_cost"):
+            try:
+                usage["response_cost"] = float(hp["response_cost"])
+            except (TypeError, ValueError):
+                pass
         if not chunk.choices:
             continue
         d = chunk.choices[0].delta

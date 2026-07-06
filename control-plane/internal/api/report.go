@@ -55,7 +55,7 @@ func (a *API) report(w http.ResponseWriter, r *http.Request) {
 	_ = json.NewDecoder(r.Body).Decode(&body)
 
 	summary := facts
-	if llm := llmSummarize(r.Context(), facts, body.Question); llm != "" {
+	if llm := a.llmSummarize(r.Context(), facts, body.Question); llm != "" {
 		summary = llm
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"summary": summary, "facts": facts})
@@ -63,7 +63,7 @@ func (a *API) report(w http.ResponseWriter, r *http.Request) {
 
 // llmSummarize asks the LiteLLM proxy to summarize the facts, or to answer a specific
 // question grounded in them; "" if no proxy.
-func llmSummarize(ctx context.Context, facts, question string) string {
+func (a *API) llmSummarize(ctx context.Context, facts, question string) string {
 	url := os.Getenv("LITELLM_URL")
 	if url == "" {
 		return ""
@@ -76,13 +76,18 @@ func llmSummarize(ctx context.Context, facts, question string) string {
 	} else {
 		system += "Summarize the org's agent activity in 2-3 sentences."
 	}
-	reqBody, _ := json.Marshal(map[string]any{
-		"model": getenv("LLM_MODEL", "claude"),
+	opsM, opsCred := a.tenantOpsModel(ctx, auth.OrgID(ctx))
+	payload := map[string]any{
+		"model": opsM,
 		"messages": []map[string]string{
 			{"role": "system", "content": system},
 			{"role": "user", "content": user},
 		},
-	})
+	}
+	if opsCred.APIKey != "" {
+		payload["api_key"] = opsCred.APIKey
+	}
+	reqBody, _ := json.Marshal(payload)
 	req, _ := http.NewRequestWithContext(ctx, "POST", url+"/chat/completions", bytes.NewReader(reqBody))
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", "Bearer "+getenv("LITELLM_API_KEY", "sk-noauth"))

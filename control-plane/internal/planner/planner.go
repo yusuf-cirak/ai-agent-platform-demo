@@ -167,15 +167,22 @@ func stripJSONFence(s string) string {
 }
 
 // NewLiteLLMChat returns a ChatFn that POSTs to a LiteLLM proxy (mirrors GradeOutcome).
-func NewLiteLLMChat(url, model, apiKey string) ChatFn {
+// NewLiteLLMChat builds a planner chat fn. apiKey is the LiteLLM proxy bearer; providerKey (when
+// non-empty) is the tenant's BYOK provider key, sent in the body's api_key field (LiteLLM
+// clientside auth) so a BYOK ops model routes with the tenant's key.
+func NewLiteLLMChat(url, model, apiKey, providerKey string) ChatFn {
 	return func(ctx context.Context, prompt string) (string, error) {
-		body, _ := json.Marshal(map[string]any{
+		payload := map[string]any{
 			"model": model,
 			"messages": []map[string]string{
 				{"role": "system", "content": systemPrompt},
 				{"role": "user", "content": prompt},
 			},
-		})
+		}
+		if providerKey != "" {
+			payload["api_key"] = providerKey
+		}
+		body, _ := json.Marshal(payload)
 		req, _ := http.NewRequestWithContext(ctx, "POST", url+"/chat/completions", bytes.NewReader(body))
 		req.Header.Set("Content-Type", "application/json")
 		req.Header.Set("Authorization", "Bearer "+apiKey)

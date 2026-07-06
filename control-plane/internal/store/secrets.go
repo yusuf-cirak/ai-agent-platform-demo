@@ -33,6 +33,43 @@ func (s *Store) CreateSecret(ctx context.Context, orgID, name, kind, value strin
 	return id, err
 }
 
+// CreateOrgSecret stores (or replaces, by org+name) a TENANT-scoped encrypted secret
+// (workspace_id NULL). Used for tenant BYOK provider keys, shared across the org's workspaces.
+func (s *Store) CreateOrgSecret(ctx context.Context, orgID, name, kind, value string) (string, error) {
+	if kind == "" {
+		kind = "generic"
+	}
+	enc, err := Encrypt(value)
+	if err != nil {
+		return "", err
+	}
+	id := uuid.NewString()
+	err = s.pool.QueryRow(ctx, `
+		INSERT INTO secrets (id, org_id, workspace_id, name, kind, value_enc) VALUES ($1,$2,NULL,$3,$4,$5)
+		ON CONFLICT (org_id, name) WHERE workspace_id IS NULL DO UPDATE SET value_enc=$5, kind=$4, updated_at=now()
+		RETURNING id`, id, orgID, name, kind, enc).Scan(&id)
+	return id, err
+}
+
+// OrgSecretValue decrypts a tenant-scoped secret (workspace_id NULL). Server-side only.
+func (s *Store) OrgSecretValue(ctx context.Context, orgID, name string) (string, bool) {
+	var enc string
+	if err := s.pool.QueryRow(ctx, `SELECT value_enc FROM secrets WHERE org_id=$1 AND workspace_id IS NULL AND name=$2`, orgID, name).Scan(&enc); err != nil {
+		return "", false
+	}
+	v, err := Decrypt(enc)
+	if err != nil {
+		return "", false
+	}
+	return v, true
+}
+
+// DeleteOrgSecretByName removes a tenant-scoped secret by name (workspace_id NULL).
+func (s *Store) DeleteOrgSecretByName(ctx context.Context, orgID, name string) error {
+	_, err := s.pool.Exec(ctx, `DELETE FROM secrets WHERE org_id=$1 AND workspace_id IS NULL AND name=$2`, orgID, name)
+	return err
+}
+
 func (s *Store) ListSecrets(ctx context.Context, orgID string) ([]Secret, error) {
 	rows, err := s.pool.Query(ctx,
 		`SELECT id, name, kind, to_char(created_at,'YYYY-MM-DD HH24:MI'), to_char(updated_at,'YYYY-MM-DD HH24:MI')

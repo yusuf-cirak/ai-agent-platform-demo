@@ -77,7 +77,7 @@
       </div>
     </div>
     <div><label>Model (optional — empty = platform default)</label>
-      <select id="model"><option value="">(default: gemini)</option><option value="auto">auto (cheapest healthy)</option><option value="cheap">cheap (groq)</option><option value="fast">fast (groq)</option><option value="smart">smart (claude)</option><option>gemini</option><option>claude</option><option>gpt-4o-mini</option><option>groq-llama</option><option>local</option><option value="pollinations">Pollinations (free, keyless)</option><option value="groq-byok" data-provider="groq" data-label="Groq (BYOK)" disabled>Groq (BYOK) (add key)</option><option value="gemini-byok" data-provider="gemini" data-label="Gemini AI Studio (BYOK)" disabled>Gemini AI Studio (BYOK) (add key)</option><option value="cerebras" data-provider="cerebras" data-label="Cerebras (BYOK)" disabled>Cerebras (BYOK) (add key)</option><option value="mistral" data-provider="mistral" data-label="Mistral (BYOK)" disabled>Mistral (BYOK) (add key)</option><option value="openrouter" data-provider="openrouter" data-label="OpenRouter (BYOK)" disabled>OpenRouter (BYOK) (add key)</option></select>
+      <select id="model"></select>
       <div style="color:var(--mut);font-size:11px;margin-top:4px">BYOK models need a key — configure at <a href="/providers.html" style="color:var(--acc)">AI Providers</a>.</div></div>
     <div><label>System prompt</label><textarea id="prompt" placeholder="You are a helpful agent…"></textarea></div>
     <div><label>Soul (optional personality — folded in front of the prompt)</label><textarea id="soul" placeholder="You are upbeat, terse, a little sarcastic…" style="min-height:60px"></textarea></div>
@@ -139,7 +139,7 @@ async function load(){
 }
 async function select(id){
   const a=await (await fetch("/agents/"+id)).json();
-  curId=a.id; $("#id").value=a.id; $("#name").value=a.name; $("#model").value=a.model;
+  curId=a.id; $("#id").value=a.id; $("#name").value=a.name; await loadModels(a.model);
   $("#prompt").value=a.system_prompt; $("#knowledge").value=(a.knowledge||[]).join(",");
   $("#color").value=a.color||autoColor(a.name); $("#icon").value=a.icon||""; $("#soul").value=a.soul||"";
   colorDirty=true; iconDirty=true;              // existing agent -> don't auto-overwrite on name edits
@@ -149,7 +149,7 @@ async function select(id){
   load(); flash("");
 }
 function blank(){ curId=null;$("#id").value="";$("#name").value="";$("#prompt").value="";$("#knowledge").value="";
-  $("#model").value="";$("#soul").value="";$("#icon").value="";$("#color").value="#2f81f7";
+  loadModels("");$("#soul").value="";$("#icon").value="";$("#color").value="#2f81f7";
   colorDirty=false; iconDirty=false; loadGroups(""); paintAvatar();
   loadMCP([]);loadSkills([]);load(); }
 function body(){
@@ -195,17 +195,27 @@ $("#group").addEventListener("change",async()=>{
   if(r.ok){ const j=await r.json(); await loadGroups(j.id); } else $("#group").value="";
 });
 function flash(t){ $("#msg").textContent=t; if(t) setTimeout(()=>$("#msg").textContent="",1500); }
-async function applyProviderGating(){
-  let configured=new Set();
-  try{
-    const provs=await (await fetch("/providers")).json();
-    configured=new Set((provs||[]).filter(p=>p.configured).map(p=>p.name));
-  }catch(e){}
-  document.querySelectorAll("#model option[data-provider]").forEach(opt=>{
-    const ok=configured.has(opt.dataset.provider);
-    opt.disabled=!ok;
-    opt.textContent=ok?opt.dataset.label:(opt.dataset.label+" (add key)");
-  });
+// Populate the model dropdown: a fixed Platform/tiers group + provider groups from GET /models
+// (already filtered to providers this tenant has a key for). Marks `selected` and preserves an
+// already-saved model even if it isn't in the catalog (so editing an agent never loses its model).
+async function loadModels(selected){
+  const sel=$("#model"); sel.innerHTML="";
+  const mk=(val,txt,on)=>{const o=document.createElement("option");o.value=val;o.textContent=txt;if(on)o.selected=true;return o;};
+  const plat=document.createElement("optgroup"); plat.label="⚙ Platform / tiers";
+  [["","(default)"],["auto","auto (cheapest healthy)"],["cheap","cheap"],["fast","fast"],["smart","smart"],["local","local"],["pollinations","Pollinations (keyless)"]]
+    .forEach(([v,t])=>plat.appendChild(mk(v,t,v===selected)));
+  sel.appendChild(plat);
+  let matched=(selected===""||["auto","cheap","fast","smart","local","pollinations"].includes(selected));
+  let groups=[];
+  try{ groups=await (await fetch("/models",{credentials:"same-origin"})).json()||[]; }catch(e){}
+  for(const g of groups){
+    const og=document.createElement("optgroup"); og.label=(g.icon?g.icon+" ":"")+g.label;
+    for(const m of (g.models||[])){ if(m.id===selected)matched=true; og.appendChild(mk(m.id,m.name,m.id===selected)); }
+    sel.appendChild(og);
+  }
+  if(!groups.length){ const og=document.createElement("optgroup"); og.label="— add an API key on Providers to unlock models —"; sel.appendChild(og); }
+  // keep an already-saved model that isn't in the catalog (e.g. key later removed)
+  if(!matched&&selected){ const og=document.createElement("optgroup"); og.label="current"; og.appendChild(mk(selected,selected,true)); sel.appendChild(og); }
 }
 
 $("#new").onclick=blank;
@@ -227,7 +237,7 @@ $("#addmcp").onclick=async()=>{
   $("#mcpname").value="";$("#mcpurl").value="";
   loadMCP([...document.querySelectorAll("#mcp input:checked")].map(c=>c.value));
 };
-loadMCP([]); loadGroups(""); paintAvatar(); load(); applyProviderGating();
+loadMCP([]); loadGroups(""); paintAvatar(); load(); loadModels("");
 </script>
 </body>
 </html>

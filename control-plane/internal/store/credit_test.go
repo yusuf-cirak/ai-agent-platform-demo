@@ -22,3 +22,14 @@ func TestTokenCostUSD(t *testing.T) {
 		t.Errorf("unknown default: want 4.0, got %v", got)
 	}
 }
+
+func TestUsageCostUSD(t *testing.T) {
+	// when the event carries LiteLLM's real response_cost, use it (works for ANY model name)
+	if got := usageCostUSD("deepseek/deepseek-chat", 1000, 500, 0.0123); got != 0.0123 {
+		t.Fatalf("should use response_cost, got %v", got)
+	}
+	// no response_cost -> fall back to the token price table
+	if got := usageCostUSD("gpt-4o-mini", 1_000_000, 0, 0); got != 0.15 {
+		t.Fatalf("no response_cost -> TokenCostUSD, want 0.15, got %v", got)
+	}
+}

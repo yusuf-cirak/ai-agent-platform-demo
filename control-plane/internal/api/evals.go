@@ -111,14 +111,19 @@ func (a *API) judge(ctx context.Context, task, rubric, answer string) (int, stri
 	if url == "" || answer == "" {
 		return 0, "", false
 	}
-	reqBody, _ := json.Marshal(map[string]any{
-		"model": getenv("LLM_MODEL", "claude"),
+	model, opsCred := a.tenantOpsModel(ctx, auth.OrgID(ctx))
+	payload := map[string]any{
+		"model": model,
 		"messages": []map[string]string{
 			{"role": "system", "content": "You are a strict evaluator. Score the ANSWER from 0 to 100 " +
 				"against the RUBRIC and TASK. Reply ONLY as JSON: {\"score\": <0-100>, \"verdict\": \"<one line>\"}."},
 			{"role": "user", "content": "TASK: " + task + "\nRUBRIC: " + rubric + "\nANSWER: " + answer},
 		},
-	})
+	}
+	if opsCred.APIKey != "" {
+		payload["api_key"] = opsCred.APIKey
+	}
+	reqBody, _ := json.Marshal(payload)
 	req, _ := http.NewRequestWithContext(ctx, "POST", url+"/chat/completions", bytes.NewReader(reqBody))
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", "Bearer "+getenv("LITELLM_API_KEY", "sk-noauth"))

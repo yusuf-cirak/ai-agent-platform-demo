@@ -39,7 +39,7 @@ type Store interface {
 	GetSystemLimits(ctx context.Context) (store.SystemLimits, error)
 	RunningLoopIDs(ctx context.Context) ([]string, error)
 	GetAgent(ctx context.Context, id string) (*store.Agent, error)
-	GetSecretValue(ctx context.Context, scope, name string) (string, bool)
+	OrgSecretValue(ctx context.Context, orgID, name string) (string, bool)
 }
 
 type Scheduler struct {
@@ -111,9 +111,9 @@ func (sc *Scheduler) advance(ctx context.Context, workID string) {
 				_ = sc.store.SetTaskStatus(ctx, t.ID, "failed")
 				continue
 			}
-			scope, model = ag.WorkspaceID, ag.Model
+			scope, model = ag.OrgID, ag.Model // BYOK keys are tenant(org)-scoped
 		}
-		cred, err := provider.Resolve(ctx, model, scope, sc.store.GetSecretValue)
+		cred, err := provider.Resolve(ctx, model, scope, sc.store.OrgSecretValue)
 		if err != nil { // BYOK model with no workspace key -> fail closed, no keyless run
 			log.Printf("scheduler %s: %v", t.ID, err)
 			_ = sc.store.SetTaskStatus(ctx, t.ID, "failed")

@@ -326,6 +326,9 @@ ALTER TABLE oauth_connections  ADD COLUMN IF NOT EXISTS workspace_id UUID REFERE
 ALTER TABLE knowledge_bases    ADD COLUMN IF NOT EXISTS workspace_id UUID REFERENCES workspaces(id);
 ALTER TABLE loops              ADD COLUMN IF NOT EXISTS workspace_id UUID REFERENCES workspaces(id);
 ALTER TABLE org_settings       ADD COLUMN IF NOT EXISTS workspace_id UUID REFERENCES workspaces(id);
+ALTER TABLE org_settings       ADD COLUMN IF NOT EXISTS ops_model    TEXT NOT NULL DEFAULT ''; -- tenant default model for planner/grader/eval ('' = platform default)
+-- tenant-scoped secrets (workspace_id NULL): unique per (org, name), e.g. BYOK provider keys shared across the org
+CREATE UNIQUE INDEX IF NOT EXISTS secrets_org_name_uq ON secrets(org_id, name) WHERE workspace_id IS NULL;
 ALTER TABLE permission_rules   ADD COLUMN IF NOT EXISTS workspace_id UUID REFERENCES workspaces(id);
 ALTER TABLE feedback           ADD COLUMN IF NOT EXISTS workspace_id UUID;
 ALTER TABLE eval_cases         ADD COLUMN IF NOT EXISTS workspace_id UUID REFERENCES workspaces(id);

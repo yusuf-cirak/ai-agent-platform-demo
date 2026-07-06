@@ -96,6 +96,9 @@ type Store interface {
 	MCPAuth(ctx context.Context, id string) (headers, env map[string]string, err error)
 	CreateSecret(ctx context.Context, orgID, name, kind, value string) (string, error)
 	GetSecretValue(ctx context.Context, scope, name string) (string, bool)
+	CreateOrgSecret(ctx context.Context, orgID, name, kind, value string) (string, error)
+	OrgSecretValue(ctx context.Context, orgID, name string) (string, bool)
+	DeleteOrgSecretByName(ctx context.Context, orgID, name string) error
 	ListSecrets(ctx context.Context, orgID string) ([]store.Secret, error)
 	DeleteSecret(ctx context.Context, id, workspaceID string) (bool, error)
 	DeleteSecretByName(ctx context.Context, orgID, name string) error
@@ -126,7 +129,7 @@ type Store interface {
 	RollbackTask(ctx context.Context, workID, taskID string) (resetIDs, cancelledSessions []string, err error)
 	// governance
 	GetSettings(ctx context.Context, orgID string) (store.Settings, error)
-	SetSettings(ctx context.Context, orgID string, budget float64, gateAll bool, mode, loopPrompt string, maxWorkers, maxLoops int) error
+	SetSettings(ctx context.Context, orgID string, budget float64, gateAll bool, mode, loopPrompt string, maxWorkers, maxLoops int, opsModel string) error
 	GetSystemLimits(ctx context.Context) (store.SystemLimits, error)
 	SetSystemLimits(ctx context.Context, maxWorkers, maxLoops int) error
 	OrgActiveSessions(ctx context.Context, orgID string) (int, error)
@@ -172,14 +175,14 @@ type API struct {
 
 func New(store Store) *API { return &API{store: store} }
 
-// resolveModelCred resolves the credential a launching session must carry for model,
-// scoped to the workspace. BYOK models with no workspace key fail closed (provider.ErrMissingKey).
-func (a *API) resolveModelCred(ctx context.Context, model, scope string) (provider.ModelCredential, error) {
+// resolveModelCred resolves the credential a launching session must carry for model, scoped to
+// the TENANT (org). BYOK models with no tenant key fail closed (provider.ErrMissingKey).
+func (a *API) resolveModelCred(ctx context.Context, model, orgID string) (provider.ModelCredential, error) {
 	get := a.secretGet
 	if get == nil {
-		get = a.store.GetSecretValue
+		get = a.store.OrgSecretValue
 	}
-	return provider.Resolve(ctx, model, scope, get)
+	return provider.Resolve(ctx, model, orgID, get)
 }
 
 func (a *API) WithLauncher(l Launcher) *API   { a.launcher = l; return a }
@@ -256,6 +259,7 @@ func (a *API) Routes() *http.ServeMux {
 	mux.HandleFunc("GET /oauth/{provider}/connect", a.oauthConnect)
 	mux.HandleFunc("GET /oauth/{provider}/callback", a.oauthCallback)
 	mux.HandleFunc("DELETE /oauth/{provider}", a.oauthDisconnect)
+	mux.HandleFunc("GET /models", a.listModels)
 	mux.HandleFunc("GET /skills", a.listSkills)
 	mux.HandleFunc("POST /skills", a.createSkill)
 	mux.HandleFunc("DELETE /skills/{id}", a.deleteSkill)
@@ -363,7 +367,7 @@ func (a *API) launchSession(ctx context.Context, workID, task, agentID string, c
 		}
 		model = ag.Model
 	}
-	cred, err := a.resolveModelCred(ctx, model, auth.Scope(ctx))
+	cred, err := a.resolveModelCred(ctx, model, auth.OrgID(ctx))
 	if err != nil {
 		return "", err // fail closed: BYOK model with no workspace key
 	}

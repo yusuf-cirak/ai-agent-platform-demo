@@ -180,15 +180,12 @@ func (a *API) planWork(w http.ResponseWriter, r *http.Request) {
 				"error": "planner unavailable", "detail": "LITELLM_URL not configured"})
 			return
 		}
-		model := os.Getenv("PLANNER_MODEL")
-		if model == "" {
-			model = "auto"
-		}
+		model, opsCred := a.tenantOpsModel(ctx, auth.OrgID(ctx))
 		key := os.Getenv("LITELLM_API_KEY")
 		if key == "" {
 			key = "sk-noauth"
 		}
-		chat = planner.NewLiteLLMChat(url, model, key)
+		chat = planner.NewLiteLLMChat(url, model, key, opsCred.APIKey)
 	}
 
 	loop, err := a.store.GetLoop(ctx, workID)

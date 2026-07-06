@@ -41,6 +41,7 @@ func (a *API) setGovernance(w http.ResponseWriter, r *http.Request) {
 		LoopPrompt     string  `json:"loop_prompt"`
 		MaxWorkers     int     `json:"max_workers"`
 		MaxLoops       int     `json:"max_loops"`
+		OpsModel       string  `json:"ops_model"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&b); err != nil {
 		http.Error(w, "bad body", http.StatusBadRequest)
@@ -64,7 +65,7 @@ func (a *API) setGovernance(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "max_workers/max_loops must be >= 0", http.StatusBadRequest)
 		return
 	}
-	if err := a.store.SetSettings(r.Context(), auth.OrgID(r.Context()), b.BudgetUSD, b.GateAll, b.PermissionMode, b.LoopPrompt, b.MaxWorkers, b.MaxLoops); err != nil {
+	if err := a.store.SetSettings(r.Context(), auth.OrgID(r.Context()), b.BudgetUSD, b.GateAll, b.PermissionMode, b.LoopPrompt, b.MaxWorkers, b.MaxLoops, b.OpsModel); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
