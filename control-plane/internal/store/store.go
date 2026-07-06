@@ -111,11 +111,16 @@ func New(ctx context.Context, dsn string) (*Store, error) {
 		pool.Close()
 		return nil, fmt.Errorf("seed workspace: %w", err)
 	}
+	// Backfill workspace_id on pre-existing single-tenant rows, scoped to the DEFAULT org so a
+	// re-run never touches (and collides with) other tenants' rows. org_settings is intentionally
+	// EXCLUDED: its workspace_id is an optional workspace-level override — org-level settings
+	// legitimately keep workspace_id NULL (GetSettings reads by org_id), and a blanket backfill
+	// would force every tenant's org_settings to the default workspace, violating org_settings_ws_uq.
 	for _, t := range []string{"agents", "agent_groups", "skills", "tools", "mcp_servers",
 		"secrets", "secret_access", "oauth_connections", "knowledge_bases", "loops",
-		"org_settings", "permission_rules", "feedback", "eval_cases", "triggers", "sessions", "memory"} {
+		"permission_rules", "feedback", "eval_cases", "triggers", "sessions", "memory"} {
 		if _, err := pool.Exec(ctx,
-			fmt.Sprintf(`UPDATE %s SET workspace_id=$1 WHERE workspace_id IS NULL`, t), DefaultWorkspaceID); err != nil {
+			fmt.Sprintf(`UPDATE %s SET workspace_id=$1 WHERE workspace_id IS NULL AND org_id=$2`, t), DefaultWorkspaceID, DefaultOrgID); err != nil {
 			pool.Close()
 			return nil, fmt.Errorf("backfill %s.workspace_id: %w", t, err)
 		}
