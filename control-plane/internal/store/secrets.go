@@ -44,9 +44,13 @@ func (s *Store) CreateOrgSecret(ctx context.Context, orgID, name, kind, value st
 		return "", err
 	}
 	id := uuid.NewString()
+	// Target the base UNIQUE(org_id, name) constraint (covers ALL rows), and normalize the row to
+	// org scope (workspace_id=NULL). This upserts cleanly even over a leftover WORKSPACE-scoped
+	// row of the same (org_id, name) from the old per-workspace BYOK flow, instead of 500ing on
+	// the base constraint.
 	err = s.pool.QueryRow(ctx, `
 		INSERT INTO secrets (id, org_id, workspace_id, name, kind, value_enc) VALUES ($1,$2,NULL,$3,$4,$5)
-		ON CONFLICT (org_id, name) WHERE workspace_id IS NULL DO UPDATE SET value_enc=$5, kind=$4, updated_at=now()
+		ON CONFLICT (org_id, name) DO UPDATE SET workspace_id=NULL, value_enc=$5, kind=$4, updated_at=now()
 		RETURNING id`, id, orgID, name, kind, enc).Scan(&id)
 	return id, err
 }
