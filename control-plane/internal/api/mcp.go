@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"strings"
 
 	"aapcp/internal/auth"
 )
@@ -40,7 +41,23 @@ func (a *API) createMCP(w http.ResponseWriter, r *http.Request) {
 	}
 	name, u2, transport := b.Name, b.URL, b.Transport
 	headers, command, args, env := b.Headers, b.Command, b.Args, b.Env
-	if b.CatalogKey != "" { // resolve a catalog integration into url/command + headers/env
+	if strings.HasPrefix(b.CatalogKey, "app:") { // declarative app connector from the manifest catalog
+		slug := strings.TrimPrefix(b.CatalogKey, "app:")
+		m := appManifestBySlug(slug)
+		if m == nil {
+			http.Error(w, "unknown app connector", http.StatusBadRequest)
+			return
+		}
+		name, transport = slug, "app"
+		args = b.Args // enabled action names ([] = all)
+		headers = map[string]string{}
+		switch m.Auth.Kind { // build the auth mapping — resolved+audited at GetAgent like any header
+		case "oauth2":
+			headers["access_token"] = "{{oauth:" + m.Auth.Provider + "}}"
+		case "secret":
+			headers["access_token"] = "{{secret:byok:" + slug + "}}"
+		}
+	} else if b.CatalogKey != "" { // resolve a catalog integration into url/command + headers/env
 		e, ok := catalogEntry(b.CatalogKey)
 		if !ok {
 			http.Error(w, "unknown catalog_key", http.StatusBadRequest)

@@ -103,8 +103,15 @@ func subst(tmpl string, params map[string]string) string {
 // from the official MCP registry (fetched + cached), falling back to just the curated list
 // when the registry is unreachable.
 func (a *API) mcpCatalogHandler(w http.ResponseWriter, r *http.Request) {
-	out := mcpCatalog
-	if r.URL.Query().Get("source") == "registry" {
+	src := r.URL.Query().Get("source")
+	var out []CatalogEntry
+	if src == "" || src == "app" {
+		out = append(out, appCatalogEntries()...) // first-party declarative app connectors
+	}
+	if src == "" || src == "mcp" {
+		out = append(out, mcpCatalog...)
+	}
+	if src == "registry" {
 		out = append(out, registryCatalog(r.Context())...)
 	}
 	writeJSON(w, http.StatusOK, out)
