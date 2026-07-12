@@ -56,6 +56,18 @@ func (a *API) createMCP(w http.ResponseWriter, r *http.Request) {
 			headers["access_token"] = "{{oauth:" + m.Auth.Provider + "}}"
 		case "secret":
 			headers["access_token"] = "{{secret:byok:" + slug + "}}"
+			// one-flow connect: if the user pasted the key, store it as the tenant secret the
+			// header references (admin-gated below); else they can add it later on the Secrets page.
+			if key := b.Params["api_key"]; key != "" {
+				if !auth.AtLeast(auth.Role(r.Context()), "admin") {
+					http.Error(w, "admin required to store a connector key", http.StatusForbidden)
+					return
+				}
+				if _, err := a.store.CreateOrgSecret(r.Context(), auth.OrgID(r.Context()), "byok:"+slug, "byok", key); err != nil {
+					http.Error(w, "store key: "+err.Error(), http.StatusInternalServerError)
+					return
+				}
+			}
 		}
 	} else if b.CatalogKey != "" { // resolve a catalog integration into url/command + headers/env
 		e, ok := catalogEntry(b.CatalogKey)

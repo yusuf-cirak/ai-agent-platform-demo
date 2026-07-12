@@ -105,11 +105,20 @@ func appCatalogEntries() []CatalogEntry {
 		if len(names) > 0 {
 			desc = m.Category + " · actions: " + strings.Join(names, ", ")
 		}
+		var params []CatalogParam
+		switch m.Auth.Kind {
+		case "secret":
+			params = []CatalogParam{{Key: "api_key", Label: m.Name + " API key", Placeholder: "paste your key", Secret: true}}
+			desc += " · needs an API key"
+		case "oauth2":
+			desc += " · connect via OAuth"
+		}
 		out = append(out, CatalogEntry{
 			Key:         "app:" + m.Slug,
 			Name:        m.Name,
 			Icon:        m.Icon,
 			Transport:   "app",
+			Params:      params,
 			Description: desc,
 		})
 	}
