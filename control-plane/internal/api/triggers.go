@@ -85,6 +85,20 @@ func (a *API) createTrigger(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "connector_id, slug, trigger_name required", http.StatusBadRequest)
 			return
 		}
+		// IDOR guard: the connector must belong to the caller's workspace (never trust a body id).
+		owned := false
+		if servers, err := a.store.ListMCPServers(r.Context(), auth.Scope(r.Context())); err == nil {
+			for _, s := range servers {
+				if s.ID == b.ConnectorID {
+					owned = true
+					break
+				}
+			}
+		}
+		if !owned {
+			http.Error(w, "connector not found", http.StatusNotFound)
+			return
+		}
 		cfg := connTriggerConfig{ConnectorID: b.ConnectorID, Slug: b.Slug, TriggerName: b.TriggerName,
 			OrgID: auth.OrgID(r.Context()), Params: b.Params, Task: b.TaskTemplate}
 		cj, _ := json.Marshal(cfg)
