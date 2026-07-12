@@ -1,0 +1,55 @@
+{
+  "slug": "slack",
+  "name": "Slack",
+  "category": "communication",
+  "icon": "💬",
+  "base_url": "https://slack.com/api",
+  "auth": { "kind": "oauth2", "provider": "slack" },
+  "actions": [
+    {
+      "name": "send_message",
+      "description": "Post a message to a Slack channel.",
+      "params": {
+        "channel": { "type": "string", "required": true, "description": "Channel id or name (e.g. C012AB3CD or #general)" },
+        "text": { "type": "string", "required": true, "description": "Message text" }
+      },
+      "http": {
+        "method": "POST",
+        "path": "/chat.postMessage",
+        "headers": { "Authorization": "Bearer {{auth.access_token}}", "Content-Type": "application/json; charset=utf-8" },
+        "body": { "channel": "{{channel}}", "text": "{{text}}" }
+      },
+      "returns": { "path": "$" },
+      "write": true
+    },
+    {
+      "name": "list_channels",
+      "description": "List public channels in the workspace.",
+      "params": {
+        "limit": { "type": "number", "description": "Max channels to return (default 100)" }
+      },
+      "http": {
+        "method": "GET",
+        "path": "/conversations.list",
+        "headers": { "Authorization": "Bearer {{auth.access_token}}" },
+        "query": { "limit": "{{limit}}", "types": "public_channel" }
+      },
+      "returns": { "path": "$.channels" }
+    }
+  ],
+  "triggers": [
+    {
+      "name": "new_message",
+      "type": "polling",
+      "params": { "channel": { "type": "string", "required": true } },
+      "http": {
+        "method": "GET",
+        "path": "/conversations.history",
+        "headers": { "Authorization": "Bearer {{auth.access_token}}" },
+        "query": { "channel": "{{channel}}" }
+      },
+      "items": "$.messages",
+      "dedupe": { "by": "ts" }
+    }
+  ]
+}
