@@ -246,6 +246,11 @@ func (a *API) Routes() *http.ServeMux {
 	mux.HandleFunc("GET /mcp", a.listMCP)
 	mux.HandleFunc("POST /mcp", a.createMCP)
 	mux.HandleFunc("GET /mcp/catalog", a.mcpCatalogHandler)
+	// Connectors = the user-facing name for the integration layer (MCP transports + declarative
+	// app connectors). Same handlers; /mcp* kept as a back-compat alias.
+	mux.HandleFunc("GET /connectors", a.listMCP)
+	mux.HandleFunc("POST /connectors", a.createMCP)
+	mux.HandleFunc("GET /connectors/catalog", a.mcpCatalogHandler)
 	mux.HandleFunc("GET /secrets", a.listSecrets)
 	mux.HandleFunc("POST /secrets", a.createSecret)
 	mux.HandleFunc("GET /secrets/access", a.secretAccessLog)
