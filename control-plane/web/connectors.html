@@ -74,7 +74,17 @@ async function load(){
   $("#connected").innerHTML=(conn||[]).map(m=>
     `<div class="conn"><b>${esc(m.name)}</b><span class="badge">${esc(m.transport)}</span>`+
     (m.has_auth?'<span class="lock">🔒 authed</span>':'<span class="badge">no auth</span>')+
-    `<span class="badge">${esc(m.transport==="stdio"?(m.command+" "+(m.args||[]).join(" ")):m.url)}</span></div>`).join("")||'<div style="color:var(--mut)">none yet</div>';
+    `<span class="badge">${esc(m.transport==="stdio"?(m.command+" "+(m.args||[]).join(" ")):(m.url||""))}</span>`+
+    `<button class="testbtn" data-id="${esc(m.id)}" style="margin-left:8px;font-size:11px;padding:2px 8px;background:#21262d;color:var(--acc);border:1px solid #30363d;border-radius:6px;cursor:pointer">Test</button>`+
+    `<span class="health" id="h-${esc(m.id)}" style="margin-left:6px;font-size:11px"></span></div>`).join("")||'<div style="color:var(--mut)">none yet</div>';
+  document.querySelectorAll(".testbtn").forEach(b=>b.onclick=async()=>{
+    const id=b.dataset.id, h=document.getElementById("h-"+id);
+    h.textContent="⏳"; h.style.color="var(--mut)";
+    try{
+      const r=await (await fetch("/connectors/"+id+"/test",{method:"POST"})).json();
+      h.textContent=(r.ok?"✓ ":"✗ ")+(r.detail||""); h.style.color=r.ok?"var(--ok)":"#f85149";
+    }catch(e){ h.textContent="✗ error"; h.style.color="#f85149"; }
+  });
 }
 
 function openDlg(key){

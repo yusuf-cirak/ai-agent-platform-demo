@@ -253,6 +253,8 @@ func (a *API) Routes() *http.ServeMux {
 	mux.HandleFunc("GET /connectors", a.listMCP)
 	mux.HandleFunc("POST /connectors", a.createMCP)
 	mux.HandleFunc("GET /connectors/catalog", a.mcpCatalogHandler)
+	mux.HandleFunc("POST /connectors/{id}/test", a.testConnector)
+	mux.HandleFunc("POST /mcp/{id}/test", a.testConnector)
 	mux.HandleFunc("GET /secrets", a.listSecrets)
 	mux.HandleFunc("POST /secrets", a.createSecret)
 	mux.HandleFunc("GET /secrets/access", a.secretAccessLog)

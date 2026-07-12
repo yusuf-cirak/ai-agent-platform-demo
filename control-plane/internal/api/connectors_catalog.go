@@ -31,6 +31,7 @@ type appManifest struct {
 		Description string `json:"description"`
 	} `json:"actions"`
 	Triggers []connectors.TriggerSpec `json:"triggers"`
+	Probe    *connectors.RecipeHTTP   `json:"probe"` // optional no-param auth-verify recipe (health check)
 }
 
 var (

@@ -139,6 +139,39 @@ func Poll(baseURL string, t TriggerSpec, auth, params map[string]any, cursor str
 	return newItems, maxCur, nil
 }
 
+// Probe runs a manifest's no-param auth-verify recipe (e.g. GitHub GET /user) with the resolved
+// auth and reports whether the credential works (status < 400). Used by connector health checks.
+func Probe(baseURL string, p RecipeHTTP, auth map[string]any) (ok bool, detail string) {
+	ctx := map[string]any{"auth": auth}
+	url := p.URL
+	if url == "" {
+		url = strings.TrimRight(baseURL, "/") + "/" + strings.TrimLeft(render(p.Path, ctx), "/")
+	}
+	if !strings.HasPrefix(url, "https://") && !strings.HasPrefix(url, "http://") {
+		return false, "no probe url"
+	}
+	method := p.Method
+	if method == "" {
+		method = "GET"
+	}
+	req, err := http.NewRequest(method, url, nil)
+	if err != nil {
+		return false, err.Error()
+	}
+	for k, v := range p.Headers {
+		req.Header.Set(k, render(v, ctx))
+	}
+	resp, err := (&http.Client{Timeout: 15 * time.Second}).Do(req)
+	if err != nil {
+		return false, err.Error()
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode < 400 {
+		return true, fmt.Sprintf("ok (%d)", resp.StatusCode)
+	}
+	return false, fmt.Sprintf("auth failed (HTTP %d)", resp.StatusCode)
+}
+
 // DefaultHTTP is a guarded-ish HTTP getter for production use (callers should pass an egress-checked
 // variant). Kept minimal; the cron wires the real one.
 func DefaultHTTP(method, url string, headers map[string]string) ([]byte, error) {
