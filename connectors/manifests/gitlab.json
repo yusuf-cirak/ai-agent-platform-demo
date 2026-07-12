@@ -1,0 +1,73 @@
+{
+  "slug": "gitlab",
+  "name": "GitLab",
+  "category": "developer-tools",
+  "icon": "🦊",
+  "base_url": "https://gitlab.com/api/v4",
+  "auth": { "kind": "secret" },
+  "actions": [
+    {
+      "name": "create_issue",
+      "description": "Create an issue in a project.",
+      "params": {
+        "project_id": { "type": "string", "required": true, "description": "Project id or URL-encoded path" },
+        "title": { "type": "string", "required": true },
+        "description": { "type": "string" }
+      },
+      "http": {
+        "method": "POST",
+        "path": "/projects/{{project_id}}/issues",
+        "headers": { "PRIVATE-TOKEN": "{{auth.access_token}}", "Content-Type": "application/json" },
+        "body": { "title": "{{title}}", "description": "{{description}}" }
+      },
+      "returns": { "path": "$" },
+      "write": true
+    },
+    {
+      "name": "get_issue",
+      "description": "Get an issue by its internal id (iid).",
+      "params": {
+        "project_id": { "type": "string", "required": true },
+        "issue_iid": { "type": "number", "required": true }
+      },
+      "http": {
+        "method": "GET",
+        "path": "/projects/{{project_id}}/issues/{{issue_iid}}",
+        "headers": { "PRIVATE-TOKEN": "{{auth.access_token}}" }
+      },
+      "returns": { "path": "$" }
+    },
+    {
+      "name": "list_issues",
+      "description": "List issues in a project.",
+      "params": {
+        "project_id": { "type": "string", "required": true }
+      },
+      "http": {
+        "method": "GET",
+        "path": "/projects/{{project_id}}/issues",
+        "headers": { "PRIVATE-TOKEN": "{{auth.access_token}}" }
+      },
+      "returns": { "path": "$" }
+    },
+    {
+      "name": "create_merge_request",
+      "description": "Create a merge request.",
+      "params": {
+        "project_id": { "type": "string", "required": true },
+        "source_branch": { "type": "string", "required": true },
+        "target_branch": { "type": "string", "required": true },
+        "title": { "type": "string", "required": true }
+      },
+      "http": {
+        "method": "POST",
+        "path": "/projects/{{project_id}}/merge_requests",
+        "headers": { "PRIVATE-TOKEN": "{{auth.access_token}}", "Content-Type": "application/json" },
+        "body": { "source_branch": "{{source_branch}}", "target_branch": "{{target_branch}}", "title": "{{title}}" }
+      },
+      "returns": { "path": "$" },
+      "write": true
+    }
+  ],
+  "probe": { "method": "GET", "path": "/user", "headers": { "PRIVATE-TOKEN": "{{auth.access_token}}" } }
+}

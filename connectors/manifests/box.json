@@ -1,0 +1,67 @@
+{
+  "slug": "box",
+  "name": "Box",
+  "category": "storage",
+  "icon": "🗃️",
+  "base_url": "https://api.box.com/2.0",
+  "auth": { "kind": "oauth2", "provider": "box" },
+  "actions": [
+    {
+      "name": "list_folder_items",
+      "description": "List items in a folder.",
+      "params": {
+        "folder_id": { "type": "string", "required": true, "description": "Use '0' for the root folder" }
+      },
+      "http": {
+        "method": "GET",
+        "path": "/folders/{{folder_id}}/items",
+        "headers": { "Authorization": "Bearer {{auth.access_token}}" }
+      },
+      "returns": { "path": "$.entries" }
+    },
+    {
+      "name": "create_folder",
+      "description": "Create a folder.",
+      "params": {
+        "name": { "type": "string", "required": true },
+        "parent_id": { "type": "string", "required": true, "description": "Parent folder id ('0' for root)" }
+      },
+      "http": {
+        "method": "POST",
+        "path": "/folders",
+        "headers": { "Authorization": "Bearer {{auth.access_token}}", "Content-Type": "application/json" },
+        "body": { "name": "{{name}}", "parent": { "id": "{{parent_id}}" } }
+      },
+      "returns": { "path": "$" },
+      "write": true
+    },
+    {
+      "name": "search",
+      "description": "Search files and folders.",
+      "params": {
+        "query": { "type": "string", "required": true }
+      },
+      "http": {
+        "method": "GET",
+        "path": "/search",
+        "headers": { "Authorization": "Bearer {{auth.access_token}}" },
+        "query": { "query": "{{query}}" }
+      },
+      "returns": { "path": "$.entries" }
+    },
+    {
+      "name": "get_file_info",
+      "description": "Get metadata for a file.",
+      "params": {
+        "file_id": { "type": "string", "required": true }
+      },
+      "http": {
+        "method": "GET",
+        "path": "/files/{{file_id}}",
+        "headers": { "Authorization": "Bearer {{auth.access_token}}" }
+      },
+      "returns": { "path": "$" }
+    }
+  ],
+  "probe": { "method": "GET", "path": "/users/me", "headers": { "Authorization": "Bearer {{auth.access_token}}" } }
+}

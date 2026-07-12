@@ -1,0 +1,72 @@
+{
+  "slug": "google_calendar",
+  "name": "Google Calendar",
+  "category": "productivity",
+  "icon": "📆",
+  "base_url": "https://www.googleapis.com/calendar/v3",
+  "auth": { "kind": "oauth2", "provider": "google" },
+  "actions": [
+    {
+      "name": "create_event",
+      "description": "Create an event on a calendar.",
+      "params": {
+        "calendar_id": { "type": "string", "description": "Calendar id (default 'primary')" },
+        "summary": { "type": "string", "required": true },
+        "start_time": { "type": "string", "required": true, "description": "ISO 8601 date-time" },
+        "end_time": { "type": "string", "required": true, "description": "ISO 8601 date-time" },
+        "description": { "type": "string" }
+      },
+      "http": {
+        "method": "POST",
+        "path": "/calendars/{{calendar_id}}/events",
+        "headers": { "Authorization": "Bearer {{auth.access_token}}", "Content-Type": "application/json" },
+        "body": { "summary": "{{summary}}", "description": "{{description}}", "start": { "dateTime": "{{start_time}}" }, "end": { "dateTime": "{{end_time}}" } }
+      },
+      "returns": { "path": "$" },
+      "write": true
+    },
+    {
+      "name": "list_events",
+      "description": "List upcoming events on a calendar.",
+      "params": {
+        "calendar_id": { "type": "string", "description": "Calendar id (default 'primary')" }
+      },
+      "http": {
+        "method": "GET",
+        "path": "/calendars/{{calendar_id}}/events",
+        "headers": { "Authorization": "Bearer {{auth.access_token}}" }
+      },
+      "returns": { "path": "$.items" }
+    },
+    {
+      "name": "get_event",
+      "description": "Get an event by id.",
+      "params": {
+        "calendar_id": { "type": "string", "description": "Calendar id (default 'primary')" },
+        "event_id": { "type": "string", "required": true }
+      },
+      "http": {
+        "method": "GET",
+        "path": "/calendars/{{calendar_id}}/events/{{event_id}}",
+        "headers": { "Authorization": "Bearer {{auth.access_token}}" }
+      },
+      "returns": { "path": "$" }
+    },
+    {
+      "name": "delete_event",
+      "description": "Delete an event.",
+      "params": {
+        "calendar_id": { "type": "string", "description": "Calendar id (default 'primary')" },
+        "event_id": { "type": "string", "required": true }
+      },
+      "http": {
+        "method": "DELETE",
+        "path": "/calendars/{{calendar_id}}/events/{{event_id}}",
+        "headers": { "Authorization": "Bearer {{auth.access_token}}" }
+      },
+      "returns": { "path": "$" },
+      "write": true
+    }
+  ],
+  "probe": { "method": "GET", "path": "/users/me/calendarList", "headers": { "Authorization": "Bearer {{auth.access_token}}" } }
+}

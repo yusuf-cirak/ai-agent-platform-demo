@@ -1,0 +1,65 @@
+{
+  "slug": "sendgrid",
+  "name": "SendGrid",
+  "category": "communication",
+  "icon": "📧",
+  "base_url": "https://api.sendgrid.com/v3",
+  "auth": { "kind": "secret" },
+  "actions": [
+    {
+      "name": "send_email",
+      "description": "Send an email.",
+      "params": {
+        "to": { "type": "string", "required": true, "description": "Recipient email" },
+        "from": { "type": "string", "required": true, "description": "Sender email" },
+        "subject": { "type": "string", "required": true },
+        "body": { "type": "string", "required": true, "description": "Plain text body" }
+      },
+      "http": {
+        "method": "POST",
+        "path": "/mail/send",
+        "headers": { "Authorization": "Bearer {{auth.access_token}}", "Content-Type": "application/json" },
+        "body": {
+          "personalizations": [ { "to": [ { "email": "{{to}}" } ] } ],
+          "from": { "email": "{{from}}" },
+          "subject": "{{subject}}",
+          "content": [ { "type": "text/plain", "value": "{{body}}" } ]
+        }
+      },
+      "returns": { "path": "$" },
+      "write": true
+    },
+    {
+      "name": "add_contact",
+      "description": "Add or update a contact in marketing contacts.",
+      "params": {
+        "email": { "type": "string", "required": true },
+        "first_name": { "type": "string" },
+        "last_name": { "type": "string" }
+      },
+      "http": {
+        "method": "PUT",
+        "path": "/marketing/contacts",
+        "headers": { "Authorization": "Bearer {{auth.access_token}}", "Content-Type": "application/json" },
+        "body": { "contacts": [ { "email": "{{email}}", "first_name": "{{first_name}}", "last_name": "{{last_name}}" } ] }
+      },
+      "returns": { "path": "$" },
+      "write": true
+    },
+    {
+      "name": "search_contacts",
+      "description": "Search marketing contacts by SGQL query.",
+      "params": {
+        "query": { "type": "string", "required": true, "description": "e.g. email LIKE 'foo%'" }
+      },
+      "http": {
+        "method": "POST",
+        "path": "/marketing/contacts/search",
+        "headers": { "Authorization": "Bearer {{auth.access_token}}", "Content-Type": "application/json" },
+        "body": { "query": "{{query}}" }
+      },
+      "returns": { "path": "$.result" }
+    }
+  ],
+  "probe": { "method": "GET", "path": "/scopes", "headers": { "Authorization": "Bearer {{auth.access_token}}" } }
+}

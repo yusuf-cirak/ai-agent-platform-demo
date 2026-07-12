@@ -1,0 +1,71 @@
+{
+  "slug": "clickup",
+  "name": "ClickUp",
+  "category": "project-management",
+  "icon": "📋",
+  "base_url": "https://api.clickup.com/api/v2",
+  "auth": { "kind": "secret" },
+  "actions": [
+    {
+      "name": "create_task",
+      "description": "Create a task in a list.",
+      "params": {
+        "list_id": { "type": "string", "required": true },
+        "name": { "type": "string", "required": true },
+        "description": { "type": "string" }
+      },
+      "http": {
+        "method": "POST",
+        "path": "/list/{{list_id}}/task",
+        "headers": { "Authorization": "{{auth.access_token}}", "Content-Type": "application/json" },
+        "body": { "name": "{{name}}", "description": "{{description}}" }
+      },
+      "returns": { "path": "$" },
+      "write": true
+    },
+    {
+      "name": "get_task",
+      "description": "Get a task by id.",
+      "params": {
+        "task_id": { "type": "string", "required": true }
+      },
+      "http": {
+        "method": "GET",
+        "path": "/task/{{task_id}}",
+        "headers": { "Authorization": "{{auth.access_token}}" }
+      },
+      "returns": { "path": "$" }
+    },
+    {
+      "name": "update_task",
+      "description": "Update a task's name, description, or status.",
+      "params": {
+        "task_id": { "type": "string", "required": true },
+        "name": { "type": "string" },
+        "status": { "type": "string" }
+      },
+      "http": {
+        "method": "PUT",
+        "path": "/task/{{task_id}}",
+        "headers": { "Authorization": "{{auth.access_token}}", "Content-Type": "application/json" },
+        "body": { "name": "{{name}}", "status": "{{status}}" }
+      },
+      "returns": { "path": "$" },
+      "write": true
+    },
+    {
+      "name": "list_tasks",
+      "description": "List tasks in a list.",
+      "params": {
+        "list_id": { "type": "string", "required": true }
+      },
+      "http": {
+        "method": "GET",
+        "path": "/list/{{list_id}}/task",
+        "headers": { "Authorization": "{{auth.access_token}}" }
+      },
+      "returns": { "path": "$.tasks" }
+    }
+  ],
+  "probe": { "method": "GET", "path": "/user", "headers": { "Authorization": "{{auth.access_token}}" } }
+}

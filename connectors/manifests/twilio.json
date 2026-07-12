@@ -1,0 +1,60 @@
+{
+  "slug": "twilio",
+  "name": "Twilio",
+  "category": "communication",
+  "icon": "📱",
+  "base_url": "https://api.twilio.com/2010-04-01",
+  "auth": { "kind": "secret" },
+  "actions": [
+    {
+      "name": "send_sms",
+      "description": "Send an SMS message.",
+      "params": {
+        "account_sid": { "type": "string", "required": true },
+        "to": { "type": "string", "required": true },
+        "from": { "type": "string", "required": true },
+        "body": { "type": "string", "required": true }
+      },
+      "http": {
+        "method": "POST",
+        "path": "/Accounts/{{account_sid}}/Messages.json",
+        "headers": { "Authorization": "Basic {{auth.access_token}}" },
+        "body": { "To": "{{to}}", "From": "{{from}}", "Body": "{{body}}" }
+      },
+      "returns": { "path": "$" },
+      "write": true
+    },
+    {
+      "name": "get_message",
+      "description": "Get an SMS/message by sid.",
+      "params": {
+        "account_sid": { "type": "string", "required": true },
+        "message_sid": { "type": "string", "required": true }
+      },
+      "http": {
+        "method": "GET",
+        "path": "/Accounts/{{account_sid}}/Messages/{{message_sid}}.json",
+        "headers": { "Authorization": "Basic {{auth.access_token}}" }
+      },
+      "returns": { "path": "$" }
+    },
+    {
+      "name": "make_call",
+      "description": "Start an outbound voice call.",
+      "params": {
+        "account_sid": { "type": "string", "required": true },
+        "to": { "type": "string", "required": true },
+        "from": { "type": "string", "required": true },
+        "url": { "type": "string", "required": true, "description": "TwiML URL for call instructions" }
+      },
+      "http": {
+        "method": "POST",
+        "path": "/Accounts/{{account_sid}}/Calls.json",
+        "headers": { "Authorization": "Basic {{auth.access_token}}" },
+        "body": { "To": "{{to}}", "From": "{{from}}", "Url": "{{url}}" }
+      },
+      "returns": { "path": "$" },
+      "write": true
+    }
+  ]
+}

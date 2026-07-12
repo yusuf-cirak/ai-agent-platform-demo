@@ -1,0 +1,55 @@
+{
+  "slug": "zoom",
+  "name": "Zoom",
+  "category": "communication",
+  "icon": "📹",
+  "base_url": "https://api.zoom.us/v2",
+  "auth": { "kind": "secret" },
+  "actions": [
+    {
+      "name": "create_meeting",
+      "description": "Create a scheduled meeting for a user.",
+      "params": {
+        "user_id": { "type": "string", "description": "User id or email (default 'me')" },
+        "topic": { "type": "string", "required": true },
+        "start_time": { "type": "string", "description": "ISO 8601, e.g. 2026-08-01T15:00:00Z" },
+        "duration": { "type": "number", "description": "Minutes" }
+      },
+      "http": {
+        "method": "POST",
+        "path": "/users/{{user_id}}/meetings",
+        "headers": { "Authorization": "Bearer {{auth.access_token}}", "Content-Type": "application/json" },
+        "body": { "topic": "{{topic}}", "start_time": "{{start_time}}", "duration": "{{duration}}", "type": 2 }
+      },
+      "returns": { "path": "$" },
+      "write": true
+    },
+    {
+      "name": "list_meetings",
+      "description": "List a user's scheduled meetings.",
+      "params": {
+        "user_id": { "type": "string", "description": "User id or email (default 'me')" }
+      },
+      "http": {
+        "method": "GET",
+        "path": "/users/{{user_id}}/meetings",
+        "headers": { "Authorization": "Bearer {{auth.access_token}}" }
+      },
+      "returns": { "path": "$.meetings" }
+    },
+    {
+      "name": "get_meeting",
+      "description": "Get a meeting by id.",
+      "params": {
+        "meeting_id": { "type": "string", "required": true }
+      },
+      "http": {
+        "method": "GET",
+        "path": "/meetings/{{meeting_id}}",
+        "headers": { "Authorization": "Bearer {{auth.access_token}}" }
+      },
+      "returns": { "path": "$" }
+    }
+  ],
+  "probe": { "method": "GET", "path": "/users/me", "headers": { "Authorization": "Bearer {{auth.access_token}}" } }
+}

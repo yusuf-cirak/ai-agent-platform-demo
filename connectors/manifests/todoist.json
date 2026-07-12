@@ -1,0 +1,56 @@
+{
+  "slug": "todoist",
+  "name": "Todoist",
+  "category": "productivity",
+  "icon": "✔️",
+  "base_url": "https://api.todoist.com/rest/v2",
+  "auth": { "kind": "secret" },
+  "actions": [
+    {
+      "name": "create_task",
+      "description": "Create a task.",
+      "params": {
+        "content": { "type": "string", "required": true },
+        "description": { "type": "string" },
+        "due_string": { "type": "string", "description": "e.g. tomorrow at 9am" }
+      },
+      "http": {
+        "method": "POST",
+        "path": "/tasks",
+        "headers": { "Authorization": "Bearer {{auth.access_token}}", "Content-Type": "application/json" },
+        "body": { "content": "{{content}}", "description": "{{description}}", "due_string": "{{due_string}}" }
+      },
+      "returns": { "path": "$" },
+      "write": true
+    },
+    {
+      "name": "list_tasks",
+      "description": "List active tasks.",
+      "params": {
+        "project_id": { "type": "string", "description": "Filter by project id" }
+      },
+      "http": {
+        "method": "GET",
+        "path": "/tasks",
+        "headers": { "Authorization": "Bearer {{auth.access_token}}" },
+        "query": { "project_id": "{{project_id}}" }
+      },
+      "returns": { "path": "$" }
+    },
+    {
+      "name": "close_task",
+      "description": "Mark a task complete.",
+      "params": {
+        "task_id": { "type": "string", "required": true }
+      },
+      "http": {
+        "method": "POST",
+        "path": "/tasks/{{task_id}}/close",
+        "headers": { "Authorization": "Bearer {{auth.access_token}}" }
+      },
+      "returns": { "path": "$" },
+      "write": true
+    }
+  ],
+  "probe": { "method": "GET", "path": "/projects", "headers": { "Authorization": "Bearer {{auth.access_token}}" } }
+}

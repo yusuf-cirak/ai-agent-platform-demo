@@ -1,0 +1,68 @@
+{
+  "slug": "pipedrive",
+  "name": "Pipedrive",
+  "category": "crm",
+  "icon": "📈",
+  "base_url": "https://api.pipedrive.com/v1",
+  "auth": { "kind": "secret" },
+  "actions": [
+    {
+      "name": "create_deal",
+      "description": "Create a deal.",
+      "params": {
+        "title": { "type": "string", "required": true },
+        "value": { "type": "number" },
+        "currency": { "type": "string" }
+      },
+      "http": {
+        "method": "POST",
+        "path": "/deals",
+        "headers": { "Authorization": "Bearer {{auth.access_token}}", "Content-Type": "application/json" },
+        "body": { "title": "{{title}}", "value": "{{value}}", "currency": "{{currency}}" }
+      },
+      "returns": { "path": "$.data" },
+      "write": true
+    },
+    {
+      "name": "get_deal",
+      "description": "Get a deal by id.",
+      "params": {
+        "deal_id": { "type": "number", "required": true }
+      },
+      "http": {
+        "method": "GET",
+        "path": "/deals/{{deal_id}}",
+        "headers": { "Authorization": "Bearer {{auth.access_token}}" }
+      },
+      "returns": { "path": "$.data" }
+    },
+    {
+      "name": "create_person",
+      "description": "Create a person (contact).",
+      "params": {
+        "name": { "type": "string", "required": true },
+        "email": { "type": "string" }
+      },
+      "http": {
+        "method": "POST",
+        "path": "/persons",
+        "headers": { "Authorization": "Bearer {{auth.access_token}}", "Content-Type": "application/json" },
+        "body": { "name": "{{name}}", "email": "{{email}}" }
+      },
+      "returns": { "path": "$.data" },
+      "write": true
+    },
+    {
+      "name": "list_deals",
+      "description": "List deals.",
+      "params": {},
+      "http": {
+        "method": "GET",
+        "path": "/deals",
+        "headers": { "Authorization": "Bearer {{auth.access_token}}" }
+      },
+      "returns": { "path": "$.data" }
+    }
+  ],
+  "probe": { "method": "GET", "path": "/users/me", "headers": { "Authorization": "Bearer {{auth.access_token}}" } }
+}

@@ -1,0 +1,71 @@
+{
+  "slug": "monday",
+  "name": "monday.com",
+  "category": "project-management",
+  "icon": "📊",
+  "base_url": "https://api.monday.com/v2",
+  "auth": { "kind": "secret" },
+  "actions": [
+    {
+      "name": "create_item",
+      "description": "Create an item on a board.",
+      "params": {
+        "board_id": { "type": "string", "required": true },
+        "item_name": { "type": "string", "required": true }
+      },
+      "http": {
+        "method": "POST",
+        "path": "",
+        "headers": { "Authorization": "{{auth.access_token}}", "Content-Type": "application/json" },
+        "body": {
+          "query": "mutation ($board: ID!, $name: String!) { create_item (board_id: $board, item_name: $name) { id } }",
+          "variables": { "board": "{{board_id}}", "name": "{{item_name}}" }
+        }
+      },
+      "returns": { "path": "$.data" },
+      "write": true
+    },
+    {
+      "name": "get_board_items",
+      "description": "List items on a board.",
+      "params": {
+        "board_id": { "type": "string", "required": true }
+      },
+      "http": {
+        "method": "POST",
+        "path": "",
+        "headers": { "Authorization": "{{auth.access_token}}", "Content-Type": "application/json" },
+        "body": {
+          "query": "query ($board: ID!) { boards (ids: [$board]) { items_page { items { id name } } } }",
+          "variables": { "board": "{{board_id}}" }
+        }
+      },
+      "returns": { "path": "$.data.boards" }
+    },
+    {
+      "name": "create_update",
+      "description": "Post an update (comment) on an item.",
+      "params": {
+        "item_id": { "type": "string", "required": true },
+        "text": { "type": "string", "required": true }
+      },
+      "http": {
+        "method": "POST",
+        "path": "",
+        "headers": { "Authorization": "{{auth.access_token}}", "Content-Type": "application/json" },
+        "body": {
+          "query": "mutation ($item: ID!, $body: String!) { create_update (item_id: $item, body: $body) { id } }",
+          "variables": { "item": "{{item_id}}", "body": "{{text}}" }
+        }
+      },
+      "returns": { "path": "$.data" },
+      "write": true
+    }
+  ],
+  "probe": {
+    "method": "POST",
+    "path": "",
+    "headers": { "Authorization": "{{auth.access_token}}", "Content-Type": "application/json" },
+    "body": { "query": "{ me { id name email } }" }
+  }
+}

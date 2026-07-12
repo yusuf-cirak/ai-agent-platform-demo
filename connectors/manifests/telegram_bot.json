@@ -1,0 +1,57 @@
+{
+  "slug": "telegram_bot",
+  "name": "Telegram Bot",
+  "category": "communication",
+  "icon": "✈️",
+  "base_url": "https://api.telegram.org",
+  "auth": { "kind": "secret" },
+  "actions": [
+    {
+      "name": "send_text_message",
+      "description": "Send a text message to a chat.",
+      "params": {
+        "chat_id": { "type": "string", "required": true, "description": "Chat id or @channelusername" },
+        "text": { "type": "string", "required": true }
+      },
+      "http": {
+        "method": "POST",
+        "path": "/bot{{auth.access_token}}/sendMessage",
+        "headers": { "Content-Type": "application/json" },
+        "body": { "chat_id": "{{chat_id}}", "text": "{{text}}" }
+      },
+      "returns": { "path": "$.result" },
+      "write": true
+    },
+    {
+      "name": "send_photo",
+      "description": "Send a photo by URL to a chat.",
+      "params": {
+        "chat_id": { "type": "string", "required": true },
+        "photo": { "type": "string", "required": true, "description": "Photo URL" },
+        "caption": { "type": "string" }
+      },
+      "http": {
+        "method": "POST",
+        "path": "/bot{{auth.access_token}}/sendPhoto",
+        "headers": { "Content-Type": "application/json" },
+        "body": { "chat_id": "{{chat_id}}", "photo": "{{photo}}", "caption": "{{caption}}" }
+      },
+      "returns": { "path": "$.result" },
+      "write": true
+    },
+    {
+      "name": "get_chat",
+      "description": "Get up-to-date information about a chat.",
+      "params": {
+        "chat_id": { "type": "string", "required": true }
+      },
+      "http": {
+        "method": "GET",
+        "path": "/bot{{auth.access_token}}/getChat",
+        "query": { "chat_id": "{{chat_id}}" }
+      },
+      "returns": { "path": "$.result" }
+    }
+  ],
+  "probe": { "method": "GET", "path": "/bot{{auth.access_token}}/getMe" }
+}

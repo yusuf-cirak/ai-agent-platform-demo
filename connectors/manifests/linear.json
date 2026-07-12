@@ -1,0 +1,53 @@
+{
+  "slug": "linear",
+  "name": "Linear",
+  "category": "developer-tools",
+  "icon": "📐",
+  "base_url": "https://api.linear.app",
+  "auth": { "kind": "secret" },
+  "actions": [
+    {
+      "name": "create_issue",
+      "description": "Create an issue on a team.",
+      "params": {
+        "team_id": { "type": "string", "required": true },
+        "title": { "type": "string", "required": true },
+        "description": { "type": "string" }
+      },
+      "http": {
+        "method": "POST",
+        "path": "/graphql",
+        "headers": { "Authorization": "{{auth.access_token}}", "Content-Type": "application/json" },
+        "body": {
+          "query": "mutation IssueCreate($input: IssueCreateInput!) { issueCreate(input: $input) { success issue { id identifier url } } }",
+          "variables": { "input": { "teamId": "{{team_id}}", "title": "{{title}}", "description": "{{description}}" } }
+        }
+      },
+      "returns": { "path": "$.data" },
+      "write": true
+    },
+    {
+      "name": "list_issues",
+      "description": "List recent issues.",
+      "params": {
+        "limit": { "type": "number", "description": "Max results (default 20)" }
+      },
+      "http": {
+        "method": "POST",
+        "path": "/graphql",
+        "headers": { "Authorization": "{{auth.access_token}}", "Content-Type": "application/json" },
+        "body": {
+          "query": "query($first: Int) { issues(first: $first) { nodes { id identifier title state { name } } } }",
+          "variables": { "first": "{{limit}}" }
+        }
+      },
+      "returns": { "path": "$.data.issues.nodes" }
+    }
+  ],
+  "probe": {
+    "method": "POST",
+    "path": "/graphql",
+    "headers": { "Authorization": "{{auth.access_token}}", "Content-Type": "application/json" },
+    "body": { "query": "{ viewer { id name email } }" }
+  }
+}

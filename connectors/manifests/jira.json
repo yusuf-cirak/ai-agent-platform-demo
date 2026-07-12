@@ -1,0 +1,74 @@
+{
+  "slug": "jira",
+  "name": "Jira",
+  "category": "project-management",
+  "icon": "🧩",
+  "base_url": "https://api.atlassian.com/ex/jira",
+  "auth": { "kind": "oauth2", "provider": "jira" },
+  "actions": [
+    {
+      "name": "create_issue",
+      "description": "Create an issue.",
+      "params": {
+        "cloud_id": { "type": "string", "required": true, "description": "Atlassian site cloud id" },
+        "project_key": { "type": "string", "required": true },
+        "summary": { "type": "string", "required": true },
+        "issue_type": { "type": "string", "required": true, "description": "e.g. Task, Bug" }
+      },
+      "http": {
+        "method": "POST",
+        "path": "/{{cloud_id}}/rest/api/3/issue",
+        "headers": { "Authorization": "Bearer {{auth.access_token}}", "Content-Type": "application/json" },
+        "body": { "fields": { "project": { "key": "{{project_key}}" }, "summary": "{{summary}}", "issuetype": { "name": "{{issue_type}}" } } }
+      },
+      "returns": { "path": "$" },
+      "write": true
+    },
+    {
+      "name": "get_issue",
+      "description": "Get an issue by key.",
+      "params": {
+        "cloud_id": { "type": "string", "required": true },
+        "issue_key": { "type": "string", "required": true }
+      },
+      "http": {
+        "method": "GET",
+        "path": "/{{cloud_id}}/rest/api/3/issue/{{issue_key}}",
+        "headers": { "Authorization": "Bearer {{auth.access_token}}" }
+      },
+      "returns": { "path": "$" }
+    },
+    {
+      "name": "add_comment",
+      "description": "Add a plain-text comment to an issue.",
+      "params": {
+        "cloud_id": { "type": "string", "required": true },
+        "issue_key": { "type": "string", "required": true },
+        "comment": { "type": "string", "required": true }
+      },
+      "http": {
+        "method": "POST",
+        "path": "/{{cloud_id}}/rest/api/3/issue/{{issue_key}}/comment",
+        "headers": { "Authorization": "Bearer {{auth.access_token}}", "Content-Type": "application/json" },
+        "body": { "body": { "type": "doc", "version": 1, "content": [ { "type": "paragraph", "content": [ { "type": "text", "text": "{{comment}}" } ] } ] } }
+      },
+      "returns": { "path": "$" },
+      "write": true
+    },
+    {
+      "name": "search_issues",
+      "description": "Search issues with a JQL query.",
+      "params": {
+        "cloud_id": { "type": "string", "required": true },
+        "jql": { "type": "string", "required": true }
+      },
+      "http": {
+        "method": "GET",
+        "path": "/{{cloud_id}}/rest/api/3/search",
+        "headers": { "Authorization": "Bearer {{auth.access_token}}" },
+        "query": { "jql": "{{jql}}" }
+      },
+      "returns": { "path": "$.issues" }
+    }
+  ]
+}

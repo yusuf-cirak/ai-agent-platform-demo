@@ -1,0 +1,73 @@
+{
+  "slug": "dropbox",
+  "name": "Dropbox",
+  "category": "storage",
+  "icon": "📦",
+  "base_url": "https://api.dropboxapi.com/2",
+  "auth": { "kind": "oauth2", "provider": "dropbox" },
+  "actions": [
+    {
+      "name": "list_folder",
+      "description": "List files and folders in a path.",
+      "params": {
+        "path": { "type": "string", "required": true, "description": "e.g. '' for root, or /Docs" }
+      },
+      "http": {
+        "method": "POST",
+        "path": "/files/list_folder",
+        "headers": { "Authorization": "Bearer {{auth.access_token}}", "Content-Type": "application/json" },
+        "body": { "path": "{{path}}" }
+      },
+      "returns": { "path": "$.entries" }
+    },
+    {
+      "name": "create_folder",
+      "description": "Create a folder.",
+      "params": {
+        "path": { "type": "string", "required": true }
+      },
+      "http": {
+        "method": "POST",
+        "path": "/files/create_folder_v2",
+        "headers": { "Authorization": "Bearer {{auth.access_token}}", "Content-Type": "application/json" },
+        "body": { "path": "{{path}}" }
+      },
+      "returns": { "path": "$" },
+      "write": true
+    },
+    {
+      "name": "search_files",
+      "description": "Search files and folders by name.",
+      "params": {
+        "query": { "type": "string", "required": true }
+      },
+      "http": {
+        "method": "POST",
+        "path": "/files/search_v2",
+        "headers": { "Authorization": "Bearer {{auth.access_token}}", "Content-Type": "application/json" },
+        "body": { "query": "{{query}}" }
+      },
+      "returns": { "path": "$.matches" }
+    },
+    {
+      "name": "delete",
+      "description": "Delete a file or folder.",
+      "params": {
+        "path": { "type": "string", "required": true }
+      },
+      "http": {
+        "method": "POST",
+        "path": "/files/delete_v2",
+        "headers": { "Authorization": "Bearer {{auth.access_token}}", "Content-Type": "application/json" },
+        "body": { "path": "{{path}}" }
+      },
+      "returns": { "path": "$" },
+      "write": true
+    }
+  ],
+  "probe": {
+    "method": "POST",
+    "path": "/users/get_current_account",
+    "headers": { "Authorization": "Bearer {{auth.access_token}}", "Content-Type": "application/json" }
+  }
+}

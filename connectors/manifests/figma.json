@@ -1,0 +1,68 @@
+{
+  "slug": "figma",
+  "name": "Figma",
+  "category": "design",
+  "icon": "🎨",
+  "base_url": "https://api.figma.com/v1",
+  "auth": { "kind": "secret" },
+  "actions": [
+    {
+      "name": "get_file",
+      "description": "Get a file's document tree.",
+      "params": {
+        "file_key": { "type": "string", "required": true }
+      },
+      "http": {
+        "method": "GET",
+        "path": "/files/{{file_key}}",
+        "headers": { "X-Figma-Token": "{{auth.access_token}}" }
+      },
+      "returns": { "path": "$" }
+    },
+    {
+      "name": "get_comments",
+      "description": "List comments on a file.",
+      "params": {
+        "file_key": { "type": "string", "required": true }
+      },
+      "http": {
+        "method": "GET",
+        "path": "/files/{{file_key}}/comments",
+        "headers": { "X-Figma-Token": "{{auth.access_token}}" }
+      },
+      "returns": { "path": "$.comments" }
+    },
+    {
+      "name": "post_comment",
+      "description": "Add a comment to a file.",
+      "params": {
+        "file_key": { "type": "string", "required": true },
+        "message": { "type": "string", "required": true }
+      },
+      "http": {
+        "method": "POST",
+        "path": "/files/{{file_key}}/comments",
+        "headers": { "X-Figma-Token": "{{auth.access_token}}", "Content-Type": "application/json" },
+        "body": { "message": "{{message}}" }
+      },
+      "returns": { "path": "$" },
+      "write": true
+    },
+    {
+      "name": "get_image_urls",
+      "description": "Render nodes to image URLs.",
+      "params": {
+        "file_key": { "type": "string", "required": true },
+        "node_ids": { "type": "string", "required": true, "description": "Comma-separated node ids" }
+      },
+      "http": {
+        "method": "GET",
+        "path": "/images/{{file_key}}",
+        "headers": { "X-Figma-Token": "{{auth.access_token}}" },
+        "query": { "ids": "{{node_ids}}" }
+      },
+      "returns": { "path": "$.images" }
+    }
+  ],
+  "probe": { "method": "GET", "path": "/me", "headers": { "X-Figma-Token": "{{auth.access_token}}" } }
+}

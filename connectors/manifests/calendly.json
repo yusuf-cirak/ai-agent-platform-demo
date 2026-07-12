@@ -1,0 +1,67 @@
+{
+  "slug": "calendly",
+  "name": "Calendly",
+  "category": "scheduling",
+  "icon": "📅",
+  "base_url": "https://api.calendly.com",
+  "auth": { "kind": "secret" },
+  "actions": [
+    {
+      "name": "get_current_user",
+      "description": "Get the authenticated user's profile.",
+      "params": {},
+      "http": {
+        "method": "GET",
+        "path": "/users/me",
+        "headers": { "Authorization": "Bearer {{auth.access_token}}" }
+      },
+      "returns": { "path": "$.resource" }
+    },
+    {
+      "name": "list_scheduled_events",
+      "description": "List scheduled events for a user.",
+      "params": {
+        "user_uri": { "type": "string", "required": true, "description": "The user's Calendly URI" }
+      },
+      "http": {
+        "method": "GET",
+        "path": "/scheduled_events",
+        "headers": { "Authorization": "Bearer {{auth.access_token}}" },
+        "query": { "user": "{{user_uri}}" }
+      },
+      "returns": { "path": "$.collection" }
+    },
+    {
+      "name": "create_scheduling_link",
+      "description": "Create a single-use scheduling link for an event type.",
+      "params": {
+        "event_type_uri": { "type": "string", "required": true }
+      },
+      "http": {
+        "method": "POST",
+        "path": "/scheduling_links",
+        "headers": { "Authorization": "Bearer {{auth.access_token}}", "Content-Type": "application/json" },
+        "body": { "max_event_count": 1, "owner": "{{event_type_uri}}", "owner_type": "EventType" }
+      },
+      "returns": { "path": "$.resource" },
+      "write": true
+    },
+    {
+      "name": "cancel_event",
+      "description": "Cancel a scheduled event.",
+      "params": {
+        "event_uuid": { "type": "string", "required": true },
+        "reason": { "type": "string" }
+      },
+      "http": {
+        "method": "POST",
+        "path": "/scheduled_events/{{event_uuid}}/cancellation",
+        "headers": { "Authorization": "Bearer {{auth.access_token}}", "Content-Type": "application/json" },
+        "body": { "reason": "{{reason}}" }
+      },
+      "returns": { "path": "$.resource" },
+      "write": true
+    }
+  ],
+  "probe": { "method": "GET", "path": "/users/me", "headers": { "Authorization": "Bearer {{auth.access_token}}" } }
+}

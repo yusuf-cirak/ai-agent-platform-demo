@@ -1,0 +1,67 @@
+{
+  "slug": "intercom",
+  "name": "Intercom",
+  "category": "support",
+  "icon": "💁",
+  "base_url": "https://api.intercom.io",
+  "auth": { "kind": "secret" },
+  "actions": [
+    {
+      "name": "create_contact",
+      "description": "Create a contact (lead or user).",
+      "params": {
+        "email": { "type": "string", "required": true },
+        "name": { "type": "string" }
+      },
+      "http": {
+        "method": "POST",
+        "path": "/contacts",
+        "headers": { "Authorization": "Bearer {{auth.access_token}}", "Content-Type": "application/json" },
+        "body": { "email": "{{email}}", "name": "{{name}}", "role": "user" }
+      },
+      "returns": { "path": "$" },
+      "write": true
+    },
+    {
+      "name": "get_contact",
+      "description": "Get a contact by id.",
+      "params": {
+        "contact_id": { "type": "string", "required": true }
+      },
+      "http": {
+        "method": "GET",
+        "path": "/contacts/{{contact_id}}",
+        "headers": { "Authorization": "Bearer {{auth.access_token}}" }
+      },
+      "returns": { "path": "$" }
+    },
+    {
+      "name": "create_conversation",
+      "description": "Start a conversation from a contact.",
+      "params": {
+        "contact_id": { "type": "string", "required": true },
+        "message": { "type": "string", "required": true }
+      },
+      "http": {
+        "method": "POST",
+        "path": "/conversations",
+        "headers": { "Authorization": "Bearer {{auth.access_token}}", "Content-Type": "application/json" },
+        "body": { "from": { "type": "user", "id": "{{contact_id}}" }, "body": "{{message}}" }
+      },
+      "returns": { "path": "$" },
+      "write": true
+    },
+    {
+      "name": "list_conversations",
+      "description": "List recent conversations.",
+      "params": {},
+      "http": {
+        "method": "GET",
+        "path": "/conversations",
+        "headers": { "Authorization": "Bearer {{auth.access_token}}" }
+      },
+      "returns": { "path": "$.conversations" }
+    }
+  ],
+  "probe": { "method": "GET", "path": "/me", "headers": { "Authorization": "Bearer {{auth.access_token}}" } }
+}

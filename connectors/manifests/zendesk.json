@@ -1,0 +1,75 @@
+{
+  "slug": "zendesk",
+  "name": "Zendesk",
+  "category": "support",
+  "icon": "🎫",
+  "base_url": "https://api.zendesk.com",
+  "auth": { "kind": "secret" },
+  "actions": [
+    {
+      "name": "create_ticket",
+      "description": "Create a support ticket.",
+      "params": {
+        "subdomain": { "type": "string", "required": true, "description": "Zendesk subdomain, e.g. mycompany (of mycompany.zendesk.com)" },
+        "subject": { "type": "string", "required": true },
+        "comment": { "type": "string", "required": true, "description": "Ticket body" }
+      },
+      "http": {
+        "method": "POST",
+        "url": "https://{{subdomain}}.zendesk.com/api/v2/tickets.json",
+        "headers": { "Authorization": "Basic {{auth.access_token}}", "Content-Type": "application/json" },
+        "body": { "ticket": { "subject": "{{subject}}", "comment": { "body": "{{comment}}" } } }
+      },
+      "returns": { "path": "$.ticket" },
+      "write": true
+    },
+    {
+      "name": "get_ticket",
+      "description": "Get a ticket by id.",
+      "params": {
+        "subdomain": { "type": "string", "required": true },
+        "ticket_id": { "type": "number", "required": true }
+      },
+      "http": {
+        "method": "GET",
+        "url": "https://{{subdomain}}.zendesk.com/api/v2/tickets/{{ticket_id}}.json",
+        "headers": { "Authorization": "Basic {{auth.access_token}}" }
+      },
+      "returns": { "path": "$.ticket" }
+    },
+    {
+      "name": "update_ticket",
+      "description": "Update a ticket's status or add a comment.",
+      "params": {
+        "subdomain": { "type": "string", "required": true },
+        "ticket_id": { "type": "number", "required": true },
+        "status": { "type": "string", "description": "new, open, pending, hold, solved, closed" }
+      },
+      "http": {
+        "method": "PUT",
+        "url": "https://{{subdomain}}.zendesk.com/api/v2/tickets/{{ticket_id}}.json",
+        "headers": { "Authorization": "Basic {{auth.access_token}}", "Content-Type": "application/json" },
+        "body": { "ticket": { "status": "{{status}}" } }
+      },
+      "returns": { "path": "$.ticket" },
+      "write": true
+    },
+    {
+      "name": "create_user",
+      "description": "Create a user (end-user or agent).",
+      "params": {
+        "subdomain": { "type": "string", "required": true },
+        "name": { "type": "string", "required": true },
+        "email": { "type": "string", "required": true }
+      },
+      "http": {
+        "method": "POST",
+        "url": "https://{{subdomain}}.zendesk.com/api/v2/users.json",
+        "headers": { "Authorization": "Basic {{auth.access_token}}", "Content-Type": "application/json" },
+        "body": { "user": { "name": "{{name}}", "email": "{{email}}" } }
+      },
+      "returns": { "path": "$.user" },
+      "write": true
+    }
+  ]
+}

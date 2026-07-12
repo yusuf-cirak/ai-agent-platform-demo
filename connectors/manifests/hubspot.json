@@ -1,0 +1,72 @@
+{
+  "slug": "hubspot",
+  "name": "HubSpot",
+  "category": "crm",
+  "icon": "🧲",
+  "base_url": "https://api.hubapi.com",
+  "auth": { "kind": "secret" },
+  "actions": [
+    {
+      "name": "create_contact",
+      "description": "Create a CRM contact.",
+      "params": {
+        "email": { "type": "string", "required": true },
+        "firstname": { "type": "string" },
+        "lastname": { "type": "string" }
+      },
+      "http": {
+        "method": "POST",
+        "path": "/crm/v3/objects/contacts",
+        "headers": { "Authorization": "Bearer {{auth.access_token}}", "Content-Type": "application/json" },
+        "body": { "properties": { "email": "{{email}}", "firstname": "{{firstname}}", "lastname": "{{lastname}}" } }
+      },
+      "returns": { "path": "$" },
+      "write": true
+    },
+    {
+      "name": "get_contact",
+      "description": "Get a contact by id.",
+      "params": {
+        "contact_id": { "type": "string", "required": true }
+      },
+      "http": {
+        "method": "GET",
+        "path": "/crm/v3/objects/contacts/{{contact_id}}",
+        "headers": { "Authorization": "Bearer {{auth.access_token}}" }
+      },
+      "returns": { "path": "$" }
+    },
+    {
+      "name": "update_contact",
+      "description": "Update a contact's properties.",
+      "params": {
+        "contact_id": { "type": "string", "required": true },
+        "properties": { "type": "object", "required": true }
+      },
+      "http": {
+        "method": "PATCH",
+        "path": "/crm/v3/objects/contacts/{{contact_id}}",
+        "headers": { "Authorization": "Bearer {{auth.access_token}}", "Content-Type": "application/json" },
+        "body": { "properties": "{{properties}}" }
+      },
+      "returns": { "path": "$" },
+      "write": true
+    },
+    {
+      "name": "search_contacts",
+      "description": "Search contacts by a property filter.",
+      "params": {
+        "property": { "type": "string", "required": true },
+        "value": { "type": "string", "required": true }
+      },
+      "http": {
+        "method": "POST",
+        "path": "/crm/v3/objects/contacts/search",
+        "headers": { "Authorization": "Bearer {{auth.access_token}}", "Content-Type": "application/json" },
+        "body": { "filterGroups": [ { "filters": [ { "propertyName": "{{property}}", "operator": "EQ", "value": "{{value}}" } ] } ] }
+      },
+      "returns": { "path": "$.results" }
+    }
+  ],
+  "probe": { "method": "GET", "path": "/account-info/v3/details", "headers": { "Authorization": "Bearer {{auth.access_token}}" } }
+}

@@ -1,0 +1,65 @@
+{
+  "slug": "pagerduty",
+  "name": "PagerDuty",
+  "category": "devops",
+  "icon": "🚨",
+  "base_url": "https://api.pagerduty.com",
+  "auth": { "kind": "secret" },
+  "actions": [
+    {
+      "name": "create_incident",
+      "description": "Create an incident on a service.",
+      "params": {
+        "title": { "type": "string", "required": true },
+        "service_id": { "type": "string", "required": true },
+        "urgency": { "type": "string", "description": "high or low" }
+      },
+      "http": {
+        "method": "POST",
+        "path": "/incidents",
+        "headers": {
+          "Authorization": "Token token={{auth.access_token}}",
+          "Content-Type": "application/json",
+          "Accept": "application/vnd.pagerduty+json;version=2"
+        },
+        "body": { "incident": { "type": "incident", "title": "{{title}}", "urgency": "{{urgency}}", "service": { "id": "{{service_id}}", "type": "service_reference" } } }
+      },
+      "returns": { "path": "$.incident" },
+      "write": true
+    },
+    {
+      "name": "list_incidents",
+      "description": "List incidents.",
+      "params": {
+        "statuses": { "type": "string", "description": "e.g. triggered,acknowledged" }
+      },
+      "http": {
+        "method": "GET",
+        "path": "/incidents",
+        "headers": { "Authorization": "Token token={{auth.access_token}}", "Accept": "application/vnd.pagerduty+json;version=2" },
+        "query": { "statuses[]": "{{statuses}}" }
+      },
+      "returns": { "path": "$.incidents" }
+    },
+    {
+      "name": "resolve_incident",
+      "description": "Resolve an incident.",
+      "params": {
+        "incident_id": { "type": "string", "required": true }
+      },
+      "http": {
+        "method": "PUT",
+        "path": "/incidents/{{incident_id}}",
+        "headers": {
+          "Authorization": "Token token={{auth.access_token}}",
+          "Content-Type": "application/json",
+          "Accept": "application/vnd.pagerduty+json;version=2"
+        },
+        "body": { "incident": { "type": "incident", "status": "resolved" } }
+      },
+      "returns": { "path": "$.incident" },
+      "write": true
+    }
+  ],
+  "probe": { "method": "GET", "path": "/users/me", "headers": { "Authorization": "Token token={{auth.access_token}}", "Accept": "application/vnd.pagerduty+json;version=2" } }
+}

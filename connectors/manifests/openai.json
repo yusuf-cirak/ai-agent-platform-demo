@@ -1,0 +1,54 @@
+{
+  "slug": "openai",
+  "name": "OpenAI",
+  "category": "ai",
+  "icon": "🤖",
+  "base_url": "https://api.openai.com/v1",
+  "auth": { "kind": "secret" },
+  "actions": [
+    {
+      "name": "create_chat_completion",
+      "description": "Generate a chat completion.",
+      "params": {
+        "model": { "type": "string", "required": true, "description": "e.g. gpt-4o-mini" },
+        "prompt": { "type": "string", "required": true }
+      },
+      "http": {
+        "method": "POST",
+        "path": "/chat/completions",
+        "headers": { "Authorization": "Bearer {{auth.access_token}}", "Content-Type": "application/json" },
+        "body": { "model": "{{model}}", "messages": [ { "role": "user", "content": "{{prompt}}" } ] }
+      },
+      "returns": { "path": "$" },
+      "write": true
+    },
+    {
+      "name": "create_embedding",
+      "description": "Create an embedding vector for input text.",
+      "params": {
+        "model": { "type": "string", "required": true, "description": "e.g. text-embedding-3-small" },
+        "input": { "type": "string", "required": true }
+      },
+      "http": {
+        "method": "POST",
+        "path": "/embeddings",
+        "headers": { "Authorization": "Bearer {{auth.access_token}}", "Content-Type": "application/json" },
+        "body": { "model": "{{model}}", "input": "{{input}}" }
+      },
+      "returns": { "path": "$" },
+      "write": true
+    },
+    {
+      "name": "list_models",
+      "description": "List available models.",
+      "params": {},
+      "http": {
+        "method": "GET",
+        "path": "/models",
+        "headers": { "Authorization": "Bearer {{auth.access_token}}" }
+      },
+      "returns": { "path": "$.data" }
+    }
+  ],
+  "probe": { "method": "GET", "path": "/models", "headers": { "Authorization": "Bearer {{auth.access_token}}" } }
+}

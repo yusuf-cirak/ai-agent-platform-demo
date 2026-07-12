@@ -1,0 +1,75 @@
+{
+  "slug": "google_sheets",
+  "name": "Google Sheets",
+  "category": "productivity",
+  "icon": "📗",
+  "base_url": "https://sheets.googleapis.com/v4/spreadsheets",
+  "auth": { "kind": "oauth2", "provider": "google" },
+  "actions": [
+    {
+      "name": "create_spreadsheet",
+      "description": "Create a new spreadsheet.",
+      "params": {
+        "title": { "type": "string", "required": true }
+      },
+      "http": {
+        "method": "POST",
+        "path": "",
+        "headers": { "Authorization": "Bearer {{auth.access_token}}", "Content-Type": "application/json" },
+        "body": { "properties": { "title": "{{title}}" } }
+      },
+      "returns": { "path": "$" },
+      "write": true
+    },
+    {
+      "name": "get_values",
+      "description": "Read cell values from a range.",
+      "params": {
+        "spreadsheet_id": { "type": "string", "required": true },
+        "range": { "type": "string", "required": true, "description": "A1 notation, e.g. Sheet1!A1:C10" }
+      },
+      "http": {
+        "method": "GET",
+        "path": "/{{spreadsheet_id}}/values/{{range}}",
+        "headers": { "Authorization": "Bearer {{auth.access_token}}" }
+      },
+      "returns": { "path": "$.values" }
+    },
+    {
+      "name": "append_row",
+      "description": "Append a row to a range.",
+      "params": {
+        "spreadsheet_id": { "type": "string", "required": true },
+        "range": { "type": "string", "required": true, "description": "A1 notation, e.g. Sheet1!A1" },
+        "values": { "type": "array", "required": true, "description": "Row cell values, e.g. [\"a\",\"b\",1]" }
+      },
+      "http": {
+        "method": "POST",
+        "path": "/{{spreadsheet_id}}/values/{{range}}:append",
+        "headers": { "Authorization": "Bearer {{auth.access_token}}", "Content-Type": "application/json" },
+        "query": { "valueInputOption": "USER_ENTERED" },
+        "body": { "values": [ "{{values}}" ] }
+      },
+      "returns": { "path": "$" },
+      "write": true
+    },
+    {
+      "name": "update_values",
+      "description": "Overwrite cell values in a range.",
+      "params": {
+        "spreadsheet_id": { "type": "string", "required": true },
+        "range": { "type": "string", "required": true },
+        "values": { "type": "array", "required": true }
+      },
+      "http": {
+        "method": "PUT",
+        "path": "/{{spreadsheet_id}}/values/{{range}}",
+        "headers": { "Authorization": "Bearer {{auth.access_token}}", "Content-Type": "application/json" },
+        "query": { "valueInputOption": "USER_ENTERED" },
+        "body": { "values": [ "{{values}}" ] }
+      },
+      "returns": { "path": "$" },
+      "write": true
+    }
+  ]
+}

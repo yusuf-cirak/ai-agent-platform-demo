@@ -1,0 +1,58 @@
+{
+  "slug": "discord",
+  "name": "Discord",
+  "category": "communication",
+  "icon": "🎮",
+  "base_url": "https://discord.com/api/v10",
+  "auth": { "kind": "secret" },
+  "actions": [
+    {
+      "name": "send_message",
+      "description": "Send a message to a channel.",
+      "params": {
+        "channel_id": { "type": "string", "required": true },
+        "content": { "type": "string", "required": true }
+      },
+      "http": {
+        "method": "POST",
+        "path": "/channels/{{channel_id}}/messages",
+        "headers": { "Authorization": "Bot {{auth.access_token}}", "Content-Type": "application/json" },
+        "body": { "content": "{{content}}" }
+      },
+      "returns": { "path": "$" },
+      "write": true
+    },
+    {
+      "name": "get_channel_messages",
+      "description": "List recent messages in a channel.",
+      "params": {
+        "channel_id": { "type": "string", "required": true },
+        "limit": { "type": "number", "description": "Max messages (default 50)" }
+      },
+      "http": {
+        "method": "GET",
+        "path": "/channels/{{channel_id}}/messages",
+        "headers": { "Authorization": "Bot {{auth.access_token}}" },
+        "query": { "limit": "{{limit}}" }
+      },
+      "returns": { "path": "$" }
+    },
+    {
+      "name": "add_reaction",
+      "description": "Add an emoji reaction to a message.",
+      "params": {
+        "channel_id": { "type": "string", "required": true },
+        "message_id": { "type": "string", "required": true },
+        "emoji": { "type": "string", "required": true, "description": "Unicode emoji, e.g. 👍" }
+      },
+      "http": {
+        "method": "PUT",
+        "path": "/channels/{{channel_id}}/messages/{{message_id}}/reactions/{{emoji}}/@me",
+        "headers": { "Authorization": "Bot {{auth.access_token}}" }
+      },
+      "returns": { "path": "$" },
+      "write": true
+    }
+  ],
+  "probe": { "method": "GET", "path": "/users/@me", "headers": { "Authorization": "Bot {{auth.access_token}}" } }
+}

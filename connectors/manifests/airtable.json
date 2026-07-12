@@ -1,0 +1,60 @@
+{
+  "slug": "airtable",
+  "name": "Airtable",
+  "category": "productivity",
+  "icon": "🗂️",
+  "base_url": "https://api.airtable.com/v0",
+  "auth": { "kind": "secret" },
+  "actions": [
+    {
+      "name": "list_records",
+      "description": "List records in a table.",
+      "params": {
+        "base_id": { "type": "string", "required": true },
+        "table": { "type": "string", "required": true, "description": "Table name or id" }
+      },
+      "http": {
+        "method": "GET",
+        "path": "/{{base_id}}/{{table}}",
+        "headers": { "Authorization": "Bearer {{auth.access_token}}" }
+      },
+      "returns": { "path": "$.records" }
+    },
+    {
+      "name": "create_record",
+      "description": "Create a record in a table.",
+      "params": {
+        "base_id": { "type": "string", "required": true },
+        "table": { "type": "string", "required": true },
+        "fields": { "type": "object", "required": true, "description": "Field name/value map" }
+      },
+      "http": {
+        "method": "POST",
+        "path": "/{{base_id}}/{{table}}",
+        "headers": { "Authorization": "Bearer {{auth.access_token}}", "Content-Type": "application/json" },
+        "body": { "fields": "{{fields}}" }
+      },
+      "returns": { "path": "$" },
+      "write": true
+    },
+    {
+      "name": "update_record",
+      "description": "Update fields on a record.",
+      "params": {
+        "base_id": { "type": "string", "required": true },
+        "table": { "type": "string", "required": true },
+        "record_id": { "type": "string", "required": true },
+        "fields": { "type": "object", "required": true }
+      },
+      "http": {
+        "method": "PATCH",
+        "path": "/{{base_id}}/{{table}}/{{record_id}}",
+        "headers": { "Authorization": "Bearer {{auth.access_token}}", "Content-Type": "application/json" },
+        "body": { "fields": "{{fields}}" }
+      },
+      "returns": { "path": "$" },
+      "write": true
+    }
+  ],
+  "probe": { "method": "GET", "path": "/meta/whoami", "headers": { "Authorization": "Bearer {{auth.access_token}}" } }
+}

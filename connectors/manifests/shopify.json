@@ -1,0 +1,71 @@
+{
+  "slug": "shopify",
+  "name": "Shopify",
+  "category": "ecommerce",
+  "icon": "🛍️",
+  "base_url": "https://admin.shopify.com",
+  "auth": { "kind": "secret" },
+  "actions": [
+    {
+      "name": "create_product",
+      "description": "Create a product in the store.",
+      "params": {
+        "shop": { "type": "string", "required": true, "description": "Store subdomain, e.g. my-store (of my-store.myshopify.com)" },
+        "title": { "type": "string", "required": true },
+        "body_html": { "type": "string" },
+        "vendor": { "type": "string" }
+      },
+      "http": {
+        "method": "POST",
+        "url": "https://{{shop}}.myshopify.com/admin/api/2024-01/products.json",
+        "headers": { "X-Shopify-Access-Token": "{{auth.access_token}}", "Content-Type": "application/json" },
+        "body": { "product": { "title": "{{title}}", "body_html": "{{body_html}}", "vendor": "{{vendor}}" } }
+      },
+      "returns": { "path": "$.product" },
+      "write": true
+    },
+    {
+      "name": "list_products",
+      "description": "List products in the store.",
+      "params": {
+        "shop": { "type": "string", "required": true }
+      },
+      "http": {
+        "method": "GET",
+        "url": "https://{{shop}}.myshopify.com/admin/api/2024-01/products.json",
+        "headers": { "X-Shopify-Access-Token": "{{auth.access_token}}" }
+      },
+      "returns": { "path": "$.products" }
+    },
+    {
+      "name": "create_order",
+      "description": "Create an order.",
+      "params": {
+        "shop": { "type": "string", "required": true },
+        "email": { "type": "string", "required": true },
+        "line_items": { "type": "array", "required": true, "description": "e.g. [{variant_id, quantity}]" }
+      },
+      "http": {
+        "method": "POST",
+        "url": "https://{{shop}}.myshopify.com/admin/api/2024-01/orders.json",
+        "headers": { "X-Shopify-Access-Token": "{{auth.access_token}}", "Content-Type": "application/json" },
+        "body": { "order": { "email": "{{email}}", "line_items": "{{line_items}}" } }
+      },
+      "returns": { "path": "$.order" },
+      "write": true
+    },
+    {
+      "name": "list_customers",
+      "description": "List customers in the store.",
+      "params": {
+        "shop": { "type": "string", "required": true }
+      },
+      "http": {
+        "method": "GET",
+        "url": "https://{{shop}}.myshopify.com/admin/api/2024-01/customers.json",
+        "headers": { "X-Shopify-Access-Token": "{{auth.access_token}}" }
+      },
+      "returns": { "path": "$.customers" }
+    }
+  ]
+}

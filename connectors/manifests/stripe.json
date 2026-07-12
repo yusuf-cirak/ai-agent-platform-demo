@@ -1,0 +1,73 @@
+{
+  "slug": "stripe",
+  "name": "Stripe",
+  "category": "payments",
+  "icon": "💳",
+  "base_url": "https://api.stripe.com/v1",
+  "auth": { "kind": "secret" },
+  "actions": [
+    {
+      "name": "create_customer",
+      "description": "Create a customer.",
+      "params": {
+        "email": { "type": "string" },
+        "name": { "type": "string" },
+        "description": { "type": "string" }
+      },
+      "http": {
+        "method": "POST",
+        "path": "/customers",
+        "headers": { "Authorization": "Bearer {{auth.access_token}}" },
+        "body": { "email": "{{email}}", "name": "{{name}}", "description": "{{description}}" }
+      },
+      "returns": { "path": "$" },
+      "write": true
+    },
+    {
+      "name": "get_customer",
+      "description": "Retrieve a customer by id.",
+      "params": {
+        "customer_id": { "type": "string", "required": true }
+      },
+      "http": {
+        "method": "GET",
+        "path": "/customers/{{customer_id}}",
+        "headers": { "Authorization": "Bearer {{auth.access_token}}" }
+      },
+      "returns": { "path": "$" }
+    },
+    {
+      "name": "create_payment_intent",
+      "description": "Create a payment intent.",
+      "params": {
+        "amount": { "type": "number", "required": true, "description": "Amount in smallest currency unit" },
+        "currency": { "type": "string", "required": true, "description": "e.g. usd" },
+        "customer": { "type": "string", "description": "Customer id" }
+      },
+      "http": {
+        "method": "POST",
+        "path": "/payment_intents",
+        "headers": { "Authorization": "Bearer {{auth.access_token}}" },
+        "body": { "amount": "{{amount}}", "currency": "{{currency}}", "customer": "{{customer}}" }
+      },
+      "returns": { "path": "$" },
+      "write": true
+    },
+    {
+      "name": "list_charges",
+      "description": "List recent charges.",
+      "params": {
+        "limit": { "type": "number", "description": "Max results (default 10)" },
+        "customer": { "type": "string", "description": "Filter by customer id" }
+      },
+      "http": {
+        "method": "GET",
+        "path": "/charges",
+        "headers": { "Authorization": "Bearer {{auth.access_token}}" },
+        "query": { "limit": "{{limit}}", "customer": "{{customer}}" }
+      },
+      "returns": { "path": "$.data" }
+    }
+  ],
+  "probe": { "method": "GET", "path": "/account", "headers": { "Authorization": "Bearer {{auth.access_token}}" } }
+}

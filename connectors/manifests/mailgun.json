@@ -1,0 +1,53 @@
+{
+  "slug": "mailgun",
+  "name": "Mailgun",
+  "category": "communication",
+  "icon": "📮",
+  "base_url": "https://api.mailgun.net/v3",
+  "auth": { "kind": "secret" },
+  "actions": [
+    {
+      "name": "send_email",
+      "description": "Send an email through a Mailgun domain.",
+      "params": {
+        "domain": { "type": "string", "required": true, "description": "Sending domain, e.g. mg.example.com" },
+        "from": { "type": "string", "required": true },
+        "to": { "type": "string", "required": true },
+        "subject": { "type": "string", "required": true },
+        "text": { "type": "string", "required": true }
+      },
+      "http": {
+        "method": "POST",
+        "path": "/{{domain}}/messages",
+        "headers": { "Authorization": "Basic {{auth.access_token}}" },
+        "body": { "from": "{{from}}", "to": "{{to}}", "subject": "{{subject}}", "text": "{{text}}" }
+      },
+      "returns": { "path": "$" },
+      "write": true
+    },
+    {
+      "name": "list_domains",
+      "description": "List sending domains on the account.",
+      "params": {},
+      "http": {
+        "method": "GET",
+        "path": "/domains",
+        "headers": { "Authorization": "Basic {{auth.access_token}}" }
+      },
+      "returns": { "path": "$.items" }
+    },
+    {
+      "name": "get_domain_stats",
+      "description": "Get aggregate delivery stats for a domain.",
+      "params": {
+        "domain": { "type": "string", "required": true }
+      },
+      "http": {
+        "method": "GET",
+        "path": "/{{domain}}/stats/total",
+        "headers": { "Authorization": "Basic {{auth.access_token}}" }
+      },
+      "returns": { "path": "$" }
+    }
+  ]
+}

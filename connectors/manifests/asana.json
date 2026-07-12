@@ -1,0 +1,70 @@
+{
+  "slug": "asana",
+  "name": "Asana",
+  "category": "project-management",
+  "icon": "🎯",
+  "base_url": "https://app.asana.com/api/1.0",
+  "auth": { "kind": "secret" },
+  "actions": [
+    {
+      "name": "create_task",
+      "description": "Create a task in a project.",
+      "params": {
+        "project_id": { "type": "string", "required": true },
+        "name": { "type": "string", "required": true },
+        "notes": { "type": "string" }
+      },
+      "http": {
+        "method": "POST",
+        "path": "/tasks",
+        "headers": { "Authorization": "Bearer {{auth.access_token}}", "Content-Type": "application/json" },
+        "body": { "data": { "name": "{{name}}", "notes": "{{notes}}", "projects": [ "{{project_id}}" ] } }
+      },
+      "returns": { "path": "$.data" },
+      "write": true
+    },
+    {
+      "name": "get_task",
+      "description": "Get a task by id.",
+      "params": {
+        "task_id": { "type": "string", "required": true }
+      },
+      "http": {
+        "method": "GET",
+        "path": "/tasks/{{task_id}}",
+        "headers": { "Authorization": "Bearer {{auth.access_token}}" }
+      },
+      "returns": { "path": "$.data" }
+    },
+    {
+      "name": "update_task",
+      "description": "Update a task (e.g. mark complete).",
+      "params": {
+        "task_id": { "type": "string", "required": true },
+        "completed": { "type": "boolean" }
+      },
+      "http": {
+        "method": "PUT",
+        "path": "/tasks/{{task_id}}",
+        "headers": { "Authorization": "Bearer {{auth.access_token}}", "Content-Type": "application/json" },
+        "body": { "data": { "completed": "{{completed}}" } }
+      },
+      "returns": { "path": "$.data" },
+      "write": true
+    },
+    {
+      "name": "list_project_tasks",
+      "description": "List tasks in a project.",
+      "params": {
+        "project_id": { "type": "string", "required": true }
+      },
+      "http": {
+        "method": "GET",
+        "path": "/projects/{{project_id}}/tasks",
+        "headers": { "Authorization": "Bearer {{auth.access_token}}" }
+      },
+      "returns": { "path": "$.data" }
+    }
+  ],
+  "probe": { "method": "GET", "path": "/users/me", "headers": { "Authorization": "Bearer {{auth.access_token}}" } }
+}

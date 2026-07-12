@@ -1,0 +1,79 @@
+{
+  "slug": "mailchimp",
+  "name": "Mailchimp",
+  "category": "marketing",
+  "icon": "🐒",
+  "base_url": "https://api.mailchimp.com",
+  "auth": { "kind": "secret" },
+  "actions": [
+    {
+      "name": "add_member_to_list",
+      "description": "Add (subscribe) a member to an audience list.",
+      "params": {
+        "dc": { "type": "string", "required": true, "description": "Datacenter suffix from your API key, e.g. us6" },
+        "list_id": { "type": "string", "required": true },
+        "email_address": { "type": "string", "required": true },
+        "status": { "type": "string", "description": "subscribed, pending, unsubscribed (default subscribed)" }
+      },
+      "http": {
+        "method": "POST",
+        "url": "https://{{dc}}.api.mailchimp.com/3.0/lists/{{list_id}}/members",
+        "headers": { "Authorization": "Bearer {{auth.access_token}}", "Content-Type": "application/json" },
+        "body": { "email_address": "{{email_address}}", "status": "subscribed" }
+      },
+      "returns": { "path": "$" },
+      "write": true
+    },
+    {
+      "name": "update_subscriber_status",
+      "description": "Update a list member's subscription status.",
+      "params": {
+        "dc": { "type": "string", "required": true },
+        "list_id": { "type": "string", "required": true },
+        "subscriber_hash": { "type": "string", "required": true, "description": "MD5 hash of the lowercase email" },
+        "status": { "type": "string", "required": true }
+      },
+      "http": {
+        "method": "PATCH",
+        "url": "https://{{dc}}.api.mailchimp.com/3.0/lists/{{list_id}}/members/{{subscriber_hash}}",
+        "headers": { "Authorization": "Bearer {{auth.access_token}}", "Content-Type": "application/json" },
+        "body": { "status": "{{status}}" }
+      },
+      "returns": { "path": "$" },
+      "write": true
+    },
+    {
+      "name": "create_campaign",
+      "description": "Create a regular email campaign.",
+      "params": {
+        "dc": { "type": "string", "required": true },
+        "list_id": { "type": "string", "required": true },
+        "subject": { "type": "string", "required": true },
+        "from_name": { "type": "string", "required": true },
+        "reply_to": { "type": "string", "required": true }
+      },
+      "http": {
+        "method": "POST",
+        "url": "https://{{dc}}.api.mailchimp.com/3.0/campaigns",
+        "headers": { "Authorization": "Bearer {{auth.access_token}}", "Content-Type": "application/json" },
+        "body": { "type": "regular", "recipients": { "list_id": "{{list_id}}" }, "settings": { "subject_line": "{{subject}}", "from_name": "{{from_name}}", "reply_to": "{{reply_to}}" } }
+      },
+      "returns": { "path": "$" },
+      "write": true
+    },
+    {
+      "name": "get_campaign_report",
+      "description": "Get performance stats for a sent campaign.",
+      "params": {
+        "dc": { "type": "string", "required": true },
+        "campaign_id": { "type": "string", "required": true }
+      },
+      "http": {
+        "method": "GET",
+        "url": "https://{{dc}}.api.mailchimp.com/3.0/reports/{{campaign_id}}",
+        "headers": { "Authorization": "Bearer {{auth.access_token}}" }
+      },
+      "returns": { "path": "$" }
+    }
+  ]
+}
