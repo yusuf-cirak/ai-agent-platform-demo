@@ -1,0 +1,28 @@
+{
+  "slug": "http",
+  "name": "HTTP",
+  "category": "generic",
+  "icon": "🌐",
+  "base_url": "",
+  "auth": { "kind": "none" },
+  "actions": [
+    {
+      "name": "request",
+      "description": "Make an arbitrary HTTP request to any public URL (poll an API, post to a webhook).",
+      "params": {
+        "method": { "type": "string", "required": true, "enum": ["GET", "POST", "PUT", "PATCH", "DELETE"], "description": "HTTP method" },
+        "url": { "type": "string", "required": true, "description": "Full https URL" },
+        "headers": { "type": "object", "description": "Optional request headers" },
+        "body": { "type": "object", "description": "Optional JSON body" }
+      },
+      "http": {
+        "method": "{{method}}",
+        "url": "{{url}}",
+        "headers": "{{headers}}",
+        "body": "{{body}}"
+      },
+      "returns": { "path": "$" },
+      "write": true
+    }
+  ]
+}
