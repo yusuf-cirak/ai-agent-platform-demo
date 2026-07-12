@@ -333,6 +333,7 @@ ALTER TABLE permission_rules   ADD COLUMN IF NOT EXISTS workspace_id UUID REFERE
 ALTER TABLE feedback           ADD COLUMN IF NOT EXISTS workspace_id UUID;
 ALTER TABLE eval_cases         ADD COLUMN IF NOT EXISTS workspace_id UUID REFERENCES workspaces(id);
 ALTER TABLE triggers           ADD COLUMN IF NOT EXISTS workspace_id UUID REFERENCES workspaces(id);
+ALTER TABLE triggers           ADD COLUMN IF NOT EXISTS cursor       TEXT DEFAULT ''; -- connector poll-trigger dedupe cursor
 ALTER TABLE sessions           ADD COLUMN IF NOT EXISTS workspace_id UUID;
 -- org_settings was PK'd on org_id; per-workspace settings now key on workspace_id.
 CREATE UNIQUE INDEX IF NOT EXISTS org_settings_ws_uq  ON org_settings (workspace_id) WHERE workspace_id IS NOT NULL;

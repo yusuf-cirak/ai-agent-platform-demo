@@ -20,6 +20,11 @@ type Store interface {
 // LaunchFunc launches a session for an agent with a task (returns the session id).
 type LaunchFunc func(ctx context.Context, agentID, task string) (string, error)
 
+// PollFunc polls a due connector trigger and returns the task(s) to launch (one per new item),
+// after advancing + persisting the trigger's dedupe cursor. nil-safe (connector triggers are
+// skipped when no poller is wired).
+type PollFunc func(ctx context.Context, d store.DueCron) ([]string, error)
+
 // NextRun parses a standard cron expr ("*/5 * * * *") or "@every 1m" and returns the next
 // fire time after `from`; zero time if the spec is invalid.
 func NextRun(spec string, from time.Time) time.Time {
@@ -31,7 +36,7 @@ func NextRun(spec string, from time.Time) time.Time {
 }
 
 // Start launches the cron loop (ticks every 15s) until ctx is cancelled.
-func Start(ctx context.Context, st Store, launch LaunchFunc) {
+func Start(ctx context.Context, st Store, launch LaunchFunc, poll PollFunc) {
 	go func() {
 		t := time.NewTicker(15 * time.Second)
 		defer t.Stop()
@@ -45,8 +50,23 @@ func Start(ctx context.Context, st Store, launch LaunchFunc) {
 					continue
 				}
 				for _, d := range due {
-					if _, err := launch(ctx, d.AgentID, d.TaskTemplate); err != nil {
-						log.Printf("trigger %s launch: %v", d.ID, err)
+					var tasks []string
+					if d.Kind == "connector" { // poll the connector -> one task per new item
+						if poll != nil {
+							got, err := poll(ctx, d)
+							if err != nil {
+								log.Printf("connector trigger %s poll: %v", d.ID, err)
+							} else {
+								tasks = got // may be empty (no new items)
+							}
+						}
+					} else {
+						tasks = []string{d.TaskTemplate}
+					}
+					for _, task := range tasks {
+						if _, err := launch(ctx, d.AgentID, task); err != nil {
+							log.Printf("trigger %s launch: %v", d.ID, err)
+						}
 					}
 					next := NextRun(d.Spec, now)
 					if next.IsZero() {

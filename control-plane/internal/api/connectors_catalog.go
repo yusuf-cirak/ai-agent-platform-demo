@@ -8,7 +8,12 @@ import (
 	"sort"
 	"strings"
 	"sync"
+
+	"aapcp/internal/connectors"
 )
+
+// appManifestFull returns the full loaded manifest (base_url + triggers) for a slug, nil if unknown.
+func appManifestFull(slug string) *appManifest { return appManifestBySlug(slug) }
 
 // appManifest is the subset of a connector manifest the catalog needs (the worker owns execution).
 type appManifest struct {
@@ -20,10 +25,12 @@ type appManifest struct {
 		Kind     string `json:"kind"`     // oauth2 | secret | custom | none
 		Provider string `json:"provider"` // oauth2: our OAuth provider key
 	} `json:"auth"`
+	BaseURL string `json:"base_url"`
 	Actions []struct {
 		Name        string `json:"name"`
 		Description string `json:"description"`
 	} `json:"actions"`
+	Triggers []connectors.TriggerSpec `json:"triggers"`
 }
 
 var (

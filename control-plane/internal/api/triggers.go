@@ -51,6 +51,11 @@ func (a *API) createTrigger(w http.ResponseWriter, r *http.Request) {
 		Kind         string `json:"kind"`
 		Spec         string `json:"spec"`
 		TaskTemplate string `json:"task_template"`
+		// connector-poll triggers:
+		ConnectorID string         `json:"connector_id"`
+		Slug        string         `json:"slug"`
+		TriggerName string         `json:"trigger_name"`
+		Params      map[string]any `json:"params"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&b); err != nil || b.Name == "" {
 		http.Error(w, "name required", http.StatusBadRequest)
@@ -70,8 +75,22 @@ func (a *API) createTrigger(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		secret = strings.ReplaceAll(uuid.NewString(), "-", "")
+	case "connector":
+		// poll a connector on a schedule (spec = cron interval); config packed into task_template
+		if next = triggers.NextRun(b.Spec, time.Now()); next.IsZero() {
+			http.Error(w, "connector trigger needs a poll schedule (e.g. '@every 5m')", http.StatusBadRequest)
+			return
+		}
+		if b.ConnectorID == "" || b.Slug == "" || b.TriggerName == "" {
+			http.Error(w, "connector_id, slug, trigger_name required", http.StatusBadRequest)
+			return
+		}
+		cfg := connTriggerConfig{ConnectorID: b.ConnectorID, Slug: b.Slug, TriggerName: b.TriggerName,
+			OrgID: auth.OrgID(r.Context()), Params: b.Params, Task: b.TaskTemplate}
+		cj, _ := json.Marshal(cfg)
+		b.TaskTemplate = string(cj)
 	default:
-		http.Error(w, "kind must be 'cron' or 'webhook'", http.StatusBadRequest)
+		http.Error(w, "kind must be 'cron', 'webhook' or 'connector'", http.StatusBadRequest)
 		return
 	}
 	id, err := a.store.CreateTrigger(r.Context(), auth.Scope(r.Context()), b.AgentID, b.Name, b.Kind, b.Spec, b.TaskTemplate, secret, next)

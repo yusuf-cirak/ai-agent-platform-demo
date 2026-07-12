@@ -79,12 +79,14 @@ func (s *Store) SetTriggerEnabled(ctx context.Context, id, workspaceID string, e
 // DueCron is a cron trigger ready to fire.
 type DueCron struct {
 	ID, AgentID, TaskTemplate, Spec string
+	Kind, Cursor                    string // Kind: "cron"|"connector"; Cursor: connector dedupe state
 }
 
 func (s *Store) DueCronTriggers(ctx context.Context, now time.Time) ([]DueCron, error) {
+	// both cron (fire the task template) and connector (poll on schedule) triggers are due-by-spec
 	rows, err := s.pool.Query(ctx,
-		`SELECT id, coalesce(agent_id::text,''), task_template, spec
-		   FROM triggers WHERE kind='cron' AND enabled AND next_run IS NOT NULL AND next_run <= $1`, now)
+		`SELECT id, coalesce(agent_id::text,''), task_template, spec, kind, coalesce(cursor,'')
+		   FROM triggers WHERE kind IN ('cron','connector') AND enabled AND next_run IS NOT NULL AND next_run <= $1`, now)
 	if err != nil {
 		return nil, err
 	}
@@ -92,12 +94,18 @@ func (s *Store) DueCronTriggers(ctx context.Context, now time.Time) ([]DueCron, 
 	out := []DueCron{}
 	for rows.Next() {
 		var d DueCron
-		if err := rows.Scan(&d.ID, &d.AgentID, &d.TaskTemplate, &d.Spec); err != nil {
+		if err := rows.Scan(&d.ID, &d.AgentID, &d.TaskTemplate, &d.Spec, &d.Kind, &d.Cursor); err != nil {
 			return nil, err
 		}
 		out = append(out, d)
 	}
 	return out, rows.Err()
+}
+
+// SetTriggerCursor persists a connector trigger's dedupe cursor after a poll.
+func (s *Store) SetTriggerCursor(ctx context.Context, id, cursor string) error {
+	_, err := s.pool.Exec(ctx, `UPDATE triggers SET cursor=$2 WHERE id=$1`, id, cursor)
+	return err
 }
 
 func (s *Store) AdvanceTrigger(ctx context.Context, id string, lastRun, nextRun time.Time) error {

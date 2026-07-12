@@ -94,6 +94,8 @@ type Store interface {
 	// mcp
 	CreateMCPServer(ctx context.Context, orgID, name, url, transport string, headers, env map[string]string, command string, args []string) (string, error)
 	MCPAuth(ctx context.Context, id string) (headers, env map[string]string, err error)
+	ResolveSecretsAudited(ctx context.Context, orgID, agentID, sessionID, text string) string
+	SetTriggerCursor(ctx context.Context, id, cursor string) error
 	CreateSecret(ctx context.Context, orgID, name, kind, value string) (string, error)
 	GetSecretValue(ctx context.Context, scope, name string) (string, bool)
 	CreateOrgSecret(ctx context.Context, orgID, name, kind, value string) (string, error)

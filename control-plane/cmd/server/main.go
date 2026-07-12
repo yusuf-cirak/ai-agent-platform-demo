@@ -189,7 +189,7 @@ func main() {
 		apiSrv = apiSrv.WithScheduler(sched)
 	}
 	mux := apiSrv.Routes()
-	triggers.Start(ctx, st, apiSrv.LaunchTriggerSession) // cron engine: fires scheduled agent sessions
+	triggers.Start(ctx, st, apiSrv.LaunchTriggerSession, apiSrv.PollConnectorTrigger) // cron: cron + connector-poll triggers
 	hub := ws.NewHub(st, broker, router)
 	mux.HandleFunc("GET /sessions/{id}/watch", hub.Watch)
 	mux.Handle("/", http.FileServerFS(must(fs.Sub(web.FS, "."))))
