@@ -24,6 +24,9 @@ from typing import Any, Callable
 _MANIFEST_DIRS = [
     os.environ.get("CONNECTOR_MANIFESTS_DIR", ""),
     os.path.join(os.path.dirname(__file__), "manifests"),
+    # image layout: package at /app/worker, manifests at /app/connectors/manifests (one ..)
+    os.path.join(os.path.dirname(__file__), "..", "connectors", "manifests"),
+    # dev layout: package at repo/worker/worker, manifests at repo/connectors/manifests (two ..)
     os.path.join(os.path.dirname(__file__), "..", "..", "connectors", "manifests"),
 ]
 
