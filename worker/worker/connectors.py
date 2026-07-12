@@ -152,9 +152,15 @@ def _project(result: Any, returns: dict | None) -> Any:
 def _default_http(req: dict) -> dict:
     """Guarded urllib request (redirects blocked; egress checked by the caller)."""
     body = req.get("body")
+    ct = next((v for k, v in (req.get("headers") or {}).items() if k.lower() == "content-type"), "")
     data = None
     if body is not None:
-        data = body.encode() if isinstance(body, str) else json.dumps(body).encode()
+        if isinstance(body, str):
+            data = body.encode()
+        elif "x-www-form-urlencoded" in ct.lower() and isinstance(body, dict):
+            data = urllib.parse.urlencode({k: v for k, v in body.items() if v not in (None, "")}).encode()
+        else:
+            data = json.dumps(body).encode()
     r = urllib.request.Request(req["url"], data=data, method=req["method"])
     for k, v in (req.get("headers") or {}).items():
         r.add_header(str(k), str(v))
