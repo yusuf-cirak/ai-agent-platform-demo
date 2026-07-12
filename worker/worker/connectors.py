@@ -28,11 +28,21 @@ _MANIFEST_DIRS = [
 ]
 
 
+_SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
+
+
 def load_manifest(slug: str) -> dict | None:
+    # slug is a connector name (user-controlled) — reject anything but a strict slug, then verify
+    # the resolved path stays inside the manifest dir (defense-in-depth against path traversal).
+    if not isinstance(slug, str) or not _SLUG_RE.match(slug):
+        return None
     for d in _MANIFEST_DIRS:
         if not d:
             continue
-        p = os.path.join(d, slug + ".json")
+        base = os.path.realpath(d)
+        p = os.path.realpath(os.path.join(base, slug + ".json"))
+        if p != os.path.join(base, slug + ".json") or not p.startswith(base + os.sep):
+            continue
         if os.path.exists(p):
             with open(p, encoding="utf-8") as f:
                 return json.load(f)

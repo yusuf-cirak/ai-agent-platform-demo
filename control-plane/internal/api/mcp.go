@@ -4,9 +4,14 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/url"
+	"regexp"
 
 	"aapcp/internal/auth"
 )
+
+// connectorSlugRe restricts an app connector's name: it is used worker-side to load a manifest
+// file by path, so it must not allow traversal. Matches the loader's allowlist.
+var connectorSlugRe = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,63}$`)
 
 func (a *API) listMCP(w http.ResponseWriter, r *http.Request) {
 	servers, err := a.store.ListMCPServers(r.Context(), auth.Scope(r.Context()))
@@ -90,8 +95,10 @@ func (a *API) createMCP(w http.ResponseWriter, r *http.Request) {
 		// (e.g. {"access_token":"{{oauth:slack}}"}) resolved+audited at GetAgent like any header;
 		// `args` = enabled action names ([] = all). The manifest lives in connectors/manifests,
 		// bundled into the worker — nothing to run here, just persist the binding.
-		if name == "" {
-			http.Error(w, "name (manifest slug) required for app connector", http.StatusBadRequest)
+		// name is used by the worker to load a manifest file by path, so it MUST be a strict slug
+		// (no path traversal) — mirrors the loader's allowlist.
+		if !connectorSlugRe.MatchString(name) {
+			http.Error(w, "app connector name must be a slug [a-z0-9_-]", http.StatusBadRequest)
 			return
 		}
 	default:

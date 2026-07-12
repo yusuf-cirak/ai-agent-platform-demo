@@ -99,6 +99,12 @@ def test_register_connector():
     assert sch["conn_slack_send_message"]["function"]["name"] == "conn_slack_send_message"
 
 
+def test_load_manifest_rejects_traversal():
+    assert C.load_manifest("slack") is not None                # valid slug loads
+    for bad in ["../../../etc/passwd", "../secrets", "a/b", "..", "SLACK", "x;rm", ""]:
+        assert C.load_manifest(bad) is None, bad               # traversal / bad slug → None
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_") and callable(fn):
