@@ -85,8 +85,17 @@ func (a *API) createMCP(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
+	case "app":
+		// declarative app connector: name = manifest slug; `headers` carries the auth mapping
+		// (e.g. {"access_token":"{{oauth:slack}}"}) resolved+audited at GetAgent like any header;
+		// `args` = enabled action names ([] = all). The manifest lives in connectors/manifests,
+		// bundled into the worker — nothing to run here, just persist the binding.
+		if name == "" {
+			http.Error(w, "name (manifest slug) required for app connector", http.StatusBadRequest)
+			return
+		}
 	default:
-		http.Error(w, "transport must be http, sse or stdio", http.StatusBadRequest)
+		http.Error(w, "transport must be http, sse, stdio or app", http.StatusBadRequest)
 		return
 	}
 	id, err := a.store.CreateMCPServer(r.Context(), auth.Scope(r.Context()), name, u2, transport, headers, env, command, args)

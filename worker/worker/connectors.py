@@ -11,11 +11,32 @@ See docs/CONNECTORS_INTEGRATION_PLAN.md. Manifests derived from Activepieces (MI
 from __future__ import annotations
 
 import json
+import os
 import re
 import urllib.error
 import urllib.parse
 import urllib.request
 from typing import Any, Callable
+
+# Manifest lookup: an explicit dir (prod image sets CONNECTOR_MANIFESTS_DIR), a bundled copy next
+# to this package, then the repo's connectors/manifests as a dev fallback. Single source of truth
+# is connectors/manifests/*.json; the worker image COPYs them in.
+_MANIFEST_DIRS = [
+    os.environ.get("CONNECTOR_MANIFESTS_DIR", ""),
+    os.path.join(os.path.dirname(__file__), "manifests"),
+    os.path.join(os.path.dirname(__file__), "..", "..", "connectors", "manifests"),
+]
+
+
+def load_manifest(slug: str) -> dict | None:
+    for d in _MANIFEST_DIRS:
+        if not d:
+            continue
+        p = os.path.join(d, slug + ".json")
+        if os.path.exists(p):
+            with open(p, encoding="utf-8") as f:
+                return json.load(f)
+    return None
 
 _TMPL = re.compile(r"\{\{\s*([^}]+?)\s*\}\}")
 _WHOLE = re.compile(r"^\{\{\s*([^}]+?)\s*\}\}$")

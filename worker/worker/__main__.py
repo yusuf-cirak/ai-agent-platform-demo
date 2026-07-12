@@ -96,8 +96,24 @@ def main() -> int:
                 system_prompt = (system_prompt or "") + hint
             # Bound MCP servers: connect, list tools, expose each as an agent tool.
             from .mcp import MCPClient, StdioMCPClient
+            from . import connectors as conn_rt
+            from . import guard
             for m in cfg.mcp_servers:
                 try:
+                    if m.transport == "app":
+                        # declarative app connector: load the bundled manifest by slug (m.name),
+                        # auth = the resolved credential dict (m.headers, e.g. {access_token: …}),
+                        # enabled actions = m.args ([] = all). No remote handshake, no Node.
+                        manifest = conn_rt.load_manifest(m.name)
+                        if not manifest:
+                            print(f"app connector {m.name}: manifest not found", file=sys.stderr)
+                            continue
+                        keys = conn_rt.register_connector(
+                            manifest, dict(m.headers), tools.REGISTRY, tools.SCHEMAS,
+                            egress_ok=guard.egress_allowed,
+                            enabled=list(m.args) or None)
+                        tool_names.extend(keys)
+                        continue
                     if m.transport == "stdio":
                         mc = StdioMCPClient(m.name, m.command, list(m.args), env=dict(m.env))
                     else:
