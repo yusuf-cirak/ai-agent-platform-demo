@@ -16,7 +16,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from fnmatch import fnmatch
 
-# Built-in read-only tools. MCP tools (mcp_*) are treated side-effecting by default.
+# Built-in read-only tools. Connector tools (conn_*) are treated side-effecting by default.
 READ_ONLY: set[str] = {"search", "calc", "search_kb"}
 
 
@@ -27,7 +27,7 @@ def is_read_only(tool: str) -> bool:
 @dataclass
 class Rule:
     effect: str   # allow | deny | ask
-    pattern: str  # glob on tool name, e.g. "calc", "mcp_*", "*"
+    pattern: str  # glob on tool name, e.g. "calc", "conn_*", "*"
 
 
 @dataclass

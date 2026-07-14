@@ -94,11 +94,12 @@ def main() -> int:
                         "kb_read(path) to read a file, kb_search for semantic lookup, and "
                         "follow [[wikilinks]] / [text](path.md) links by reading those paths.")
                 system_prompt = (system_prompt or "") + hint
-            # Bound MCP servers: connect, list tools, expose each as an agent tool.
-            from .mcp import MCPClient, StdioMCPClient
+            # Bound connectors: app (declarative) or remote MCP-protocol server; expose each
+            # connector's actions/tools as agent tools.
+            from .remote import RemoteConnector, StdioConnector
             from . import connectors as conn_rt
             from . import guard
-            for m in cfg.mcp_servers:
+            for m in cfg.connectors:
                 try:
                     if m.transport == "app":
                         # declarative app connector: load the bundled manifest by slug (m.name),
@@ -115,16 +116,16 @@ def main() -> int:
                         tool_names.extend(keys)
                         continue
                     if m.transport == "stdio":
-                        mc = StdioMCPClient(m.name, m.command, list(m.args), env=dict(m.env))
+                        mc = StdioConnector(m.name, m.command, list(m.args), env=dict(m.env))
                     else:
-                        mc = MCPClient(m.name, m.url, headers=dict(m.headers))
+                        mc = RemoteConnector(m.name, m.url, headers=dict(m.headers))
                     mc.initialize()
                     for t in mc.list_tools():
-                        key = f"mcp_{m.name}_{t['name']}"
-                        tools.register_mcp_tool(key, mc, t["name"], t.get("inputSchema", {}), t.get("description", ""))
+                        key = f"conn_{m.name}_{t['name']}"
+                        tools.register_connector_tool(key, mc, t["name"], t.get("inputSchema", {}), t.get("description", ""))
                         tool_names.append(key)
                 except Exception as exc:  # noqa: BLE001
-                    print(f"mcp server {m.name} unavailable: {exc}", file=sys.stderr)
+                    print(f"connector {m.name} unavailable: {exc}", file=sys.stderr)
             # Bound skills: append each skill's prompt + materialize its scripts into the workspace.
             for sk in cfg.skills:  # skills are prompt-only now
                 if sk.prompt:

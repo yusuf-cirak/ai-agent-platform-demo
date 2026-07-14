@@ -37,7 +37,7 @@ def _parse(body: str, ctype: str) -> dict:
     return json.loads(body or "{}")
 
 
-class MCPClient:
+class RemoteConnector:
     def __init__(self, name: str, url: str, headers: dict | None = None) -> None:
         self.name = name
         self.url = url
@@ -57,8 +57,8 @@ class MCPClient:
         if self.session_id:
             headers["Mcp-Session-Id"] = self.session_id
         # SSRF: a stored MCP URL must not reach internal/loopback/metadata targets by default.
-        # Internal MCP servers (localhost demo, in-cluster) opt in with MCP_ALLOW_PRIVATE=1.
-        if not guard.egress_allowed(self.url, "MCP_ALLOW_PRIVATE"):
+        # Internal MCP servers (localhost demo, in-cluster) opt in with CONNECTOR_ALLOW_PRIVATE=1.
+        if not guard.egress_allowed(self.url, "CONNECTOR_ALLOW_PRIVATE"):
             raise RuntimeError(f"mcp blocked: {self.url} resolves to an internal/private address")
         req = urllib.request.Request(self.url, data=json.dumps(payload).encode(), headers=headers, method="POST")
         with _opener.open(req, timeout=20) as r:  # noqa: S310 (redirects disabled above)
@@ -97,9 +97,9 @@ def _surface(res: Any) -> Any:
     return res
 
 
-class StdioMCPClient:
+class StdioConnector:
     """Local MCP server: spawn `command args...` and speak newline-delimited JSON-RPC
-    over stdin/stdout (the MCP stdio transport). Same duck-typed surface as MCPClient.
+    over stdin/stdout (the MCP stdio transport). Same duck-typed surface as RemoteConnector.
 
     env is EXTRA env for the child only (secrets resolved CP-side); names are filtered
     through the same allowlist as skill env so a server spec can't hijack the loader.

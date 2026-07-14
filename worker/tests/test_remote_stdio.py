@@ -1,4 +1,4 @@
-"""StdioMCPClient against a stub MCP server (subprocess, newline-delimited JSON-RPC)."""
+"""StdioRemoteConnector against a stub MCP server (subprocess, newline-delimited JSON-RPC)."""
 
 from __future__ import annotations
 
@@ -29,9 +29,9 @@ for line in sys.stdin:
 
 
 def main() -> None:
-    from worker.mcp import StdioMCPClient
+    from worker.remote import StdioConnector
 
-    c = StdioMCPClient("stub", sys.executable, ["-c", STUB],
+    c = StdioRemoteConnector("stub", sys.executable, ["-c", STUB],
                        env={"STUB_TOKEN": "sekret9", "LD_PRELOAD": "/evil.so"}, timeout=10)
     try:
         c.initialize()
