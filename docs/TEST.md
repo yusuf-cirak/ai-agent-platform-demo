@@ -7,7 +7,7 @@ answers from the tool output.
 ## Bring it up
 ```bash
 bash scripts/dev_up.sh
-# → http://localhost:8080   (logs: /tmp/cp.log, /tmp/stub_llm.log, /tmp/stub_mcp.log)
+# → http://localhost:8080   (logs: /tmp/cp.log, /tmp/stub_llm.log, /tmp/stub_connector.log)
 ```
 Tear-down stale processes between runs: dev_up.sh kills ports 4010/4020/8080/9090.
 

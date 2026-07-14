@@ -1,5 +1,5 @@
-"""Tiny stub MCP server (Streamable HTTP / JSON-RPC) for testing the worker's MCP
-client. Exposes one tool `get_time`. Run: py scripts/stub_mcp.py [port]
+"""Tiny stub remote connector: an MCP-protocol server (Streamable HTTP / JSON-RPC) for testing the worker's MCP
+client. Exposes one tool `get_time`. Run: py scripts/stub_connector.py [port]
 """
 
 from __future__ import annotations
