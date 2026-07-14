@@ -91,7 +91,7 @@ type Store interface {
 	GetFile(ctx context.Context, kbIDs []string, path string) (string, error)
 	DeleteFile(ctx context.Context, kbID, path string) error
 	ListSessionsEnriched(ctx context.Context, orgID string, limit int) ([]store.SessionRow, error)
-	// mcp
+	// connectors
 	CreateConnector(ctx context.Context, orgID, name, url, transport string, headers, env map[string]string, command string, args []string) (string, error)
 	ConnectorAuth(ctx context.Context, id string) (headers, env map[string]string, err error)
 	ResolveSecretsAudited(ctx context.Context, orgID, agentID, sessionID, text string) string

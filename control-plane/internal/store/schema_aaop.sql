@@ -1,4 +1,4 @@
--- AAOP layer: orgs, agents + bindings, tools, MCP, knowledge, work DAG.
+-- AAOP layer: orgs, agents + bindings, tools, connectors, knowledge, work DAG.
 -- Multi-tenant by design: org_id on every table now; auth/RBAC enforced later.
 -- Idempotent. knowledge_chunks (vector) is created dim-aware in store.New().
 

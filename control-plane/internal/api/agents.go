@@ -86,7 +86,7 @@ func idSet[T any](xs []T, id func(T) string) map[string]bool {
 }
 
 // validateAgent re-enforces every UI constraint server-side: model allowlist + that each
-// referenced id (group + knowledge/mcp/skill bindings) actually exists in the org.
+// referenced id (group + knowledge/connector/skill bindings) actually exists in the org.
 func (a *API) validateAgent(ctx context.Context, b agentBody) error {
 	hasKey := func(prov string) bool {
 		_, ok := a.store.OrgSecretValue(ctx, auth.OrgID(ctx), "byok:"+prov)

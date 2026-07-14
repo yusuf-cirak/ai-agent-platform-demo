@@ -18,7 +18,7 @@ WORKSPACE = os.environ.get("WORKSPACE") or os.getcwd()
 _TIMEOUT = float(os.environ.get("EXEC_TIMEOUT", "120"))
 
 # Env-var NAME allowlist — blocks loader/interpreter hijack vars (LD_*, PATH, BASH_ENV,
-# GIT_SSH_COMMAND…). Used to filter stdio-MCP child env (mcp.py).
+# GIT_SSH_COMMAND…). Used to filter stdio-connector child env (remote.py).
 _ENV_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 _ENV_DENY = {
     "PATH", "IFS", "ENV", "BASH_ENV", "SHELLOPTS", "BASHOPTS", "PS4", "PROMPT_COMMAND",

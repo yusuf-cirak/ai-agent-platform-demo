@@ -25,7 +25,7 @@ type connectorAuthBlob struct {
 	Env     map[string]string `json:"env,omitempty"`
 }
 
-// CreateConnector stores an MCP server; headers/env (e.g. Authorization, API tokens) are
+// CreateConnector stores a connector; headers/env (e.g. Authorization, API tokens) are
 // encrypted at rest into auth_enc and never returned to clients.
 func (s *Store) CreateConnector(ctx context.Context, orgID, name, url, transport string, headers, env map[string]string, command string, args []string) (string, error) {
 	if transport == "" {
@@ -51,7 +51,7 @@ func (s *Store) CreateConnector(ctx context.Context, orgID, name, url, transport
 	return id, err
 }
 
-// ConnectorAuth decrypts an MCP server's stored headers + env (server-side ONLY — for the worker
+// ConnectorAuth decrypts a connector's stored headers + env (server-side ONLY — for the worker
 // channel). Legacy rows encrypted a flat header map; both shapes are handled.
 func (s *Store) ConnectorAuth(ctx context.Context, id string) (headers, env map[string]string, err error) {
 	headers, env = map[string]string{}, map[string]string{}
@@ -100,7 +100,7 @@ func (s *Store) ListConnectors(ctx context.Context, orgID string) ([]Connector, 
 	return out, rows.Err()
 }
 
-// SetAgentConnectors replaces the agent's MCP-server bindings.
+// SetAgentConnectors replaces the agent's connector bindings.
 func (s *Store) SetAgentConnectors(ctx context.Context, agentID string, connectorIDs []string) error {
 	return s.replaceBindings(ctx, agentID, "agent_connectors", "connector_id", connectorIDs, true)
 }
