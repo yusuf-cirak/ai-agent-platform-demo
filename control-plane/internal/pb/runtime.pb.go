@@ -635,33 +635,33 @@ func (x *GetAgentRequest) GetAgentId() string {
 	return ""
 }
 
-type McpServer struct {
+type Connector struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
 	Url           string                 `protobuf:"bytes,2,opt,name=url,proto3" json:"url,omitempty"`
-	Transport     string                 `protobuf:"bytes,3,opt,name=transport,proto3" json:"transport,omitempty"`                                                                       // http (Streamable HTTP) | sse | stdio
-	Headers       map[string]string      `protobuf:"bytes,4,rep,name=headers,proto3" json:"headers,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"` // resolved auth headers (decrypted CP-side)
+	Transport     string                 `protobuf:"bytes,3,opt,name=transport,proto3" json:"transport,omitempty"`                                                                       // http (Streamable HTTP) | sse | stdio (MCP protocol) | app (declarative)
+	Headers       map[string]string      `protobuf:"bytes,4,rep,name=headers,proto3" json:"headers,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"` // resolved auth headers / mapping (decrypted CP-side)
 	Command       string                 `protobuf:"bytes,5,opt,name=command,proto3" json:"command,omitempty"`                                                                           // stdio: executable the worker spawns
-	Args          []string               `protobuf:"bytes,6,rep,name=args,proto3" json:"args,omitempty"`                                                                                 // stdio: argv
+	Args          []string               `protobuf:"bytes,6,rep,name=args,proto3" json:"args,omitempty"`                                                                                 // stdio: argv | app: enabled actions
 	Env           map[string]string      `protobuf:"bytes,7,rep,name=env,proto3" json:"env,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`         // stdio: env (secrets resolved CP-side)
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *McpServer) Reset() {
-	*x = McpServer{}
+func (x *Connector) Reset() {
+	*x = Connector{}
 	mi := &file_runtime_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *McpServer) String() string {
+func (x *Connector) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*McpServer) ProtoMessage() {}
+func (*Connector) ProtoMessage() {}
 
-func (x *McpServer) ProtoReflect() protoreflect.Message {
+func (x *Connector) ProtoReflect() protoreflect.Message {
 	mi := &file_runtime_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -673,54 +673,54 @@ func (x *McpServer) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use McpServer.ProtoReflect.Descriptor instead.
-func (*McpServer) Descriptor() ([]byte, []int) {
+// Deprecated: Use Connector.ProtoReflect.Descriptor instead.
+func (*Connector) Descriptor() ([]byte, []int) {
 	return file_runtime_proto_rawDescGZIP(), []int{11}
 }
 
-func (x *McpServer) GetName() string {
+func (x *Connector) GetName() string {
 	if x != nil {
 		return x.Name
 	}
 	return ""
 }
 
-func (x *McpServer) GetUrl() string {
+func (x *Connector) GetUrl() string {
 	if x != nil {
 		return x.Url
 	}
 	return ""
 }
 
-func (x *McpServer) GetTransport() string {
+func (x *Connector) GetTransport() string {
 	if x != nil {
 		return x.Transport
 	}
 	return ""
 }
 
-func (x *McpServer) GetHeaders() map[string]string {
+func (x *Connector) GetHeaders() map[string]string {
 	if x != nil {
 		return x.Headers
 	}
 	return nil
 }
 
-func (x *McpServer) GetCommand() string {
+func (x *Connector) GetCommand() string {
 	if x != nil {
 		return x.Command
 	}
 	return ""
 }
 
-func (x *McpServer) GetArgs() []string {
+func (x *Connector) GetArgs() []string {
 	if x != nil {
 		return x.Args
 	}
 	return nil
 }
 
-func (x *McpServer) GetEnv() map[string]string {
+func (x *Connector) GetEnv() map[string]string {
 	if x != nil {
 		return x.Env
 	}
@@ -734,9 +734,9 @@ type AgentConfig struct {
 	SystemPrompt  string                 `protobuf:"bytes,3,opt,name=system_prompt,json=systemPrompt,proto3" json:"system_prompt,omitempty"`
 	Model         string                 `protobuf:"bytes,4,opt,name=model,proto3" json:"model,omitempty"`
 	Tools         []string               `protobuf:"bytes,5,rep,name=tools,proto3" json:"tools,omitempty"`
-	Knowledge     []string               `protobuf:"bytes,6,rep,name=knowledge,proto3" json:"knowledge,omitempty"`                     // bound knowledge_base ids
-	McpServers    []*McpServer           `protobuf:"bytes,7,rep,name=mcp_servers,json=mcpServers,proto3" json:"mcp_servers,omitempty"` // bound MCP servers -> their tools become agent tools
-	Skills        []*Skill               `protobuf:"bytes,8,rep,name=skills,proto3" json:"skills,omitempty"`                           // bound skills -> prompt + scripts materialized in workspace
+	Knowledge     []string               `protobuf:"bytes,6,rep,name=knowledge,proto3" json:"knowledge,omitempty"`   // bound knowledge_base ids
+	Connectors    []*Connector           `protobuf:"bytes,7,rep,name=connectors,proto3" json:"connectors,omitempty"` // bound connectors -> their tools become agent tools
+	Skills        []*Skill               `protobuf:"bytes,8,rep,name=skills,proto3" json:"skills,omitempty"`         // bound skills -> prompt + scripts materialized in workspace
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -813,9 +813,9 @@ func (x *AgentConfig) GetKnowledge() []string {
 	return nil
 }
 
-func (x *AgentConfig) GetMcpServers() []*McpServer {
+func (x *AgentConfig) GetConnectors() []*Connector {
 	if x != nil {
-		return x.McpServers
+		return x.Connectors
 	}
 	return nil
 }
@@ -830,7 +830,7 @@ func (x *AgentConfig) GetSkills() []*Skill {
 type Skill struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
-	Prompt        string                 `protobuf:"bytes,2,opt,name=prompt,proto3" json:"prompt,omitempty"` // scripts (3) + env (4) removed — skills are prompt-only; capability comes from MCP + terminal.
+	Prompt        string                 `protobuf:"bytes,2,opt,name=prompt,proto3" json:"prompt,omitempty"` // scripts (3) + env (4) removed — skills are prompt-only; capability comes from connectors + terminal.
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1773,29 +1773,30 @@ const file_runtime_proto_rawDesc = "" +
 	"\x05rules\x18\x02 \x03(\v2\x11.runtime.PermRuleR\x05rules\",\n" +
 	"\x0fGetAgentRequest\x12\x19\n" +
 	"\bagent_id\x18\x01 \x01(\tR\aagentId\"\xdb\x02\n" +
-	"\tMcpServer\x12\x12\n" +
+	"\tConnector\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x10\n" +
 	"\x03url\x18\x02 \x01(\tR\x03url\x12\x1c\n" +
 	"\ttransport\x18\x03 \x01(\tR\ttransport\x129\n" +
-	"\aheaders\x18\x04 \x03(\v2\x1f.runtime.McpServer.HeadersEntryR\aheaders\x12\x18\n" +
+	"\aheaders\x18\x04 \x03(\v2\x1f.runtime.Connector.HeadersEntryR\aheaders\x12\x18\n" +
 	"\acommand\x18\x05 \x01(\tR\acommand\x12\x12\n" +
 	"\x04args\x18\x06 \x03(\tR\x04args\x12-\n" +
-	"\x03env\x18\a \x03(\v2\x1b.runtime.McpServer.EnvEntryR\x03env\x1a:\n" +
+	"\x03env\x18\a \x03(\v2\x1b.runtime.Connector.EnvEntryR\x03env\x1a:\n" +
 	"\fHeadersEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\x1a6\n" +
 	"\bEnvEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xfd\x01\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xfc\x01\n" +
 	"\vAgentConfig\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12#\n" +
 	"\rsystem_prompt\x18\x03 \x01(\tR\fsystemPrompt\x12\x14\n" +
 	"\x05model\x18\x04 \x01(\tR\x05model\x12\x14\n" +
 	"\x05tools\x18\x05 \x03(\tR\x05tools\x12\x1c\n" +
-	"\tknowledge\x18\x06 \x03(\tR\tknowledge\x123\n" +
-	"\vmcp_servers\x18\a \x03(\v2\x12.runtime.McpServerR\n" +
-	"mcpServers\x12&\n" +
+	"\tknowledge\x18\x06 \x03(\tR\tknowledge\x122\n" +
+	"\n" +
+	"connectors\x18\a \x03(\v2\x12.runtime.ConnectorR\n" +
+	"connectors\x12&\n" +
 	"\x06skills\x18\b \x03(\v2\x0e.runtime.SkillR\x06skills\"3\n" +
 	"\x05Skill\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x16\n" +
@@ -1893,7 +1894,7 @@ var file_runtime_proto_goTypes = []any{
 	(*PermRule)(nil),                // 8: runtime.PermRule
 	(*PermConfig)(nil),              // 9: runtime.PermConfig
 	(*GetAgentRequest)(nil),         // 10: runtime.GetAgentRequest
-	(*McpServer)(nil),               // 11: runtime.McpServer
+	(*Connector)(nil),               // 11: runtime.Connector
 	(*AgentConfig)(nil),             // 12: runtime.AgentConfig
 	(*Skill)(nil),                   // 13: runtime.Skill
 	(*SearchKnowledgeRequest)(nil),  // 14: runtime.SearchKnowledgeRequest
@@ -1911,16 +1912,16 @@ var file_runtime_proto_goTypes = []any{
 	(*KBFileContent)(nil),           // 26: runtime.KBFileContent
 	(*Event)(nil),                   // 27: runtime.Event
 	(*Command)(nil),                 // 28: runtime.Command
-	nil,                             // 29: runtime.McpServer.HeadersEntry
-	nil,                             // 30: runtime.McpServer.EnvEntry
+	nil,                             // 29: runtime.Connector.HeadersEntry
+	nil,                             // 30: runtime.Connector.EnvEntry
 }
 var file_runtime_proto_depIdxs = []int32{
 	2,  // 0: runtime.Assignment.model_cred:type_name -> runtime.ModelCredential
 	27, // 1: runtime.History.events:type_name -> runtime.Event
 	8,  // 2: runtime.PermConfig.rules:type_name -> runtime.PermRule
-	29, // 3: runtime.McpServer.headers:type_name -> runtime.McpServer.HeadersEntry
-	30, // 4: runtime.McpServer.env:type_name -> runtime.McpServer.EnvEntry
-	11, // 5: runtime.AgentConfig.mcp_servers:type_name -> runtime.McpServer
+	29, // 3: runtime.Connector.headers:type_name -> runtime.Connector.HeadersEntry
+	30, // 4: runtime.Connector.env:type_name -> runtime.Connector.EnvEntry
+	11, // 5: runtime.AgentConfig.connectors:type_name -> runtime.Connector
 	13, // 6: runtime.AgentConfig.skills:type_name -> runtime.Skill
 	15, // 7: runtime.SearchKnowledgeResponse.hits:type_name -> runtime.KHit
 	18, // 8: runtime.RecallResponse.hits:type_name -> runtime.MemHit

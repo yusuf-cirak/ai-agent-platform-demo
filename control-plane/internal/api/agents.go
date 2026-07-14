@@ -46,7 +46,7 @@ type agentBody struct {
 	GroupID      string   `json:"group_id"`
 	Tools        []string `json:"tools"`
 	Knowledge    []string `json:"knowledge"`
-	MCP          []string `json:"mcp"`
+	Connectors   []string `json:"connectors"`
 	Skills       []string `json:"skills"`
 }
 
@@ -116,15 +116,15 @@ func (a *API) validateAgent(ctx context.Context, b agentBody) error {
 			}
 		}
 	}
-	if len(b.MCP) > 0 {
-		ms, err := a.store.ListMCPServers(ctx, auth.Scope(ctx))
+	if len(b.Connectors) > 0 {
+		ms, err := a.store.ListConnectors(ctx, auth.Scope(ctx))
 		if err != nil {
 			return err
 		}
-		set := idSet(ms, func(m store.MCPServer) string { return m.ID })
-		for _, id := range b.MCP {
+		set := idSet(ms, func(m store.Connector) string { return m.ID })
+		for _, id := range b.Connectors {
 			if !set[id] {
-				return fmt.Errorf("unknown mcp id %q", id)
+				return fmt.Errorf("unknown connector id %q", id)
 			}
 		}
 	}
@@ -234,7 +234,7 @@ func (a *API) applyBindings(r *http.Request, id string, b agentBody) error {
 	if err := a.store.SetAgentKnowledge(r.Context(), id, b.Knowledge); err != nil {
 		return err
 	}
-	if err := a.store.SetAgentMCP(r.Context(), id, b.MCP); err != nil {
+	if err := a.store.SetAgentConnectors(r.Context(), id, b.Connectors); err != nil {
 		return err
 	}
 	return a.store.SetAgentSkills(r.Context(), id, b.Skills)

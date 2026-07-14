@@ -64,13 +64,13 @@ message PermConfig {
 
 message GetAgentRequest { string agent_id = 1; }
 
-message McpServer {
+message Connector {
   string name              = 1;
   string url               = 2;
-  string transport         = 3;  // http (Streamable HTTP) | sse | stdio
-  map<string, string> headers = 4;  // resolved auth headers (decrypted CP-side)
+  string transport         = 3;  // http (Streamable HTTP) | sse | stdio (MCP protocol) | app (declarative)
+  map<string, string> headers = 4;  // resolved auth headers / mapping (decrypted CP-side)
   string command           = 5;  // stdio: executable the worker spawns
-  repeated string args     = 6;  // stdio: argv
+  repeated string args     = 6;  // stdio: argv | app: enabled actions
   map<string, string> env  = 7;  // stdio: env (secrets resolved CP-side)
 }
 
@@ -81,14 +81,14 @@ message AgentConfig {
   string model         = 4;
   repeated string tools        = 5;
   repeated string knowledge    = 6;  // bound knowledge_base ids
-  repeated McpServer mcp_servers = 7;  // bound MCP servers -> their tools become agent tools
+  repeated Connector connectors = 7;  // bound connectors -> their tools become agent tools
   repeated Skill skills = 8;           // bound skills -> prompt + scripts materialized in workspace
 }
 
 message Skill {
   string name   = 1;
   string prompt = 2;
-  // scripts (3) + env (4) removed — skills are prompt-only; capability comes from MCP + terminal.
+  // scripts (3) + env (4) removed — skills are prompt-only; capability comes from connectors + terminal.
 }
 
 message SearchKnowledgeRequest {

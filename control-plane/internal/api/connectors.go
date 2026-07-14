@@ -14,8 +14,8 @@ import (
 // file by path, so it must not allow traversal. Matches the loader's allowlist.
 var connectorSlugRe = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,63}$`)
 
-func (a *API) listMCP(w http.ResponseWriter, r *http.Request) {
-	servers, err := a.store.ListMCPServers(r.Context(), auth.Scope(r.Context()))
+func (a *API) listConnectors(w http.ResponseWriter, r *http.Request) {
+	servers, err := a.store.ListConnectors(r.Context(), auth.Scope(r.Context()))
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -23,7 +23,7 @@ func (a *API) listMCP(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, servers)
 }
 
-func (a *API) createMCP(w http.ResponseWriter, r *http.Request) {
+func (a *API) createConnector(w http.ResponseWriter, r *http.Request) {
 	var b struct {
 		Name       string            `json:"name"`
 		URL        string            `json:"url"`
@@ -134,7 +134,7 @@ func (a *API) createMCP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "transport must be http, sse, stdio or app", http.StatusBadRequest)
 		return
 	}
-	id, err := a.store.CreateMCPServer(r.Context(), auth.Scope(r.Context()), name, u2, transport, headers, env, command, args)
+	id, err := a.store.CreateConnector(r.Context(), auth.Scope(r.Context()), name, u2, transport, headers, env, command, args)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return

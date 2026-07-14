@@ -45,7 +45,7 @@ func (a *API) PollConnectorTrigger(ctx context.Context, d store.DueCron) ([]stri
 
 	// resolve the connector's auth mapping -> concrete credential dict (audited, like GetAgent)
 	auth := map[string]any{}
-	if headers, _, err := a.store.MCPAuth(ctx, cfg.ConnectorID); err == nil {
+	if headers, _, err := a.store.ConnectorAuth(ctx, cfg.ConnectorID); err == nil {
 		for k, tmpl := range headers {
 			auth[k] = a.store.ResolveSecretsAudited(ctx, cfg.OrgID, "", "", tmpl)
 		}

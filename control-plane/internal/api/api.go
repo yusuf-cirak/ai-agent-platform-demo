@@ -92,8 +92,8 @@ type Store interface {
 	DeleteFile(ctx context.Context, kbID, path string) error
 	ListSessionsEnriched(ctx context.Context, orgID string, limit int) ([]store.SessionRow, error)
 	// mcp
-	CreateMCPServer(ctx context.Context, orgID, name, url, transport string, headers, env map[string]string, command string, args []string) (string, error)
-	MCPAuth(ctx context.Context, id string) (headers, env map[string]string, err error)
+	CreateConnector(ctx context.Context, orgID, name, url, transport string, headers, env map[string]string, command string, args []string) (string, error)
+	ConnectorAuth(ctx context.Context, id string) (headers, env map[string]string, err error)
 	ResolveSecretsAudited(ctx context.Context, orgID, agentID, sessionID, text string) string
 	SetTriggerCursor(ctx context.Context, id, cursor string) error
 	CreateSecret(ctx context.Context, orgID, name, kind, value string) (string, error)
@@ -108,8 +108,8 @@ type Store interface {
 	ExchangeAndStore(ctx context.Context, orgID, provider, code string) error
 	ListOAuthConnections(ctx context.Context, orgID string) ([]store.OAuthConnection, error)
 	DeleteOAuthConnection(ctx context.Context, orgID, provider string) error
-	ListMCPServers(ctx context.Context, orgID string) ([]store.MCPServer, error)
-	SetAgentMCP(ctx context.Context, agentID string, mcpIDs []string) error
+	ListConnectors(ctx context.Context, orgID string) ([]store.Connector, error)
+	SetAgentConnectors(ctx context.Context, agentID string, connectorIDs []string) error
 	// skills
 	CreateSkill(ctx context.Context, orgID, name, prompt string, isSystem bool) (string, error)
 	ListSkills(ctx context.Context, orgID string) ([]store.Skill, error)
@@ -245,16 +245,12 @@ func (a *API) Routes() *http.ServeMux {
 	mux.HandleFunc("GET /kb/{id}/file", a.getFileAPI)
 	mux.HandleFunc("DELETE /kb/{id}/file", a.deleteFileAPI)
 	mux.HandleFunc("POST /kb/search", a.searchKB)
-	mux.HandleFunc("GET /mcp", a.listMCP)
-	mux.HandleFunc("POST /mcp", a.createMCP)
-	mux.HandleFunc("GET /mcp/catalog", a.mcpCatalogHandler)
-	// Connectors = the user-facing name for the integration layer (MCP transports + declarative
-	// app connectors). Same handlers; /mcp* kept as a back-compat alias.
-	mux.HandleFunc("GET /connectors", a.listMCP)
-	mux.HandleFunc("POST /connectors", a.createMCP)
-	mux.HandleFunc("GET /connectors/catalog", a.mcpCatalogHandler)
+	// Connectors = the integration layer: remote MCP-protocol servers (http/sse/stdio) + declarative
+	// app connectors. One set of handlers.
+	mux.HandleFunc("GET /connectors", a.listConnectors)
+	mux.HandleFunc("POST /connectors", a.createConnector)
+	mux.HandleFunc("GET /connectors/catalog", a.connectorCatalogHandler)
 	mux.HandleFunc("POST /connectors/{id}/test", a.testConnector)
-	mux.HandleFunc("POST /mcp/{id}/test", a.testConnector)
 	mux.HandleFunc("GET /secrets", a.listSecrets)
 	mux.HandleFunc("POST /secrets", a.createSecret)
 	mux.HandleFunc("GET /secrets/access", a.secretAccessLog)

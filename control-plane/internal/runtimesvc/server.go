@@ -132,7 +132,7 @@ type Store interface {
 	SetStatus(ctx context.Context, sessionID, status string) error
 	StoreMemory(ctx context.Context, sessionID, content string, embedding []float64) error
 	GetAgent(ctx context.Context, id string) (*store.Agent, error)
-	MCPAuth(ctx context.Context, id string) (headers, env map[string]string, err error)
+	ConnectorAuth(ctx context.Context, id string) (headers, env map[string]string, err error)
 	ResolveSecretsAudited(ctx context.Context, orgID, agentID, sessionID, text string) string
 	WorkspaceForWorkerToken(ctx context.Context, token string) (string, bool)
 	SearchKnowledge(ctx context.Context, kbIDs []string, embedding []float64, k int) ([]store.KHit, error)
@@ -240,15 +240,15 @@ func (s *Server) GetAgent(ctx context.Context, req *pb.GetAgentRequest) (*pb.Age
 			}
 		}
 	}
-	for _, m := range a.MCPServers {
-		headers, env, _ := s.store.MCPAuth(ctx, m.ID) // decrypt CP-side; travels the secure gRPC channel
+	for _, m := range a.Connectors {
+		headers, env, _ := s.store.ConnectorAuth(ctx, m.ID) // decrypt CP-side; travels the secure gRPC channel
 		for k, v := range headers {                   // resolve {{secret:name}} refs + audit each use
 			headers[k] = s.store.ResolveSecretsAudited(ctx, scope, a.ID, sessionID, v)
 		}
 		for k, v := range env { // stdio env: same resolution + audit
 			env[k] = s.store.ResolveSecretsAudited(ctx, scope, a.ID, sessionID, v)
 		}
-		cfg.McpServers = append(cfg.McpServers, &pb.McpServer{Name: m.Name, Url: m.URL, Transport: m.Transport,
+		cfg.Connectors = append(cfg.Connectors, &pb.Connector{Name: m.Name, Url: m.URL, Transport: m.Transport,
 			Headers: headers, Command: m.Command, Args: m.Args, Env: env})
 	}
 	for _, sk := range a.Skills {
