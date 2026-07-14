@@ -83,12 +83,12 @@
     <div><label>Soul (optional personality — folded in front of the prompt)</label><textarea id="soul" placeholder="You are upbeat, terse, a little sarcastic…" style="min-height:60px"></textarea></div>
     <div style="color:var(--mut);font-size:12px;margin:2px 0 8px">Every agent automatically gets the sandbox terminal (bash + file ops) + RAG. Add capability via <b>Skills</b> below.</div>
     <div><label>Knowledge base IDs (comma-separated — see /knowledge.html)</label><input id="knowledge" placeholder=""></div>
-    <div><label>MCP servers</label>
-      <div class="tools" id="mcp"></div>
+    <div><label>Connectors</label>
+      <div class="tools" id="conn"></div>
       <div class="row" style="gap:6px;margin-top:6px">
-        <input id="mcpname" placeholder="name" style="flex:0 0 130px">
-        <input id="mcpurl" placeholder="http://host:port/mcp">
-        <button id="addmcp">+ add server</button>
+        <input id="connname" placeholder="name" style="flex:0 0 130px">
+        <input id="connurl" placeholder="https://…/mcp or /sse">
+        <button id="addconn">+ add server</button>
       </div>
     </div>
     <div><label>Skills (see /skills.html)</label>
@@ -104,11 +104,11 @@
 <script>
 const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-let agents=[], curId=null, mcps=[], skills=[];
+let agents=[], curId=null, conns=[], skills=[];
 
-async function loadMCP(boundIds){
-  mcps=await (await fetch("/mcp")).json();
-  $("#mcp").innerHTML=(mcps||[]).map(m=>
+async function loadConnectors(boundIds){
+  conns=await (await fetch("/connectors")).json();
+  $("#conn").innerHTML=||[]).map(m=>
     `<label><input type="checkbox" value="${esc(m.id)}" ${(boundIds||[]).includes(m.id)?'checked':''}> ${esc(m.name)}</label>`).join("")
     || '<span class="m" style="color:var(--mut)">none — add one below</span>';
 }
@@ -144,20 +144,20 @@ async function select(id){
   $("#color").value=a.color||autoColor(a.name); $("#icon").value=a.icon||""; $("#soul").value=a.soul||"";
   colorDirty=true; iconDirty=true;              // existing agent -> don't auto-overwrite on name edits
   await loadGroups(a.group_id||""); paintAvatar();
-  loadMCP((a.mcp_servers||[]).map(m=>m.id));
+  loadConnectors((a.connectors||[]).map(m=>m.id));
   loadSkills((a.skills||[]).map(s=>s.name));
   load(); flash("");
 }
 function blank(){ curId=null;$("#id").value="";$("#name").value="";$("#prompt").value="";$("#knowledge").value="";
   loadModels("");$("#soul").value="";$("#icon").value="";$("#color").value="#2f81f7";
   colorDirty=false; iconDirty=false; loadGroups(""); paintAvatar();
-  loadMCP([]);loadSkills([]);load(); }
+  loadConnectors([]);loadSkills([]);load(); }
 function body(){
   return {name:$("#name").value.trim(),system_prompt:$("#prompt").value,model:$("#model").value,
     soul:$("#soul").value, color:$("#color").value, icon:$("#icon").value.trim(),
     group_id:($("#group").value==="__new__"?"":$("#group").value),
     knowledge:$("#knowledge").value.split(",").map(s=>s.trim()).filter(Boolean),
-    mcp:[...document.querySelectorAll("#mcp input:checked")].map(c=>c.value),
+    connectors:[...document.querySelectorAll("#conn input:checked")].map(c=>c.value),
     skills:[...document.querySelectorAll("#skills input:checked")].map(c=>c.value)};
 }
 
@@ -230,14 +230,14 @@ $("#del").onclick=async()=>{
   const id=$("#id").value; if(!id) return;
   await fetch("/agents/"+id,{method:"DELETE"}); blank();
 };
-$("#addmcp").onclick=async()=>{
-  const name=$("#mcpname").value.trim(), url=$("#mcpurl").value.trim();
+$("#addconn").onclick=async()=>{
+  const name=$("#connname").value.trim(), url=$("#connurl").value.trim();
   if(!name||!url){flash("name+url");return;}
-  await fetch("/mcp",{method:"POST",body:JSON.stringify({name,url})});
-  $("#mcpname").value="";$("#mcpurl").value="";
-  loadMCP([...document.querySelectorAll("#mcp input:checked")].map(c=>c.value));
+  await fetch("/connectors",{method:"POST",body:JSON.stringify({name,url})});
+  $("#connname").value="";$("#connurl").value="";
+  loadConnectors([...document.querySelectorAll("#conn input:checked")].map(c=>c.value));
 };
-loadMCP([]); loadGroups(""); paintAvatar(); load(); loadModels("");
+loadConnectors([]); loadGroups(""); paintAvatar(); load(); loadModels("");
 </script>
 </body>
 </html>

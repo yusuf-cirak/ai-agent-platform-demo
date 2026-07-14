@@ -116,7 +116,7 @@ func New(ctx context.Context, dsn string) (*Store, error) {
 	// EXCLUDED: its workspace_id is an optional workspace-level override — org-level settings
 	// legitimately keep workspace_id NULL (GetSettings reads by org_id), and a blanket backfill
 	// would force every tenant's org_settings to the default workspace, violating org_settings_ws_uq.
-	for _, t := range []string{"agents", "agent_groups", "skills", "tools", "mcp_servers",
+	for _, t := range []string{"agents", "agent_groups", "skills", "tools", "connectors",
 		"secrets", "secret_access", "oauth_connections", "knowledge_bases", "loops",
 		"permission_rules", "feedback", "eval_cases", "triggers", "sessions", "memory"} {
 		if _, err := pool.Exec(ctx,

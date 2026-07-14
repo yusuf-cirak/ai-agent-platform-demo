@@ -33,7 +33,7 @@
   <div class="cards" id="oauth"></div>
   <p style="color:var(--mut);font-size:12px">Reference a connected provider's live access token anywhere as <code>{{oauth:github}}</code> — refreshed automatically.</p>
 
-  <h2>Catalog (token-based MCP)</h2>
+  <h2>Catalog</h2>
   <div class="cards" id="catalog"></div>
 
   <h2>Connected</h2>
@@ -65,12 +65,12 @@ async function loadOAuth(){
 }
 async function load(){
   loadOAuth();
-  catalog=await (await fetch("/mcp/catalog")).json();
+  catalog=await (await fetch("/connectors/catalog")).json();
   $("#catalog").innerHTML=catalog.map(e=>
     `<div class="card" data-k="${esc(e.key)}"><div class="ic">${esc(e.icon)}</div><div class="nm">${esc(e.name)}</div></div>`).join("")
     +`<div class="card" data-k="__custom__"><div class="ic">➕</div><div class="nm">Custom connector</div></div>`;
   document.querySelectorAll(".card[data-k]").forEach(c=>c.onclick=()=>openDlg(c.dataset.k));
-  const conn=await (await fetch("/mcp")).json();
+  const conn=await (await fetch("/connectors")).json();
   $("#connected").innerHTML=(conn||[]).map(m=>
     `<div class="conn"><b>${esc(m.name)}</b><span class="badge">${esc(m.transport)}</span>`+
     (m.has_auth?'<span class="lock">🔒 authed</span>':'<span class="badge">no auth</span>')+
@@ -92,7 +92,7 @@ function openDlg(key){
   if(key==="__custom__"){
     current={custom:true};
     $("#dlgTitle").textContent="Custom connector";
-    fields=`<label>Name</label><input id="f_name" placeholder="My MCP">
+    fields=`<label>Name</label><input id="f_name" placeholder="My connector">
       <label>Transport</label><select id="f_transport"><option value="http">http</option><option value="sse">sse</option><option value="stdio">stdio (local)</option></select>
       <div id="f_remote">
         <label>URL</label><input id="f_url" placeholder="https://…/mcp">
@@ -136,7 +136,7 @@ $("#form").addEventListener("submit", async e=>{
     const params={}; current.entry.params.forEach(p=>params[p.key]=$("#p_"+p.key).value);
     body={catalog_key:current.entry.key, params};
   }
-  const r=await fetch("/mcp",{method:"POST",body:JSON.stringify(body)});
+  const r=await fetch("/connectors",{method:"POST",body:JSON.stringify(body)});
   if(!r.ok){ alert(await r.text()); return; }
   load();
 });

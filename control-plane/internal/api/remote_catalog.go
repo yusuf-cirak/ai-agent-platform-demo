@@ -34,9 +34,9 @@ type CatalogEntry struct {
 	Description string            `json:"description,omitempty"`
 }
 
-// mcpCatalog: curated MCP integrations — remote (http) + local stdio (uvx-runnable Python
+// connectorCatalog: curated MCP integrations — remote (http) + local stdio (uvx-runnable Python
 // servers; the worker image ships uv).
-var mcpCatalog = []CatalogEntry{
+var connectorCatalog = []CatalogEntry{
 	{Key: "fetch", Name: "Fetch (web)", Icon: "🌐", Transport: "stdio",
 		Description: "Official web-fetch MCP server (runs in the worker via uvx)",
 		Command:     "uvx", Args: []string{"mcp-server-fetch"}},
@@ -73,7 +73,7 @@ var mcpCatalog = []CatalogEntry{
 }
 
 func catalogEntry(key string) (CatalogEntry, bool) {
-	for _, e := range mcpCatalog {
+	for _, e := range connectorCatalog {
 		if e.Key == key {
 			return e, true
 		}
@@ -102,14 +102,14 @@ func subst(tmpl string, params map[string]string) string {
 // curated slice is always the "featured" head; ?source=registry appends hundreds of servers
 // from the official MCP registry (fetched + cached), falling back to just the curated list
 // when the registry is unreachable.
-func (a *API) mcpCatalogHandler(w http.ResponseWriter, r *http.Request) {
+func (a *API) connectorCatalogHandler(w http.ResponseWriter, r *http.Request) {
 	src := r.URL.Query().Get("source")
 	var out []CatalogEntry
 	if src == "" || src == "app" {
 		out = append(out, appCatalogEntries()...) // first-party declarative app connectors
 	}
-	if src == "" || src == "mcp" {
-		out = append(out, mcpCatalog...)
+	if src == "" || src == "remote" {
+		out = append(out, connectorCatalog...)
 	}
 	if src == "registry" {
 		out = append(out, registryCatalog(r.Context())...)

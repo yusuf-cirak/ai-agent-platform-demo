@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Bring up the whole stack in KEYLESS test mode: datastores + stub LLM + stub MCP
+# Bring up the whole stack in KEYLESS test mode: datastores + stub LLM + stub connector
 # + control plane with k8s worker launching. Open http://localhost:8080 and test.
 set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -15,12 +15,12 @@ docker start aap-jaeger >/dev/null 2>&1 || docker run -d --name aap-jaeger -p 16
 echo "== build + load worker image into k8s node"
 bash "$ROOT/scripts/load_image.sh" >/dev/null 2>&1 && echo "   image loaded"
 
-echo "== stub LLM (:4010) + stub MCP (:4020)"
+echo "== stub LLM (:4010) + stub connector (:4020)"
 # pkill -f is unreliable for python.exe on Windows/Git Bash — kill by listening port
 powershell -Command "Get-NetTCPConnection -State Listen -LocalPort 4010,4020 -ErrorAction SilentlyContinue | Select-Object -Expand OwningProcess -Unique | ForEach-Object { Stop-Process -Id \$_ -Force -ErrorAction SilentlyContinue }" 2>/dev/null
 sleep 1
 py "$ROOT/scripts/stub_openai.py" 4010 >/tmp/stub_llm.log 2>&1 &
-py "$ROOT/scripts/stub_mcp.py" 4020 >/tmp/stub_mcp.log 2>&1 &
+py "$ROOT/scripts/stub_connector.py" 4020 >/tmp/stub_connector.log 2>&1 &
 sleep 1
 
 echo "== control plane (:8080 http, :9090 grpc) with k8s launch + stub LLM"
@@ -37,5 +37,5 @@ curl -s -o /dev/null -w "   control plane http=%{http_code}\n" localhost:8080/he
 echo
 echo "READY → open http://localhost:8080"
 echo "  /agents.html  /knowledge.html  /chat.html  /works.html  /dashboard.html  /governance.html"
-echo "  stub LLM calls whatever tool the agent has; MCP stub at http://host.docker.internal:4020/mcp"
-echo "  logs: /tmp/cp.log /tmp/stub_llm.log /tmp/stub_mcp.log"
+echo "  stub LLM calls whatever tool the agent has; connector (MCP) stub at http://host.docker.internal:4020/mcp"
+echo "  logs: /tmp/cp.log /tmp/stub_llm.log /tmp/stub_connector.log"

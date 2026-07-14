@@ -1,4 +1,4 @@
--- AAOP layer: orgs, agents + bindings, tools, MCP, knowledge, work DAG.
+-- AAOP layer: orgs, agents + bindings, tools, connectors, knowledge, work DAG.
 -- Multi-tenant by design: org_id on every table now; auth/RBAC enforced later.
 -- Idempotent. knowledge_chunks (vector) is created dim-aware in store.New().
 
@@ -88,10 +88,21 @@ CREATE TABLE IF NOT EXISTS agent_knowledge (
     kb_id    UUID NOT NULL,
     PRIMARY KEY (agent_id, kb_id)
 );
-CREATE TABLE IF NOT EXISTS agent_mcp_servers (
-    agent_id UUID NOT NULL REFERENCES agents(id) ON DELETE CASCADE,
-    mcp_id   UUID NOT NULL,
-    PRIMARY KEY (agent_id, mcp_id)
+-- Connectors were formerly "mcp_servers" (the integration layer now covers declarative app
+-- connectors too, not only MCP-protocol servers). Rename in place on existing DBs; idempotent.
+ALTER TABLE IF EXISTS mcp_servers RENAME TO connectors;
+ALTER TABLE IF EXISTS agent_mcp_servers RENAME TO agent_connectors;
+DO $$ BEGIN
+    IF EXISTS (SELECT 1 FROM information_schema.columns
+               WHERE table_name='agent_connectors' AND column_name='mcp_id') THEN
+        ALTER TABLE agent_connectors RENAME COLUMN mcp_id TO connector_id;
+    END IF;
+END $$;
+
+CREATE TABLE IF NOT EXISTS agent_connectors (
+    agent_id     UUID NOT NULL REFERENCES agents(id) ON DELETE CASCADE,
+    connector_id UUID NOT NULL,
+    PRIMARY KEY (agent_id, connector_id)
 );
 
 -- skills: prompt + script bundle (user-authored + system), bound to agents
@@ -120,7 +131,7 @@ CREATE TABLE IF NOT EXISTS tools (
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
-CREATE TABLE IF NOT EXISTS mcp_servers (
+CREATE TABLE IF NOT EXISTS connectors (
     id         UUID PRIMARY KEY,
     org_id     UUID NOT NULL REFERENCES organizations(id),
     name       TEXT NOT NULL,
@@ -129,10 +140,10 @@ CREATE TABLE IF NOT EXISTS mcp_servers (
     auth       JSONB NOT NULL DEFAULT '{}',        -- legacy/unused (plaintext); use auth_enc
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
-ALTER TABLE mcp_servers ADD COLUMN IF NOT EXISTS auth_enc TEXT NOT NULL DEFAULT ''; -- AES-GCM({headers,env} JSON)
+ALTER TABLE connectors ADD COLUMN IF NOT EXISTS auth_enc TEXT NOT NULL DEFAULT ''; -- AES-GCM({headers,env} JSON)
 -- stdio transport: the worker spawns `command args...` and speaks JSON-RPC over stdin/stdout.
-ALTER TABLE mcp_servers ADD COLUMN IF NOT EXISTS command TEXT NOT NULL DEFAULT '';
-ALTER TABLE mcp_servers ADD COLUMN IF NOT EXISTS args JSONB NOT NULL DEFAULT '[]';
+ALTER TABLE connectors ADD COLUMN IF NOT EXISTS command TEXT NOT NULL DEFAULT '';
+ALTER TABLE connectors ADD COLUMN IF NOT EXISTS args JSONB NOT NULL DEFAULT '[]';
 
 -- secrets vault (C2): named, encrypted values referenced as {{secret:name}} + resolved server-side.
 CREATE TABLE IF NOT EXISTS secrets (
@@ -259,7 +270,7 @@ CREATE TABLE IF NOT EXISTS permission_rules (
     id         UUID PRIMARY KEY,
     org_id     UUID NOT NULL REFERENCES organizations(id),
     effect     TEXT NOT NULL,   -- allow | deny | ask
-    pattern    TEXT NOT NULL,   -- glob on tool name, e.g. mcp_*, calc, *
+    pattern    TEXT NOT NULL,   -- glob on tool name, e.g. conn_*, calc, *
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
@@ -319,7 +330,7 @@ ALTER TABLE agents             ADD COLUMN IF NOT EXISTS workspace_id UUID REFERE
 ALTER TABLE agent_groups       ADD COLUMN IF NOT EXISTS workspace_id UUID REFERENCES workspaces(id);
 ALTER TABLE skills             ADD COLUMN IF NOT EXISTS workspace_id UUID REFERENCES workspaces(id);
 ALTER TABLE tools              ADD COLUMN IF NOT EXISTS workspace_id UUID REFERENCES workspaces(id);
-ALTER TABLE mcp_servers        ADD COLUMN IF NOT EXISTS workspace_id UUID REFERENCES workspaces(id);
+ALTER TABLE connectors        ADD COLUMN IF NOT EXISTS workspace_id UUID REFERENCES workspaces(id);
 ALTER TABLE secrets            ADD COLUMN IF NOT EXISTS workspace_id UUID REFERENCES workspaces(id);
 ALTER TABLE secret_access      ADD COLUMN IF NOT EXISTS workspace_id UUID;
 ALTER TABLE oauth_connections  ADD COLUMN IF NOT EXISTS workspace_id UUID REFERENCES workspaces(id);

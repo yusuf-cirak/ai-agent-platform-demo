@@ -9,7 +9,7 @@ import (
 
 // Agent is a configuration row — the thing users build in the UI. It becomes a
 // running process (worker pod) only when a session starts.
-type MCPRef struct {
+type ConnectorRef struct {
 	ID        string   `json:"id"`
 	Name      string   `json:"name"`
 	URL       string   `json:"url"`
@@ -33,7 +33,7 @@ type Agent struct {
 	GroupColor   string   `json:"group_color"`  // resolved (display)
 	Tools        []string `json:"tools"`       // bound built-in/tool keys
 	Knowledge    []string `json:"knowledge"`   // bound knowledge_base ids
-	MCPServers   []MCPRef   `json:"mcp_servers"` // bound MCP servers (resolved)
+	Connectors   []ConnectorRef   `json:"connectors"` // bound connectors (resolved)
 	Skills       []SkillRef `json:"skills"`      // bound skills (resolved: prompt + scripts)
 }
 
@@ -103,21 +103,21 @@ func (s *Store) GetAgent(ctx context.Context, id string) (*Agent, error) {
 		return nil, err
 	}
 	mrows, err := s.pool.Query(ctx,
-		`SELECT m.id::text, m.name, m.url, m.transport, coalesce(m.command,''), coalesce(m.args,'[]') FROM agent_mcp_servers am
-		   JOIN mcp_servers m ON m.id = am.mcp_id WHERE am.agent_id=$1`, id)
+		`SELECT m.id::text, m.name, m.url, m.transport, coalesce(m.command,''), coalesce(m.args,'[]') FROM agent_connectors am
+		   JOIN connectors m ON m.id = am.connector_id WHERE am.agent_id=$1`, id)
 	if err != nil {
 		return nil, err
 	}
 	defer mrows.Close()
-	a.MCPServers = []MCPRef{}
+	a.Connectors = []ConnectorRef{}
 	for mrows.Next() {
-		var m MCPRef
+		var m ConnectorRef
 		var argsRaw []byte
 		if err := mrows.Scan(&m.ID, &m.Name, &m.URL, &m.Transport, &m.Command, &argsRaw); err != nil {
 			return nil, err
 		}
 		_ = json.Unmarshal(argsRaw, &m.Args)
-		a.MCPServers = append(a.MCPServers, m)
+		a.Connectors = append(a.Connectors, m)
 	}
 	a.Skills, err = s.agentSkills(ctx, id)
 	if err != nil {

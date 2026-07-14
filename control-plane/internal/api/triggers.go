@@ -87,7 +87,7 @@ func (a *API) createTrigger(w http.ResponseWriter, r *http.Request) {
 		}
 		// IDOR guard: the connector must belong to the caller's workspace (never trust a body id).
 		owned := false
-		if servers, err := a.store.ListMCPServers(r.Context(), auth.Scope(r.Context())); err == nil {
+		if servers, err := a.store.ListConnectors(r.Context(), auth.Scope(r.Context())); err == nil {
 			for _, s := range servers {
 				if s.ID == b.ConnectorID {
 					owned = true
