@@ -13,9 +13,9 @@ bash "$(dirname "$0")/gen_certs.sh"  # ensure mTLS certs exist before they're ba
 echo "building $IMAGE ..."
 # stage the shared connector manifests into the worker build context (like certs), then clean up
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-cp -r "$ROOT/connectors" "$ROOT/worker/connectors" 2>/dev/null || true
-( cd "$ROOT/worker" && docker build -t "$IMAGE" . >/dev/null )
-rm -rf "$ROOT/worker/connectors"
+cp -r "$ROOT/packages/connectors" "$ROOT/apps/worker/connectors" 2>/dev/null || true
+( cd "$ROOT/apps/worker" && docker build -t "$IMAGE" . >/dev/null )
+rm -rf "$ROOT/apps/worker/connectors"
 
 echo "importing $IMAGE into node $NODE (k8s.io namespace) ..."
 docker save "$IMAGE" | docker exec -i "$NODE" ctr -n k8s.io images import -

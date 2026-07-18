@@ -44,8 +44,8 @@ var (
 func manifestDirs() []string {
 	return []string{
 		os.Getenv("CONNECTOR_MANIFESTS_DIR"),
-		"connectors/manifests",
-		"../connectors/manifests",
+		"packages/connectors/manifests",       // from repo root
+		"../../packages/connectors/manifests", // from apps/api
 	}
 }
 

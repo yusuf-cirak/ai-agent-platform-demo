@@ -19,19 +19,15 @@ import urllib.request
 from typing import Any, Callable
 
 # Manifest lookup: an explicit dir (prod image sets CONNECTOR_MANIFESTS_DIR), a bundled copy next
-# to this package, then the repo's connectors/manifests as a dev fallback. Single source of truth
-# is connectors/manifests/*.json; the worker image COPYs them in.
+# to this package, then the repo's packages/connectors/manifests as a dev fallback. Single source
+# of truth is packages/connectors/manifests/*.json; the worker image COPYs them in.
 _MANIFEST_DIRS = [
     os.environ.get("CONNECTOR_MANIFESTS_DIR", ""),
     os.path.join(os.path.dirname(__file__), "manifests"),
     # image layout: package at /app/worker, manifests at /app/connectors/manifests (one ..)
     os.path.join(os.path.dirname(__file__), "..", "connectors", "manifests"),
-    # dev layout: package at repo/worker/worker, manifests at repo/connectors/manifests (two ..)
-    os.path.join(os.path.dirname(__file__), "..", "..", "connectors", "manifests"),
-    # monorepo dev layout: package at repo/apps/worker/worker, manifests at
-    # repo/connectors/manifests (three ..) — ponytail: connectors/ hasn't moved into apps/ yet
-    # (later restructure phase); update this when it does.
-    os.path.join(os.path.dirname(__file__), "..", "..", "..", "connectors", "manifests"),
+    # dev layout: apps/worker/worker -> repo/packages/connectors/manifests (three ..)
+    os.path.join(os.path.dirname(__file__), "..", "..", "..", "packages", "connectors", "manifests"),
 ]
 
 

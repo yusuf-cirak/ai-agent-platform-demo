@@ -35,8 +35,8 @@ tasks:
       - bash scripts/load_image.sh
 
   proto:
-    desc: Regenerate proto stubs (Go + Python) from proto/
+    desc: Regenerate proto stubs (Go + Python) from packages/proto/
     cmds:
-      - 'protoc -I proto --go_out=apps/api --go_opt=module=aapcp --go-grpc_out=apps/api --go-grpc_opt=module=aapcp proto/runtime.proto'
-      - 'python -m grpc_tools.protoc -I proto --python_out=apps/worker/worker/pb --grpc_python_out=apps/worker/worker/pb proto/runtime.proto'
+      - 'protoc -I packages/proto --go_out=apps/api --go_opt=module=aapcp --go-grpc_out=apps/api --go-grpc_opt=module=aapcp packages/proto/runtime.proto'
+      - 'python -m grpc_tools.protoc -I packages/proto --python_out=apps/worker/worker/pb --grpc_python_out=apps/worker/worker/pb packages/proto/runtime.proto'
       - "sed -i 's/^import runtime_pb2 as runtime__pb2/from . import runtime_pb2 as runtime__pb2/' apps/worker/worker/pb/runtime_pb2_grpc.py"
