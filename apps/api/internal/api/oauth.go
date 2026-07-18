@@ -69,14 +69,34 @@ func (a *API) oauthProviders(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, out)
 }
 
+// oauthStateCookie binds an in-flight OAuth flow to the browser that started it (anti-CSRF).
+const oauthStateCookie = "aap_oauth_state"
+
+func setStateCookie(w http.ResponseWriter, r *http.Request, st string) {
+	http.SetCookie(w, &http.Cookie{
+		Name: oauthStateCookie, Value: st, Path: "/oauth/", MaxAge: 600,
+		HttpOnly: true, Secure: r.TLS != nil, SameSite: http.SameSiteLaxMode,
+	})
+}
+
+func clearStateCookie(w http.ResponseWriter, r *http.Request) {
+	http.SetCookie(w, &http.Cookie{
+		Name: oauthStateCookie, Value: "", Path: "/oauth/", MaxAge: -1,
+		HttpOnly: true, Secure: r.TLS != nil, SameSite: http.SameSiteLaxMode,
+	})
+}
+
 // GET /oauth/{provider}/connect — redirect the user to the provider's consent screen.
 func (a *API) oauthConnect(w http.ResponseWriter, r *http.Request) {
 	provider := r.PathValue("provider")
-	url, err := store.AuthorizeURL(provider, newState(provider))
+	st := newState(provider)
+	url, err := store.AuthorizeURL(provider, st)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
+	// SameSite=Lax so the cookie rides the top-level redirect back from the provider.
+	setStateCookie(w, r, st)
 	http.Redirect(w, r, url, http.StatusFound)
 }
 
@@ -84,7 +104,17 @@ func (a *API) oauthConnect(w http.ResponseWriter, r *http.Request) {
 func (a *API) oauthCallback(w http.ResponseWriter, r *http.Request) {
 	provider := r.PathValue("provider")
 	code := r.URL.Query().Get("code")
-	prov, ok := takeState(r.URL.Query().Get("state"))
+	state := r.URL.Query().Get("state")
+	clearStateCookie(w, r)
+	// Anti-CSRF: the state in the URL must match the HttpOnly cookie set at /connect. An attacker
+	// cannot forge the victim's cookie, so an injected code+state (login/account-linking CSRF) is
+	// rejected before any token exchange or storage.
+	c, err := r.Cookie(oauthStateCookie)
+	if err != nil || c.Value == "" || c.Value != state {
+		http.Error(w, "invalid oauth state", http.StatusBadRequest)
+		return
+	}
+	prov, ok := takeState(state)
 	if !ok || prov != provider || code == "" {
 		http.Error(w, "invalid oauth state or code", http.StatusBadRequest)
 		return
@@ -93,7 +123,7 @@ func (a *API) oauthCallback(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "oauth exchange failed: "+err.Error(), http.StatusBadGateway)
 		return
 	}
-	http.Redirect(w, r, "/integrations.html?connected="+provider, http.StatusFound)
+	http.Redirect(w, r, "/connectors.html?connected="+provider, http.StatusFound)
 }
 
 // GET /oauth/connections — connected providers (no tokens).
