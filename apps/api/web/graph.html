@@ -59,7 +59,7 @@ function depthOf(n, byId, memo){
 }
 async function load(){
   if(!wid){ $("#goal").textContent="no ?work=<id>"; return; }
-  const g=await (await fetch("/loops/"+wid+"/graph")).json();
+  const g=await (await fetch("/api/loops/"+wid+"/graph")).json();
   nodes=g.nodes||[]; $("#goal").textContent=g.goal+" "; const s=$("#status"); s.textContent="["+g.status+"]";
   render();
 }
@@ -96,7 +96,7 @@ async function drill(n){
   $("#dmeta").textContent=`${n.agent_name||'-'} · ${n.status} · ${n.tokens} tokens · ${n.tool_calls} tools`;
   curSession=n.session_id;
   if(!n.session_id){ $("#events").innerHTML="<i>not started</i>"; $("#slider").max=0; $("#ttmax").textContent=0; return; }
-  curEvents=await (await fetch("/sessions/"+n.session_id+"/events")).json();
+  curEvents=await (await fetch("/api/sessions/"+n.session_id+"/events")).json();
   $("#slider").max=curEvents.length; $("#slider").value=curEvents.length;
   $("#ttmax").textContent=curEvents.length; showEvents(curEvents.length);
 }
@@ -107,7 +107,7 @@ function showEvents(upto){
 }
 $("#slider").oninput=e=>showEvents(+e.target.value);
 $("#fork").onclick=async()=>{
-  const j=await (await fetch("/loops/"+wid+"/fork",{method:"POST"})).json();
+  const j=await (await fetch("/api/loops/"+wid+"/fork",{method:"POST"})).json();
   location.href="/graph.html?work="+j.id;
 };
 load(); setInterval(load,3000);

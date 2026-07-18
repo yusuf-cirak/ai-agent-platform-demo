@@ -87,14 +87,14 @@
 const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 async function load(){
-  const d=await (await fetch("/governance")).json();
+  const d=await (await fetch("/api/governance")).json();
   const s=d.settings, spend=d.spend_usd||0;
   $("#spend").textContent="$"+spend.toFixed(4);
   $("#budget").value=s.budget_usd||0; $("#gate").checked=!!s.gate_all;
   $("#maxworkers").value=s.max_workers||0; $("#maxloops").value=s.max_loops||0;
   $("#mode").value=s.permission_mode||"auto";
   $("#loopprompt").value=s.loop_prompt||"";
-  try{ const sl=await (await fetch("/system/limits")).json();
+  try{ const sl=await (await fetch("/api/system/limits")).json();
     $("#sysworkers").value=sl.max_workers||0; $("#sysloops").value=sl.max_loops||0; }catch(e){}
   $("#rules").innerHTML=(d.rules||[]).map(r=>
     `<div style="padding:3px 0;border-bottom:1px solid #1c2128">
@@ -102,17 +102,17 @@ async function load(){
        <code>${esc(r.pattern)}</code>
        <span class="lnk" data-id="${esc(r.id)}" style="color:var(--err);cursor:pointer;float:right">✕</span></div>`).join("")
     || '<span style="color:var(--mut)">no rules — mode default applies</span>';
-  document.querySelectorAll("#rules .lnk").forEach(el=>el.onclick=async()=>{ await fetch("/permission_rules/"+el.dataset.id,{method:"DELETE"}); load(); });
+  document.querySelectorAll("#rules .lnk").forEach(el=>el.onclick=async()=>{ await fetch("/api/permission_rules/"+el.dataset.id,{method:"DELETE"}); load(); });
   if(s.budget_usd>0){ $("#budgetlbl").textContent="$"+s.budget_usd.toFixed(4);
     const pct=Math.min(100,spend/s.budget_usd*100); $("#barfill").style.width=pct+"%";
     $("#barfill").style.background=pct>=100?"var(--err)":pct>80?"var(--warn)":"var(--ok)"; }
   else { $("#budgetlbl").textContent="∞"; $("#barfill").style.width="0%"; }
 }
 async function saveSettings(){
-  await fetch("/governance",{method:"PUT",body:JSON.stringify({
+  await fetch("/api/governance",{method:"PUT",body:JSON.stringify({
     budget_usd:+$("#budget").value, gate_all:$("#gate").checked, permission_mode:$("#mode").value,
     loop_prompt:$("#loopprompt").value, max_workers:+$("#maxworkers").value, max_loops:+$("#maxloops").value})});
-  await fetch("/system/limits",{method:"PUT",body:JSON.stringify({
+  await fetch("/api/system/limits",{method:"PUT",body:JSON.stringify({
     max_workers:+$("#sysworkers").value, max_loops:+$("#sysloops").value})});
 }
 $("#saveloop").onclick=async()=>{ await saveSettings(); $("#loopmsg").textContent="saved"; setTimeout(()=>$("#loopmsg").textContent="",1500); };
@@ -120,23 +120,23 @@ $("#save").onclick=async()=>{ await saveSettings(); $("#msg").textContent="saved
 $("#savemode").onclick=async()=>{ await saveSettings(); $("#modemsg").textContent="saved"; setTimeout(()=>$("#modemsg").textContent="",1500); load(); };
 $("#addrule").onclick=async()=>{
   const pat=$("#rpat").value.trim(); if(!pat) return;
-  await fetch("/permission_rules",{method:"POST",body:JSON.stringify({effect:$("#reff").value,pattern:pat})});
+  await fetch("/api/permission_rules",{method:"POST",body:JSON.stringify({effect:$("#reff").value,pattern:pat})});
   $("#rpat").value=""; load();
 };
 $("#report").onclick=async()=>{
   $("#report").disabled=true; $("#report").textContent="generating…";
-  const d=await (await fetch("/report",{method:"POST"})).json();
+  const d=await (await fetch("/api/report",{method:"POST"})).json();
   $("#out").style.display="block"; $("#out").textContent=d.summary;
   $("#report").disabled=false; $("#report").textContent="Generate status report";
 };
 async function loadWsBudget(){
-  const d=await (await fetch("/workspace/budget")).json();
+  const d=await (await fetch("/api/workspace/budget")).json();
   $("#wsspend").textContent="$"+(d.spent_usd||0).toFixed(4);
   $("#wsbudgetlbl").textContent=d.budget_usd>0?"$"+d.budget_usd.toFixed(4):"∞";
   $("#wsbudget").value=d.budget_usd||0;
 }
 $("#wssave").onclick=async()=>{
-  const r=await fetch("/workspace/budget",{method:"POST",body:JSON.stringify({budget_usd:+$("#wsbudget").value})});
+  const r=await fetch("/api/workspace/budget",{method:"POST",body:JSON.stringify({budget_usd:+$("#wsbudget").value})});
   $("#wsmsg").textContent=r.status===403?"admin only":r.ok?"saved":"error";
   $("#wsmsg").style.color=r.ok?"var(--ok)":"var(--err)";
   setTimeout(()=>$("#wsmsg").textContent="",1500);

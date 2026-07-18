@@ -45,12 +45,12 @@
 const $=s=>document.querySelector(s), esc=s=>(s||"").replace(/[<>&"']/g,c=>({"<":"&lt;",">":"&gt;","&":"&amp;",'"':'&quot;',"'":'&#39;'}[c]));
 $("#kind").onchange=()=>{ $("#cronrow").style.display = $("#kind").value==="cron"?"":"none"; };
 async function loadAgents(){
-  const ags=await (await fetch("/agents")).json();
+  const ags=await (await fetch("/api/agents")).json();
   $("#agent").innerHTML='<option value="">— platform default —</option>'+
     ags.map(a=>`<option value="${esc(a.id)}">${esc(a.name)}</option>`).join("");
 }
 async function load(){
-  const ts=await (await fetch("/triggers")).json();
+  const ts=await (await fetch("/api/triggers")).json();
   $("#list").innerHTML=(ts||[]).map(t=>{
     const hook = t.kind==="webhook" ? `<div class="hook">POST ${location.origin}/hooks/${esc(t.secret)}</div>` : "";
     const sched = t.kind==="cron" ? `<span class="badge">${esc(t.spec)}</span> next: ${esc(t.next_run||"—")}` : "inbound";
@@ -63,16 +63,16 @@ async function load(){
       <div class="meta">${esc(t.agent_name||'(default)')} · ${sched} · last: ${esc(t.last_run||'never')}</div>
       <div class="meta">${esc(t.task_template)}</div>${hook}</div>`;
   }).join("") || '<div class="meta">no triggers yet</div>';
-  document.querySelectorAll("[data-del]").forEach(el=>el.onclick=async()=>{ await fetch("/triggers/"+el.dataset.del,{method:"DELETE"}); load(); });
+  document.querySelectorAll("[data-del]").forEach(el=>el.onclick=async()=>{ await fetch("/api/triggers/"+el.dataset.del,{method:"DELETE"}); load(); });
   document.querySelectorAll("[data-toggle]").forEach(el=>el.onclick=async()=>{
-    await fetch("/triggers/"+el.dataset.toggle+"/toggle",{method:"POST",
+    await fetch("/api/triggers/"+el.dataset.toggle+"/toggle",{method:"POST",
       body:JSON.stringify({enabled:el.dataset.en==="1",spec:el.dataset.spec})}); load(); });
 }
 $("#add").onclick=async()=>{
   const b={name:$("#name").value.trim(),kind:$("#kind").value,agent_id:$("#agent").value,
            spec:$("#spec").value.trim(),task_template:$("#task").value};
   if(!b.name) return;
-  const r=await fetch("/triggers",{method:"POST",body:JSON.stringify(b)});
+  const r=await fetch("/api/triggers",{method:"POST",body:JSON.stringify(b)});
   if(!r.ok){ alert(await r.text()); return; }
   $("#name").value=""; $("#task").value=""; load();
 };

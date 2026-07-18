@@ -65,12 +65,12 @@ async function loadOAuth(){
 }
 async function load(){
   loadOAuth();
-  catalog=await (await fetch("/connectors/catalog")).json();
+  catalog=await (await fetch("/api/connectors/catalog")).json();
   $("#catalog").innerHTML=catalog.map(e=>
     `<div class="card" data-k="${esc(e.key)}"><div class="ic">${esc(e.icon)}</div><div class="nm">${esc(e.name)}</div></div>`).join("")
     +`<div class="card" data-k="__custom__"><div class="ic">➕</div><div class="nm">Custom connector</div></div>`;
   document.querySelectorAll(".card[data-k]").forEach(c=>c.onclick=()=>openDlg(c.dataset.k));
-  const conn=await (await fetch("/connectors")).json();
+  const conn=await (await fetch("/api/connectors")).json();
   $("#connected").innerHTML=(conn||[]).map(m=>
     `<div class="conn"><b>${esc(m.name)}</b><span class="badge">${esc(m.transport)}</span>`+
     (m.has_auth?'<span class="lock">🔒 authed</span>':'<span class="badge">no auth</span>')+
@@ -81,7 +81,7 @@ async function load(){
     const id=b.dataset.id, h=document.getElementById("h-"+id);
     h.textContent="⏳"; h.style.color="var(--mut)";
     try{
-      const r=await (await fetch("/connectors/"+id+"/test",{method:"POST"})).json();
+      const r=await (await fetch("/api/connectors/"+id+"/test",{method:"POST"})).json();
       h.textContent=(r.ok?"✓ ":"✗ ")+(r.detail||""); h.style.color=r.ok?"var(--ok)":"#f85149";
     }catch(e){ h.textContent="✗ error"; h.style.color="#f85149"; }
   });
@@ -136,7 +136,7 @@ $("#form").addEventListener("submit", async e=>{
     const params={}; current.entry.params.forEach(p=>params[p.key]=$("#p_"+p.key).value);
     body={catalog_key:current.entry.key, params};
   }
-  const r=await fetch("/connectors",{method:"POST",body:JSON.stringify(body)});
+  const r=await fetch("/api/connectors",{method:"POST",body:JSON.stringify(body)});
   if(!r.ok){ alert(await r.text()); return; }
   load();
 });

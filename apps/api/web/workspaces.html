@@ -42,9 +42,9 @@ const $=s=>document.querySelector(s), esc=s=>(s||"").replace(/[<>&"']/g,c=>({"<"
 let me=null, activeMembersWs=null;
 
 async function load(){
-  me=await (await fetch("/auth/me")).json();
+  me=await (await fetch("/api/auth/me")).json();
   $("#who").innerHTML=`${esc(me.user.email)} · <a href="#" id="logout">logout</a>`;
-  $("#logout").onclick=async e=>{e.preventDefault();await fetch("/auth/logout",{method:"POST"});location.href="/login.html";};
+  $("#logout").onclick=async e=>{e.preventDefault();await fetch("/api/auth/logout",{method:"POST"});location.href="/login.html";};
   const ms=me.memberships||[];
   $("#list").innerHTML=ms.map(m=>{
     const active=m.workspace_id===me.active_workspace;
@@ -57,7 +57,7 @@ async function load(){
     </div></div>`;
   }).join("")||'<div class="mut">no workspaces</div>';
   document.querySelectorAll("[data-sw]").forEach(b=>b.onclick=async()=>{
-    await fetch("/auth/workspace",{method:"POST",body:JSON.stringify({id:b.dataset.sw})}); location.reload();
+    await fetch("/api/auth/workspace",{method:"POST",body:JSON.stringify({id:b.dataset.sw})}); location.reload();
   });
   document.querySelectorAll("[data-mem]").forEach(b=>b.onclick=()=>loadMembers(b.dataset.mem,b.dataset.n));
   // default the members panel to the active workspace
@@ -66,12 +66,12 @@ async function load(){
 }
 $("#create").onclick=async()=>{
   const name=$("#newName").value.trim(); if(!name)return;
-  const r=await fetch("/workspaces",{method:"POST",body:JSON.stringify({name})});
+  const r=await fetch("/api/workspaces",{method:"POST",body:JSON.stringify({name})});
   if(r.ok){ $("#newName").value=""; load(); } else { $("#cmsg").textContent=await r.text(); }
 };
 async function loadMembers(wsId,wsName){
   activeMembersWs=wsId; $("#mwsn").textContent="· "+wsName;
-  const r=await fetch("/workspaces/"+wsId+"/members");
+  const r=await fetch("/api/workspaces/"+wsId+"/members");
   if(!r.ok){ $("#members").innerHTML=`<tr><td colspan=4 class="mut">${esc(await r.text())}</td></tr>`; return; }
   const ms=await r.json();
   $("#members").innerHTML=(ms||[]).map(m=>
@@ -79,12 +79,12 @@ async function loadMembers(wsId,wsName){
       <td><a href="#" data-rm="${esc(m.user_id)}">remove</a></td></tr>`).join("")
     ||'<tr><td colspan=4 class="mut">no members</td></tr>';
   document.querySelectorAll("[data-rm]").forEach(a=>a.onclick=async e=>{e.preventDefault();
-    await fetch("/workspaces/"+activeMembersWs+"/members/"+a.dataset.rm,{method:"DELETE"}); loadMembers(activeMembersWs,wsName);});
+    await fetch("/api/workspaces/"+activeMembersWs+"/members/"+a.dataset.rm,{method:"DELETE"}); loadMembers(activeMembersWs,wsName);});
 }
 $("#addM").onclick=async()=>{
   if(!activeMembersWs)return;
   const body={email:$("#mEmail").value.trim(),role:$("#mRole").value};
-  const r=await fetch("/workspaces/"+activeMembersWs+"/members",{method:"POST",body:JSON.stringify(body)});
+  const r=await fetch("/api/workspaces/"+activeMembersWs+"/members",{method:"POST",body:JSON.stringify(body)});
   if(r.ok){ $("#mEmail").value=""; $("#mmsg").textContent=""; loadMembers(activeMembersWs,$("#mwsn").textContent.slice(2)); }
   else { $("#mmsg").textContent=await r.text(); }
 };

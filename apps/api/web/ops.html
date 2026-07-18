@@ -85,7 +85,7 @@ function speak(text){ if(!$("#speak").classList.contains("on")||!text||!window.s
 
 // ---------- fleet board ----------
 async function refreshFleet(){
-  let data; try{ data=await (await fetch("/dashboard")).json(); }catch(e){ return; }
+  let data; try{ data=await (await fetch("/api/dashboard")).json(); }catch(e){ return; }
   const rows=(data.sessions||[]);
   rows.sort((a,b)=> (a.status==="running"?-1:1) - (b.status==="running"?-1:1));
   const box=$("#targets");
@@ -130,7 +130,7 @@ function select(t,av,name){
 function openWS(sid){
   const proto=location.protocol==="https:"?"wss":"ws";
   seen=0; liveBubble=null;
-  ws=new WebSocket(`${proto}://${location.host}/sessions/${sid}/watch?last_seq=0`);
+  ws=new WebSocket(`${proto}://${location.host}/api/sessions/${sid}/watch?last_seq=0`);
   ws.onopen=()=>ws.send(JSON.stringify({action:"acquire"}));
   ws.onclose=()=>{ if(target.kind==="worker") $("#role").textContent="disconnected"; };
   ws.onmessage=e=>{ const m=JSON.parse(e.data);
@@ -164,7 +164,7 @@ async function sendMsg(){
   if(target.kind==="org"){
     status("…thinking");
     try{
-      const r=await fetch("/report",{method:"POST",headers:{"content-type":"application/json"},
+      const r=await fetch("/api/report",{method:"POST",headers:{"content-type":"application/json"},
         body:JSON.stringify({question:text})});
       const j=await r.json();
       log.querySelector(".status:last-child")?.remove();

@@ -25,12 +25,10 @@ export default defineConfig({
   resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
   server: {
     port: 5273,
+    // Product API is namespaced under /api; /oauth, /hooks, /healthz stay public + unprefixed.
+    // /cockpit is served by Vite itself in dev, so it is not proxied.
     proxy: {
-      ...api("/auth"), ...api("/dashboard"), ...api("/report"), ...api("/agents"),
-      ...api("/connectors"), ...api("/sessions"), ...api("/reports"), ...api("/groups"),
-      ...api("/loops"), ...api("/triggers"), ...api("/evals"), ...api("/providers"),
-      ...api("/models"), ...api("/kb"), ...api("/skills"), ...api("/secrets"),
-      ...api("/oauth"), ...api("/governance"), ...api("/workspaces"), ...api("/healthz"),
+      ...api("/api"), ...api("/oauth"), ...api("/hooks"), ...api("/healthz"),
     },
   },
 });

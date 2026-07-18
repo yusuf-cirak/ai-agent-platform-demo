@@ -120,7 +120,7 @@ function connect(){
   const sid=$("#sid").value.trim(); if(!sid) return;
   if(ws) ws.close(); seen=-1; $("#log").innerHTML="";
   const proto=location.protocol==="https:"?"wss":"ws";
-  ws=new WebSocket(`${proto}://${location.host}/sessions/${sid}/watch?last_seq=0`);
+  ws=new WebSocket(`${proto}://${location.host}/api/sessions/${sid}/watch?last_seq=0`);
   ws.onopen=()=>setRole("viewer");
   ws.onclose=()=>setRole("off")||($("#role").textContent="disconnected");
   ws.onmessage=e=>{ const m=JSON.parse(e.data);
@@ -134,38 +134,38 @@ function flash(t){ const el=$("#role"); const o=el.textContent; el.textContent=t
 
 $("#connect").onclick=connect;
 $("#resume").onclick=async()=>{ const sid=$("#sid").value.trim(); if(!sid) return;
-  const r=await fetch(`/sessions/${sid}/resume`,{method:"POST"});
+  const r=await fetch(`/api/sessions/${sid}/resume`,{method:"POST"});
   flash(r.ok?"resumed":(r.status===402?"over budget":"not suspended")); if(r.ok) setTimeout(connect,800); };
 $("#acquire").onclick=()=>send({action:"acquire"});
 $("#release").onclick=()=>send({action:"release"});
 async function feedback(rating){ const sid=$("#sid").value.trim(); if(!sid){ $("#fbmsg").textContent="connect a session first"; return; }
-  const r=await fetch(`/sessions/${sid}/feedback`,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({rating})});
+  const r=await fetch(`/api/sessions/${sid}/feedback`,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({rating})});
   $("#fbmsg").textContent=r.ok?"thanks!":"error"; }
 $("#up").onclick=()=>feedback(1); $("#down").onclick=()=>feedback(-1);
 document.querySelectorAll(".iv").forEach(b=>b.onclick=()=>intervene(b.dataset.cmd));
 $("#inject").onclick=()=>{ intervene("inject_message",{message:$("#msg").value}); $("#msg").value=""; };
 $("#approve").onclick=()=>intervene("approve_tool",{request_id:lastReq});
 $("#approveAll").onclick=()=>intervene("approve_tool",{request_id:lastReq,remember:true});
-$("#approveOrg").onclick=async()=>{ if(lastReqTool){ await fetch("/permission_rules",{method:"POST",body:JSON.stringify({effect:"allow",pattern:lastReqTool})}); } intervene("approve_tool",{request_id:lastReq}); };
+$("#approveOrg").onclick=async()=>{ if(lastReqTool){ await fetch("/api/permission_rules",{method:"POST",body:JSON.stringify({effect:"allow",pattern:lastReqTool})}); } intervene("approve_tool",{request_id:lastReq}); };
 $("#asksubmit").onclick=()=>{ const sel=[...document.querySelectorAll('input[name=askopt]:checked')].map(c=>c.value);
   intervene("answer",{request_id:askReq,selected:sel,comment:$("#askcomment").value});
   $("#askq").textContent="— none —"; $("#askopts").innerHTML=""; $("#askcomment").value=""; $("#askcomment").style.display="none"; $("#asksubmit").disabled=true; };
 $("#rejectFb").onclick=()=>{ intervene("reject_tool",{request_id:lastReq,mode:"feedback",feedback:$("#feedback").value}); $("#feedback").value=""; };
 $("#rejectEnd").onclick=()=>intervene("reject_tool",{request_id:lastReq,mode:"end"});
-fetch("/agents").then(r=>r.json()).then(a=>{
+fetch("/api/agents").then(r=>r.json()).then(a=>{
   $("#agentSel").innerHTML='<option value="">(agentless)</option>'+(a||[]).map(x=>`<option value="${esc(x.id)}">${esc(x.name)}</option>`).join("");
 });
 $("#newsess").onclick=async()=>{
   const task=$("#task").value.trim(); if(!task) return;
   const body={task}; if($("#agentSel").value) body.agent_id=$("#agentSel").value;
   const rub=$("#rubric").value.trim(); if(rub){ body.rubric=rub; body.max_iterations=3; }
-  const r=await fetch("/sessions",{method:"POST",body:JSON.stringify(body)});
+  const r=await fetch("/api/sessions",{method:"POST",body:JSON.stringify(body)});
   const j=await r.json(); $("#sid").value=j.session_id; $("#task").value=""; $("#rubric").value="";
   flash("created "+j.session_id.slice(0,8)); connect(); };
 
 $("#search").onclick=async()=>{
   const q=$("#q").value.trim(); if(!q) return;
-  const r=await fetch("/memory/search",{method:"POST",body:JSON.stringify({query:q,k:5})});
+  const r=await fetch("/api/memory/search",{method:"POST",body:JSON.stringify({query:q,k:5})});
   if(!r.ok){ $("#hits").textContent="search unavailable"; return; }
   const hits=await r.json();
   $("#hits").innerHTML=(hits||[]).map(h=>

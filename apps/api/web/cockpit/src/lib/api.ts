@@ -7,7 +7,8 @@ export class ApiError extends Error {
 }
 
 async function req<T>(method: string, path: string, body?: unknown): Promise<T> {
-  const res = await fetch(path, {
+  // All product routes are namespaced under /api (control plane reserves /api/control-plane/*).
+  const res = await fetch("/api" + path, {
     method,
     credentials: "same-origin",
     headers: body !== undefined ? { "Content-Type": "application/json" } : undefined,

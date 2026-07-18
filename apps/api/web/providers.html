@@ -48,7 +48,7 @@ function cardHtml(p){
 }
 
 async function load(){
-  const provs=await (await fetch("/providers")).json();
+  const provs=await (await fetch("/api/providers")).json();
   $("#list").innerHTML=(provs||[]).map(cardHtml).join("") || '<div style="color:var(--mut)">no providers configured on this server</div>';
   wire();
 }
@@ -60,20 +60,20 @@ function wire(){
     const resEl=card.querySelector(".result");
     card.querySelector(".test").onclick=async()=>{
       resEl.style.color="var(--mut)"; resEl.textContent="testing…";
-      const r=await fetch("/providers/"+name+"/test",{method:"POST",body:JSON.stringify({key:keyEl.value})});
+      const r=await fetch("/api/providers/"+name+"/test",{method:"POST",body:JSON.stringify({key:keyEl.value})});
       const j=await r.json().catch(()=>({ok:false,detail:"bad response"}));
       if(j.ok){ resEl.style.color="var(--ok)"; resEl.textContent="✓ valid"; }
       else{ resEl.style.color="var(--err)"; resEl.textContent="✗ "+(j.detail||"failed"); }
     };
     card.querySelector(".save").onclick=async()=>{
-      const r=await fetch("/providers/"+name,{method:"POST",body:JSON.stringify({key:keyEl.value})});
+      const r=await fetch("/api/providers/"+name,{method:"POST",body:JSON.stringify({key:keyEl.value})});
       if(r.ok){ keyEl.value=""; resEl.style.color="var(--ok)"; resEl.textContent="saved"; load(); }
       else{ resEl.style.color="var(--err)"; resEl.textContent=await r.text(); }
     };
     const rm=card.querySelector(".remove");
     if(rm) rm.onclick=async()=>{
       if(!confirm("Remove the stored key for "+name+"?")) return;
-      await fetch("/providers/"+name,{method:"DELETE"}); load();
+      await fetch("/api/providers/"+name,{method:"DELETE"}); load();
     };
   });
 }

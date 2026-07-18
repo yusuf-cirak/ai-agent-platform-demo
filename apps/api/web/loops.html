@@ -63,7 +63,7 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'
 let wid=null, tasks=[], agents=[], timer=null;
 
 async function loadAgents(){
-  agents=await (await fetch("/agents")).json();
+  agents=await (await fetch("/api/agents")).json();
   $("#agent").innerHTML='<option value="">(no agent)</option>'+(agents||[]).map(a=>`<option value="${esc(a.id)}">${esc(a.name)}</option>`).join("");
 }
 function renderDeps(){
@@ -80,32 +80,32 @@ function renderTasks(){
 }
 async function refresh(){
   if(!wid) return;
-  const w=await (await fetch("/loops/"+wid)).json();
+  const w=await (await fetch("/api/loops/"+wid)).json();
   tasks=w.tasks||[]; $("#wgoal").textContent=w.goal;
   const s=$("#wstatus"); s.textContent=w.status; s.className="st "+w.status;
   renderTasks(); renderDeps();
 }
 $("#newwork").onclick=async()=>{
   const goal=$("#goal").value.trim(); if(!goal) return;
-  const j=await (await fetch("/loops",{method:"POST",body:JSON.stringify({goal})})).json();
+  const j=await (await fetch("/api/loops",{method:"POST",body:JSON.stringify({goal})})).json();
   wid=j.id; $("#panel").style.display="flex"; $("#graphlink").href="/graph.html?work="+wid; await refresh();
   if(timer) clearInterval(timer); timer=setInterval(refresh,2000);
 };
 $("#addtask").onclick=async()=>{
   const title=$("#title").value.trim(); if(!title||!wid) return;
   const depends_on=[...document.querySelectorAll("#deps input:checked")].map(c=>c.value);
-  await fetch(`/loops/${wid}/tasks`,{method:"POST",body:JSON.stringify({title,agent_id:$("#agent").value,depends_on})});
+  await fetch(`/api/loops/${wid}/tasks`,{method:"POST",body:JSON.stringify({title,agent_id:$("#agent").value,depends_on})});
   $("#title").value=""; await refresh();
 };
 $("#start").onclick=async()=>{
-  const r=await fetch(`/loops/${wid}/start`,{method:"POST"});
+  const r=await fetch(`/api/loops/${wid}/start`,{method:"POST"});
   if(!r.ok) alert(await r.text());
 };
 $("#planbtn").onclick=async()=>{
   if(!wid) return;
   const goal=$("#plangoal").value.trim(), auto_run=$("#autorun").checked, msg=$("#planmsg");
   msg.textContent="planning…"; msg.style.color="var(--mut)";
-  const r=await fetch(`/loops/${wid}/plan`,{method:"POST",body:JSON.stringify({goal,auto_run})});
+  const r=await fetch(`/api/loops/${wid}/plan`,{method:"POST",body:JSON.stringify({goal,auto_run})});
   const d=await r.json().catch(()=>({}));
   if(!r.ok){ msg.style.color="var(--err)"; msg.textContent="✗ "+(d.detail||d.error||"planning failed")+" — retry or add tasks manually"; return; }
   msg.style.color="var(--ok)"; msg.textContent=auto_run?"✓ planned & started":"✓ planned — review the DAG, then Start";
@@ -113,7 +113,7 @@ $("#planbtn").onclick=async()=>{
 };
 document.addEventListener("click", async(e)=>{
   const b=e.target.closest(".rb"); if(!b||!wid) return;
-  const r=await fetch(`/loops/${wid}/tasks/${b.dataset.task}/rollback`,{method:"POST"});
+  const r=await fetch(`/api/loops/${wid}/tasks/${b.dataset.task}/rollback`,{method:"POST"});
   if(!r.ok){ const d=await r.json().catch(()=>({})); alert(d.detail||"rollback failed"); return; }
   await refresh();
 });

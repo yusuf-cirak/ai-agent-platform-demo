@@ -45,7 +45,7 @@ const usd=n=>"$"+(n||0).toFixed(4);
 const num=n=>(n||0).toLocaleString();
 
 async function refresh(){
-  let d; try{ d=await (await fetch("/dashboard")).json(); }catch(e){ return; }
+  let d; try{ d=await (await fetch("/api/dashboard")).json(); }catch(e){ return; }
   const t=d.totals;
   $("#cards").innerHTML=[
     ["sessions",num(t.sessions)],["running",num(t.running)],

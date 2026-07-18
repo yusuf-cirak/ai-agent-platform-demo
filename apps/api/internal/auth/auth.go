@@ -49,7 +49,7 @@ type Resolver interface {
 
 // publicPrefixes bypass auth entirely (login, health, provider callback, webhook, worker ingest).
 var publicPrefixes = []string{
-	"/auth/login", "/auth/signup", "/healthz", "/login.html", "/hooks/",
+	"/api/auth/login", "/api/auth/signup", "/healthz", "/login.html", "/hooks/",
 }
 
 func isPublic(path string) bool {
@@ -69,7 +69,7 @@ func isPublic(path string) bool {
 // (401 so the frontend handles it). Only actual page paths qualify — dotless API GETs do not.
 func isPageRequest(r *http.Request) bool {
 	p := r.URL.Path
-	return r.Method == http.MethodGet && (p == "/" || strings.HasSuffix(p, ".html"))
+	return r.Method == http.MethodGet && (p == "/" || strings.HasSuffix(p, ".html") || strings.HasPrefix(p, "/cockpit/"))
 }
 
 // Require builds the auth middleware. When disabled (AUTH_DISABLED or keyless dev) it injects
@@ -137,7 +137,7 @@ func AtLeast(have, want string) bool {
 // writeExempt: state-changing paths a viewer (read-only) may still call.
 func writeExempt(path string) bool {
 	switch path {
-	case "/auth/login", "/auth/signup", "/auth/logout", "/auth/workspace":
+	case "/api/auth/login", "/api/auth/signup", "/api/auth/logout", "/api/auth/workspace":
 		return true
 	}
 	return false

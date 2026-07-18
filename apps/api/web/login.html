@@ -50,7 +50,7 @@ $("#go").onclick=async()=>{
   const body={email:$("#email").value.trim(),password:$("#password").value};
   if(mode==="signup") body.name=$("#name").value.trim();
   $("#msg").className="msg"; $("#msg").textContent="…";
-  const r=await fetch("/auth/"+mode,{method:"POST",body:JSON.stringify(body)});
+  const r=await fetch("/api/auth/"+mode,{method:"POST",body:JSON.stringify(body)});
   if(r.ok){ $("#msg").className="msg ok"; $("#msg").textContent="Welcome!"; location.href="/agents.html"; }
   else { $("#msg").className="msg err"; $("#msg").textContent=(await r.text())||"Failed"; }
 };

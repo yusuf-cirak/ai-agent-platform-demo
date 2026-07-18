@@ -59,14 +59,14 @@ function agentRow(a){
     <td class=r>${usd(a.cost_usd)}</td><td class=r>${a.sessions?pct(a.success_rate):'—'}</td></tr>`;
 }
 async function loadAgents(){
-  let rs=await (await fetch("/reports/agents")).json();
+  let rs=await (await fetch("/api/reports/agents")).json();
   rs.sort((x,y)=> (y[agentSort]>x[agentSort]?1:-1));
   $("#agents").innerHTML=rs.map(agentRow).join("")||`<tr><td colspan=9 style="color:var(--mut)">no data</td></tr>`;
 }
 document.querySelectorAll("th[data-k]").forEach(th=>th.onclick=()=>{agentSort=th.dataset.k;loadAgents();});
 
 async function loadLoops(){
-  const rs=await (await fetch("/reports/loops")).json();
+  const rs=await (await fetch("/api/reports/loops")).json();
   let html="";
   for(const l of rs){
     const live=l.live?'<span class="dot"></span>':'';
@@ -81,7 +81,7 @@ async function loadLoops(){
     openLoop=openLoop===tr.dataset.id?null:tr.dataset.id; loadLoops(); });
 }
 async function drillRows(id){
-  const ts=await (await fetch("/reports/loops/"+id)).json();
+  const ts=await (await fetch("/api/reports/loops/"+id)).json();
   return ts.map(t=>`<tr class="drill"><td style="padding-left:24px">↳ ${esc(t.task)}</td>
     <td class="${esc(t.status)}">${esc(t.status)}</td><td class=r>${esc(t.agent||'—')}</td>
     <td class=r>${t.session_id?`<a href="/?session=${esc(t.session_id)}">view</a>`:'—'}</td>
@@ -90,7 +90,7 @@ async function drillRows(id){
 }
 
 async function loadTrends(){
-  const d=await (await fetch("/reports/timeseries?days=14")).json();
+  const d=await (await fetch("/api/reports/timeseries?days=14")).json();
   const max=Math.max(1,...d.map(p=>p.total_tokens));
   $("#bars").innerHTML=d.map(p=>`<div class="bar" style="height:${Math.round(100*p.total_tokens/max)}%"
     data-t="${p.date}: ${fmt(p.total_tokens)} tok · ${usd(p.cost_usd)}"></div>`).join("")

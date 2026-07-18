@@ -47,12 +47,12 @@
 <script>
 const $=s=>document.querySelector(s), esc=s=>(s||"").replace(/[<>&]/g,c=>({"<":"&lt;",">":"&gt;","&":"&amp;"}[c]));
 async function loadAgents(){
-  const ags=await (await fetch("/agents")).json();
+  const ags=await (await fetch("/api/agents")).json();
   $("#agent").innerHTML='<option value="">— platform default —</option>'+
     ags.map(a=>`<option value="${esc(a.id)}">${esc(a.name)}</option>`).join("");
 }
 async function refresh(){
-  const d=await (await fetch("/evals")).json();
+  const d=await (await fetch("/api/evals")).json();
   $("#cases").innerHTML=(d.cases||[]).map(c=>
     `<div class="case"><div class="t">${esc(c.task)}</div>`+
     (c.rubric?`<div class="rb">${esc(c.rubric)}</div>`:"")+
@@ -68,14 +68,14 @@ async function refresh(){
   const scored=runs.filter(r=>r.score!=null);
   $("#passrate").textContent=scored.length? Math.round(100*scored.filter(r=>r.score>=70).length/scored.length)+"%" : "—";
   document.querySelectorAll("[data-del]").forEach(el=>el.onclick=async e=>{e.preventDefault();
-    await fetch("/evals/cases/"+el.dataset.del,{method:"DELETE"}); refresh(); });
+    await fetch("/api/evals/cases/"+el.dataset.del,{method:"DELETE"}); refresh(); });
 }
 $("#add").onclick=async()=>{
   const task=$("#task").value.trim(); if(!task) return;
-  await fetch("/evals/cases",{method:"POST",body:JSON.stringify({agent_id:$("#agent").value,task,rubric:$("#rubric").value})});
+  await fetch("/api/evals/cases",{method:"POST",body:JSON.stringify({agent_id:$("#agent").value,task,rubric:$("#rubric").value})});
   $("#task").value=""; $("#rubric").value=""; refresh();
 };
-$("#run").onclick=async()=>{ const r=await (await fetch("/evals/run",{method:"POST"})).json();
+$("#run").onclick=async()=>{ const r=await (await fetch("/api/evals/run",{method:"POST"})).json();
   $("#run").textContent=`launched ${r.launched}`; setTimeout(()=>{$("#run").textContent="▶ Run all";refresh();},1500); };
 $("#refresh").onclick=refresh;
 loadAgents(); refresh(); setInterval(refresh,5000);
