@@ -1,5 +1,5 @@
 # LiteLLM proxy on :4000. Drop ANY provider key(s) you have and go:
-#   GEMINI_API_KEY=... docker compose -f litellm/docker-compose.yml up -d
+#   GEMINI_API_KEY=... docker compose -f infra/litellm/docker-compose.yml up -d
 # Then:
 #   control-plane env: LITELLM_URL=http://localhost:4000  (EMBED_DIM=1536 for OpenAI embeds, 768 for gemini-embedding)
 #   pick the model per-agent in /agents.html (model = gemini | claude | gpt-4o-mini | groq-llama | local)

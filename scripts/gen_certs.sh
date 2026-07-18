@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Generate a throwaway CA + server + client certs for worker<->control-plane mTLS.
 # Idempotent: skips if they already exist. Demo certs only — regenerate for real use.
-# Output: worker/certs/ (inside the worker image build context).
+# Output: apps/worker/certs/ (inside the worker image build context).
 set -euo pipefail
 export MSYS_NO_PATHCONV=1  # Git Bash: keep openssl -subj "/CN=..." from becoming a Windows path
-DIR="$(cd "$(dirname "$0")/.." && pwd)/worker/certs"
+DIR="$(cd "$(dirname "$0")/.." && pwd)/apps/worker/certs"
 mkdir -p "$DIR"
 cd "$DIR"
 

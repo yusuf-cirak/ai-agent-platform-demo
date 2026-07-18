@@ -139,7 +139,7 @@ router_settings:
     fast: groq-llama
     smart: claude
 
-# Global input guardrail: a pre_call custom guardrail (litellm/guardrail.py, mounted at
+# Global input guardrail: a pre_call custom guardrail (infra/litellm/guardrail.py, mounted at
 # /app/guardrail.py) that blocks junk/injection prompts before the model call. default_on
 # = applies to every request; it skips the guardrail-judge model to avoid recursion.
 guardrails:

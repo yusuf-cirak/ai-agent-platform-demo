@@ -1,7 +1,7 @@
 # Worker pod hardening
 
 Every ephemeral worker pod (one per session) runs untrusted, LLM-driven code (a sandbox
-terminal + tools). The launcher (`control-plane/internal/k8s/launcher.go`) applies these by
+terminal + tools). The launcher (`apps/api/internal/k8s/launcher.go`) applies these by
 default:
 
 ## securityContext (applied automatically, works on any cluster)
@@ -17,12 +17,12 @@ default:
 
 ## NetworkPolicy (requires a policy-enforcing CNI)
 
-`deploy/worker-networkpolicy.yaml` is a default-deny-egress policy selecting worker pods by
+`infra/deploy/worker-networkpolicy.yaml` is a default-deny-egress policy selecting worker pods by
 `app: agent-worker` (the label the launcher sets), allowing egress only to DNS, the control
 plane, and the LiteLLM proxy. **Apply it in-cluster:**
 
 ```bash
-kubectl apply -f deploy/worker-networkpolicy.yaml
+kubectl apply -f infra/deploy/worker-networkpolicy.yaml
 ```
 
 It only takes effect on a CNI that enforces NetworkPolicy (Calico, Cilium, …). Docker

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """OpenAPI 3 spec -> declarative connector manifest (one action per operation).
 
-Offline codegen: turns any JSON OpenAPI 3 spec into a connectors/manifests/<slug>.json that the
+Offline codegen: turns any JSON OpenAPI 3 spec into a packages/connectors/manifests/<slug>.json that the
 worker's connectors.py runtime can execute. Gives connector breadth without hand-authoring each
 endpoint. Review the output before shipping (dynamic/enum params, non-Bearer auth may need tweaks).
 
@@ -123,7 +123,7 @@ _SAMPLE = {
 
 def _self_test() -> None:
     import os
-    sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", "worker"))
+    sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", "apps", "worker"))
     from worker import connectors as C
 
     m = openapi_to_manifest(_SAMPLE, "petstore")

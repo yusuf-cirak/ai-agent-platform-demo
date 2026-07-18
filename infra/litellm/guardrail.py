@@ -1,6 +1,6 @@
 """LiteLLM pre_call guardrail: tiered prompt input guard (heuristics + LLM-judge).
 Mounted at /app/guardrail.py; referenced as guardrail.PromptGuard in config.yaml.
-Keep the heuristics in sync with control-plane/internal/guardrail/guardrail.go.
+Keep the heuristics in sync with apps/api/internal/guardrail/guardrail.go.
 """
 from __future__ import annotations
 

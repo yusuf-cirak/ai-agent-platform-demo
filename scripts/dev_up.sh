@@ -25,7 +25,7 @@ sleep 1
 
 echo "== control plane (:8080 http, :9090 grpc) with k8s launch + stub LLM"
 powershell -Command "Get-NetTCPConnection -State Listen -LocalPort 8080,9090 -ErrorAction SilentlyContinue | Select-Object -Expand OwningProcess -Unique | ForEach-Object { Stop-Process -Id \$_ -Force -ErrorAction SilentlyContinue }" 2>/dev/null
-( cd "$ROOT/control-plane" && go build -o /tmp/aapcp ./cmd/server )
+( cd "$ROOT/apps/api" && go build -o /tmp/aapcp ./cmd/server )
 DATABASE_URL="$DB" REDIS_ADDR="localhost:6379" \
 LAUNCH_K8S=1 WORKER_IMAGE="aap-worker:latest" WORKER_CP_ADDR="host.docker.internal:9090" \
 LITELLM_URL="http://host.docker.internal:4010" WORKER_STEP_DELAY="1.0" \
