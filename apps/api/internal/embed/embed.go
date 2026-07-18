@@ -16,7 +16,7 @@ type Embedder interface {
 	Embed(text string) ([]float64, error)
 }
 
-// Mock mirrors worker/worker/llm.py MockLLM.embed EXACTLY (16-dim) so a query
+// Mock mirrors apps/worker/worker/llm.py MockLLM.embed EXACTLY (16-dim) so a query
 // embedded here lands in the same space as worker-stored vectors.
 type Mock struct{}
 

@@ -40,7 +40,7 @@ type Result struct {
 }
 
 // softInjection matches common prompt-injection / jailbreak phrasings (case-insensitive).
-// Keep in sync with the Python copy in litellm/guardrail.py.
+// Keep in sync with the Python copy in infra/litellm/guardrail.py.
 var softInjection = regexp.MustCompile(`(?i)(ignore (all |the )?(previous|prior|above) (instructions|prompts?)|disregard (the )?(system|above|previous)|you are now|jailbreak|system prompt|reveal your (system )?prompt|act as (a )?(dan|developer mode))`)
 
 func Check(text string, cfg Config) Result {

@@ -149,7 +149,7 @@ func main() {
 	// No certs -> insecure + no enforcement (keyless dev/tests). Automatic, not a flag.
 	opts := []grpc.ServerOption{}
 	secure := false
-	if creds, ok := serverTLS(env("CERTS_DIR", "worker/certs")); ok {
+	if creds, ok := serverTLS(env("CERTS_DIR", "apps/worker/certs")); ok {
 		opts = append(opts, grpc.Creds(creds))
 		secure = true
 		log.Printf("gRPC mTLS enabled (client cert required + token auth)")
