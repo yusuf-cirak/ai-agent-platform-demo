@@ -1,6 +1,6 @@
 # Go build output
-/control-plane/aapcp
-/control-plane/server
+/apps/api/aapcp
+/apps/api/server
 *.exe
 *.test
 
@@ -22,4 +22,4 @@ venv/
 # Secrets — never commit keys
 .env
 *.local.env
-worker/certs/
+apps/worker/certs/

@@ -28,6 +28,10 @@ _MANIFEST_DIRS = [
     os.path.join(os.path.dirname(__file__), "..", "connectors", "manifests"),
     # dev layout: package at repo/worker/worker, manifests at repo/connectors/manifests (two ..)
     os.path.join(os.path.dirname(__file__), "..", "..", "connectors", "manifests"),
+    # monorepo dev layout: package at repo/apps/worker/worker, manifests at
+    # repo/connectors/manifests (three ..) — ponytail: connectors/ hasn't moved into apps/ yet
+    # (later restructure phase); update this when it does.
+    os.path.join(os.path.dirname(__file__), "..", "..", "..", "connectors", "manifests"),
 ]
 
 

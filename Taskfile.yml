@@ -1,8 +1,8 @@
 version: "3"
 
 vars:
-  API_DIR: control-plane
-  WORKER_DIR: worker
+  API_DIR: apps/api
+  WORKER_DIR: apps/worker
   COCKPIT_DIR: cockpit
 
 tasks:
@@ -37,6 +37,6 @@ tasks:
   proto:
     desc: Regenerate proto stubs (Go + Python) from proto/
     cmds:
-      - 'protoc -I proto --go_out=control-plane --go_opt=module=aapcp --go-grpc_out=control-plane --go-grpc_opt=module=aapcp proto/runtime.proto'
-      - 'python -m grpc_tools.protoc -I proto --python_out=worker/worker/pb --grpc_python_out=worker/worker/pb proto/runtime.proto'
-      - "sed -i 's/^import runtime_pb2 as runtime__pb2/from . import runtime_pb2 as runtime__pb2/' worker/worker/pb/runtime_pb2_grpc.py"
+      - 'protoc -I proto --go_out=apps/api --go_opt=module=aapcp --go-grpc_out=apps/api --go-grpc_opt=module=aapcp proto/runtime.proto'
+      - 'python -m grpc_tools.protoc -I proto --python_out=apps/worker/worker/pb --grpc_python_out=apps/worker/worker/pb proto/runtime.proto'
+      - "sed -i 's/^import runtime_pb2 as runtime__pb2/from . import runtime_pb2 as runtime__pb2/' apps/worker/worker/pb/runtime_pb2_grpc.py"
