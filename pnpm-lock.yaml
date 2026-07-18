@@ -6,7 +6,7 @@ settings:
 
 importers:
 
-  .:
+  apps/api/web/cockpit:
     dependencies:
       clsx:
         specifier: ^2.1.1

@@ -3,14 +3,14 @@ version: "3"
 vars:
   API_DIR: apps/api
   WORKER_DIR: apps/worker
-  COCKPIT_DIR: cockpit
+  COCKPIT_DIR: apps/api/web/cockpit
 
 tasks:
   build:
-    desc: Build api (Go) + cockpit (Vite)
+    desc: Build cockpit (Vite) then api (Go, embeds cockpit)
     cmds:
-      - cd {{.API_DIR}} && go build ./...
       - cd {{.COCKPIT_DIR}} && pnpm build
+      - cd {{.API_DIR}} && go build ./...
 
   test:
     desc: Test api (Go) + worker (pytest)

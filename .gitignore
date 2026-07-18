@@ -1,8 +1,12 @@
 # Go build output
 /apps/api/aapcp
 /apps/api/server
+/bin/
 *.exe
 *.test
+
+# Node / pnpm workspace (deps are installed, never committed; lockfile lives at root)
+node_modules/
 
 # Python
 __pycache__/

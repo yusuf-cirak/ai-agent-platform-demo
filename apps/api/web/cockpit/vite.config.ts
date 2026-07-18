@@ -9,6 +9,7 @@ const CP = process.env.CP_URL || "http://localhost:8080";
 const api = (p: string) => ({ [p]: { target: CP, changeOrigin: true, ws: true } });
 
 export default defineConfig({
+  base: "/cockpit/",
   plugins: [react(), tailwindcss()],
   resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
   server: {
