@@ -1,0 +1,42 @@
+version: "3"
+
+vars:
+  API_DIR: control-plane
+  WORKER_DIR: worker
+  COCKPIT_DIR: cockpit
+
+tasks:
+  build:
+    desc: Build api (Go) + cockpit (Vite)
+    cmds:
+      - cd {{.API_DIR}} && go build ./...
+      - cd {{.COCKPIT_DIR}} && pnpm build
+
+  test:
+    desc: Test api (Go) + worker (pytest)
+    cmds:
+      - cd {{.API_DIR}} && go test ./...
+      - cd {{.WORKER_DIR}} && python -m pytest tests/ -q --ignore=tests/test_store.py
+
+  api:
+    desc: Build the api server binary to ./bin
+    cmds:
+      - cd {{.API_DIR}} && go build -o ../bin/aapcp ./cmd/server
+
+  cockpit:
+    desc: Cockpit dev server
+    dir: "{{.COCKPIT_DIR}}"
+    cmds:
+      - pnpm dev
+
+  image:
+    desc: Rebuild + load the worker image into kind
+    cmds:
+      - bash scripts/load_image.sh
+
+  proto:
+    desc: Regenerate proto stubs (Go + Python) from proto/
+    cmds:
+      - 'protoc -I proto --go_out=control-plane --go_opt=module=aapcp --go-grpc_out=control-plane --go-grpc_opt=module=aapcp proto/runtime.proto'
+      - 'python -m grpc_tools.protoc -I proto --python_out=worker/worker/pb --grpc_python_out=worker/worker/pb proto/runtime.proto'
+      - "sed -i 's/^import runtime_pb2 as runtime__pb2/from . import runtime_pb2 as runtime__pb2/' worker/worker/pb/runtime_pb2_grpc.py"
