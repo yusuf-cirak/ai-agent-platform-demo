@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Execution Graph — AAOP</title>
+<style>
+  :root{color-scheme:dark;--bg:#0d1117;--panel:#161b22;--line:#30363d;--fg:#e6edf3;--mut:#8b949e;--acc:#2f81f7;--ok:#3fb950;--warn:#d29922;--err:#f85149;}
+  *{box-sizing:border-box;}
+  body{margin:0;font:13px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--bg);color:var(--fg);}
+  header{padding:10px 16px;border-bottom:1px solid var(--line);display:flex;gap:12px;align-items:center;}
+  header h1{font-size:15px;margin:0;} header a,.lnk{color:var(--acc);text-decoration:none;font-size:13px;cursor:pointer;}
+  main{display:flex;height:calc(100vh - 53px);}
+  #canvas{flex:1;overflow:auto;}
+  aside{width:340px;border-left:1px solid var(--line);padding:12px;overflow:auto;display:none;}
+  .node rect{rx:8;stroke:var(--line);fill:var(--panel);stroke-width:1.5;cursor:pointer;}
+  .node.running rect{stroke:var(--warn);} .node.completed rect{stroke:var(--ok);}
+  .node.failed rect{stroke:var(--err);} .node text{fill:var(--fg);font:12px ui-monospace,monospace;}
+  .node .sub{fill:var(--mut);font-size:10px;}
+  .edge{stroke:var(--mut);stroke-width:1.5;fill:none;marker-end:url(#arrow);}
+  input[type=range]{width:100%;}
+  .ev{padding:3px 0;border-bottom:1px solid #1c2128;} .ev .t{color:var(--acc);}
+  button{font:inherit;background:var(--panel);color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:6px 12px;cursor:pointer;}
+</style>
+</head>
+<body>
+<header>
+  <h1>🕸 Execution Graph</h1>
+  <a href="/loops.html">loops</a><a href="/">live</a>
+  <span style="flex:1"></span>
+  <b id="goal"></b><span id="status" style="color:var(--mut)"></span>
+  <button id="fork">Fork ⑂</button>
+</header>
+<main>
+  <div id="canvas"><svg id="svg"></svg></div>
+  <aside id="drill">
+    <div class="lnk" onclick="document.querySelector('#drill').style.display='none'">✕ close</div>
+    <h3 id="dtitle" style="margin:8px 0 4px"></h3>
+    <div id="dmeta" style="color:var(--mut);font-size:12px"></div>
+    <div style="margin:10px 0"><span class="lnk" onclick="location.href='/?session='+curSession">open live ↗</span></div>
+    <div>time-travel: <b id="tt">0</b>/<b id="ttmax">0</b></div>
+    <input type="range" id="slider" min="0" max="0" value="0">
+    <div id="events" style="margin-top:8px"></div>
+  </aside>
+</main>
+<script>
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const SVGNS="http://www.w3.org/2000/svg";
+const params=new URLSearchParams(location.search);
+const wid=params.get("work");
+let nodes=[], curSession=null, curEvents=[];
+
+function depthOf(n, byId, memo){
+  if(memo[n.task_id]!=null) return memo[n.task_id];
+  if(!n.depends_on||!n.depends_on.length) return memo[n.task_id]=0;
+  let d=0; for(const p of n.depends_on){ const pn=byId[p]; if(pn) d=Math.max(d,1+depthOf(pn,byId,memo)); }
+  return memo[n.task_id]=d;
+}
+async function load(){
+  if(!wid){ $("#goal").textContent="no ?work=<id>"; return; }
+  const g=await (await fetch("/api/loops/"+wid+"/graph")).json();
+  nodes=g.nodes||[]; $("#goal").textContent=g.goal+" "; const s=$("#status"); s.textContent="["+g.status+"]";
+  render();
+}
+function render(){
+  const byId={}; nodes.forEach(n=>byId[n.task_id]=n);
+  const memo={}; const cols={};
+  nodes.forEach(n=>{ const d=depthOf(n,byId,memo); (cols[d]=cols[d]||[]).push(n); });
+  const pos={}; const W=180,H=54,GX=220,GY=82;
+  Object.keys(cols).forEach(d=>cols[d].forEach((n,i)=>pos[n.task_id]={x:+d*GX+20,y:i*GY+20}));
+  const maxD=Math.max(0,...Object.keys(cols).map(Number)); const maxRows=Math.max(...Object.values(cols).map(c=>c.length));
+  const svg=$("#svg"); svg.setAttribute("width",(maxD+1)*GX+40); svg.setAttribute("height",maxRows*GY+40);
+  svg.innerHTML=`<defs><marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="3" orient="auto"><path d="M0,0 L7,3 L0,6 z" fill="${getComputedStyle(document.body).getPropertyValue('--mut')}"/></marker></defs>`;
+  // edges
+  nodes.forEach(n=>(n.depends_on||[]).forEach(p=>{ if(!pos[p])return;
+    const a=pos[p],b=pos[n.task_id];
+    const path=document.createElementNS(SVGNS,"path");
+    const x1=a.x+W,y1=a.y+H/2,x2=b.x,y2=b.y+H/2;
+    path.setAttribute("d",`M${x1},${y1} C${x1+40},${y1} ${x2-40},${y2} ${x2},${y2}`);
+    path.setAttribute("class","edge"); svg.appendChild(path);
+  }));
+  // nodes
+  nodes.forEach(n=>{ const p=pos[n.task_id];
+    const g=document.createElementNS(SVGNS,"g"); g.setAttribute("class","node "+n.status);
+    g.setAttribute("transform",`translate(${p.x},${p.y})`);
+    g.innerHTML=`<rect width="${W}" height="${H}"></rect>
+      <text x="10" y="20">${esc(n.title.slice(0,22))}</text>
+      <text x="10" y="38" class="sub">${esc(n.agent_name||'-')} · ${n.tokens}tok · ${n.tool_calls}🔧 · ${esc(n.status)}</text>`;
+    g.onclick=()=>drill(n); svg.appendChild(g);
+  });
+}
+async function drill(n){
+  $("#drill").style.display="block";
+  $("#dtitle").textContent=n.title;
+  $("#dmeta").textContent=`${n.agent_name||'-'} · ${n.status} · ${n.tokens} tokens · ${n.tool_calls} tools`;
+  curSession=n.session_id;
+  if(!n.session_id){ $("#events").innerHTML="<i>not started</i>"; $("#slider").max=0; $("#ttmax").textContent=0; return; }
+  curEvents=await (await fetch("/api/sessions/"+n.session_id+"/events")).json();
+  $("#slider").max=curEvents.length; $("#slider").value=curEvents.length;
+  $("#ttmax").textContent=curEvents.length; showEvents(curEvents.length);
+}
+function showEvents(upto){
+  $("#tt").textContent=upto;
+  $("#events").innerHTML=curEvents.slice(0,upto).map(e=>
+    `<div class="ev"><span class="t">${esc(e.type)}</span> <span style="color:var(--mut)">${esc(JSON.stringify(e.payload).slice(0,80))}</span></div>`).join("");
+}
+$("#slider").oninput=e=>showEvents(+e.target.value);
+$("#fork").onclick=async()=>{
+  const j=await (await fetch("/api/loops/"+wid+"/fork",{method:"POST"})).json();
+  location.href="/graph.html?work="+j.id;
+};
+load(); setInterval(load,3000);
+</script>
+</body>
+</html>

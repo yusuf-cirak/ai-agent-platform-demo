@@ -7,7 +7,7 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 DB="postgres://aap:aap@localhost:5432/aap?sslmode=disable"
 
 echo "== build server"
-( cd "$ROOT/control-plane" && go build -o /tmp/aapcp ./cmd/server ) || exit 1
+( cd "$ROOT/apps/api" && go build -o /tmp/aapcp ./cmd/server ) || exit 1
 
 echo "== start control plane"
 DATABASE_URL="$DB" /tmp/aapcp >/tmp/cp.log 2>&1 & SRV=$!
@@ -23,7 +23,7 @@ py "$ROOT/scripts/ws_controller.py" "$SID" >/tmp/ctl.log 2>&1 & CTL=$!
 sleep 1   # let it connect + acquire before the worker needs approval
 
 echo "== start gated worker"
-( cd "$ROOT/worker" && CONTROL_PLANE_ADDR="localhost:9090" SESSION_ID="$SID" WORK_ID="w-e2e" \
+( cd "$ROOT/apps/worker" && CONTROL_PLANE_ADDR="localhost:9090" SESSION_ID="$SID" WORK_ID="w-e2e" \
     TASK="gated demo" GATE=1 STEP_DELAY=0.3 LOCAL_DB="$TEMP/$SID.db" py -m worker ) >/tmp/wrk.log 2>&1
 echo "worker exit=$?"
 

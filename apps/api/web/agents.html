@@ -1,0 +1,243 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agents — AAOP</title>
+<style>
+  :root { color-scheme: dark; --bg:#0d1117; --panel:#161b22; --line:#30363d; --fg:#e6edf3; --mut:#8b949e; --acc:#2f81f7; --ok:#3fb950; --err:#f85149; }
+  *{box-sizing:border-box;}
+  body{margin:0;font:14px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--bg);color:var(--fg);}
+  header{padding:10px 16px;border-bottom:1px solid var(--line);display:flex;gap:12px;align-items:center;}
+  header h1{font-size:15px;margin:0;} header a{color:var(--acc);text-decoration:none;font-size:13px;}
+  main{display:flex;height:calc(100vh - 53px);}
+  #list{width:280px;border-right:1px solid var(--line);overflow:auto;}
+  .item{padding:10px 14px;border-bottom:1px solid #1c2128;cursor:pointer;}
+  .item:hover{background:var(--panel);} .item.sel{background:var(--panel);border-left:2px solid var(--acc);}
+  .item .n{font-weight:600;} .item .m{color:var(--mut);font-size:12px;}
+  form{flex:1;padding:18px;overflow:auto;max-width:640px;display:flex;flex-direction:column;gap:12px;}
+  label{display:block;color:var(--mut);font-size:12px;text-transform:uppercase;margin-bottom:4px;}
+  input,textarea,select{width:100%;font:inherit;background:var(--panel);color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:8px 10px;}
+  textarea{min-height:120px;resize:vertical;}
+  .tools{display:flex;gap:14px;flex-wrap:wrap;}
+  .tools label{display:flex;gap:6px;align-items:center;text-transform:none;font-size:13px;color:var(--fg);}
+  .tools input{width:auto;}
+  .row{display:flex;gap:10px;}
+  button{font:inherit;background:var(--panel);color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:8px 14px;cursor:pointer;}
+  button:hover{border-color:var(--acc);} button.primary{background:var(--acc);border-color:var(--acc);color:#fff;}
+  button.danger:hover{border-color:var(--err);color:var(--err);}
+  .av{width:28px;height:28px;border-radius:50%;display:inline-grid;place-items:center;font-weight:700;flex:none;color:#fff;background:#30363d;font-size:15px;}
+  .item{display:flex;align-items:center;gap:10px;}
+  .item .meta{min-width:0;}
+  .ghead{padding:7px 14px;font-size:11px;text-transform:uppercase;color:var(--mut);border-bottom:1px solid #1c2128;border-left:3px solid var(--line);letter-spacing:.04em;background:#11151b;}
+  .char{display:flex;gap:8px;align-items:center;}
+  .char input[type=color]{width:40px;height:38px;padding:2px;flex:none;}
+  .char .icon{width:56px;text-align:center;flex:none;}
+  .char select{flex:1;}
+</style>
+</head>
+<body>
+<header>
+  <h1>⚙ Agents</h1>
+  <a href="/">← live runtime</a> <a href="/connectors.html" style="margin-left:10px">🔌 integrations</a> <a href="/providers.html">🔑 AI providers</a>
+  <span style="flex:1"></span>
+  <select id="wsSwitch" title="active workspace" style="background:#161b22;color:#e6edf3;border:1px solid #30363d;border-radius:6px;padding:6px;margin-right:8px"></select>
+  <span id="whoami" style="color:#8b949e;font-size:12px;margin-right:10px"></span>
+  <button id="new" class="primary">+ New agent</button>
+<script>
+(async()=>{
+  try{
+    const me=await (await fetch("/api/auth/me")).json();
+    const sel=document.getElementById("wsSwitch");
+    (me.memberships||[]).forEach(m=>{const o=document.createElement("option");o.value=m.workspace_id;
+      o.textContent=m.workspace_name+" ("+m.role+")";if(m.workspace_id===me.active_workspace)o.selected=true;sel.appendChild(o);});
+    if(!(me.memberships||[]).length){const o=document.createElement("option");o.textContent="(dev)";sel.appendChild(o);}
+    sel.onchange=async()=>{await fetch("/api/auth/workspace",{method:"POST",body:JSON.stringify({id:sel.value})});location.reload();};
+    if(me.role==="viewer"){const nb=document.getElementById("new"); if(nb) nb.style.display="none";}
+    document.getElementById("whoami").innerHTML=(me.user?me.user.email:"")+
+      ' · <a href="/workspaces.html">manage</a> · <a href="#" id="lo">logout</a>';
+    const lo=document.getElementById("lo"); if(lo) lo.onclick=async e=>{e.preventDefault();await fetch("/api/auth/logout",{method:"POST"});location.href="/login.html";};
+  }catch(e){}
+})();
+</script>
+</header>
+<main>
+  <div id="list"></div>
+  <form id="form" onsubmit="return false">
+    <input type="hidden" id="id">
+    <div><label>Name</label><input id="name" placeholder="Support Bot"></div>
+    <div><label>Character — color · icon (optional) · group</label>
+      <div class="char">
+        <span class="av" id="avatar">?</span>
+        <input type="color" id="color" value="#2f81f7" title="avatar color">
+        <input class="icon" id="icon" placeholder="🤖" maxlength="4" title="emoji icon (optional)">
+        <button id="autoIcon" type="button" title="auto from name">✨</button>
+        <button id="clearIcon" type="button" title="no icon">✕</button>
+        <select id="group" title="group"></select>
+      </div>
+    </div>
+    <div><label>Model (optional — empty = platform default)</label>
+      <select id="model"></select>
+      <div style="color:var(--mut);font-size:11px;margin-top:4px">BYOK models need a key — configure at <a href="/providers.html" style="color:var(--acc)">AI Providers</a>.</div></div>
+    <div><label>System prompt</label><textarea id="prompt" placeholder="You are a helpful agent…"></textarea></div>
+    <div><label>Soul (optional personality — folded in front of the prompt)</label><textarea id="soul" placeholder="You are upbeat, terse, a little sarcastic…" style="min-height:60px"></textarea></div>
+    <div style="color:var(--mut);font-size:12px;margin:2px 0 8px">Every agent automatically gets the sandbox terminal (bash + file ops) + RAG. Add capability via <b>Skills</b> below.</div>
+    <div><label>Knowledge base IDs (comma-separated — see /knowledge.html)</label><input id="knowledge" placeholder=""></div>
+    <div><label>Connectors</label>
+      <div class="tools" id="conn"></div>
+      <div class="row" style="gap:6px;margin-top:6px">
+        <input id="connname" placeholder="name" style="flex:0 0 130px">
+        <input id="connurl" placeholder="https://…/mcp or /sse">
+        <button id="addconn">+ add server</button>
+      </div>
+    </div>
+    <div><label>Skills (see /skills.html)</label>
+      <div class="tools" id="skills"></div>
+    </div>
+    <div class="row">
+      <button id="save" class="primary">Save</button>
+      <button id="del" class="danger">Delete</button>
+      <span id="msg" style="color:var(--ok);align-self:center"></span>
+    </div>
+  </form>
+</main>
+<script>
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let agents=[], curId=null, conns=[], skills=[];
+
+async function loadConnectors(boundIds){
+  conns=await (await fetch("/api/connectors")).json();
+  $("#conn").innerHTML=||[]).map(m=>
+    `<label><input type="checkbox" value="${esc(m.id)}" ${(boundIds||[]).includes(m.id)?'checked':''}> ${esc(m.name)}</label>`).join("")
+    || '<span class="m" style="color:var(--mut)">none — add one below</span>';
+}
+async function loadSkills(boundNames){
+  skills=await (await fetch("/api/skills")).json();
+  $("#skills").innerHTML=(skills||[]).map(s=>
+    `<label><input type="checkbox" value="${esc(s.id)}" ${(boundNames||[]).includes(s.name)?'checked':''}> ${esc(s.name)}${s.is_system?' ⚙':''}</label>`).join("")
+    || '<span class="m" style="color:var(--mut)">none — create at /skills.html</span>';
+}
+
+async function load(){
+  agents=await (await fetch("/api/agents")).json();
+  const byG={}; for(const a of agents){ const k=a.group_name||""; (byG[k]=byG[k]||[]).push(a); }
+  const order=Object.keys(byG).sort((x,y)=> x===""?1 : y===""?-1 : x.localeCompare(y));
+  let html="";
+  for(const g of order){
+    const gc=(byG[g][0]||{}).group_color||"#30363d";
+    html+=`<div class="ghead" style="border-left-color:${g?esc(gc):'#30363d'}">${g?esc(g):'ungrouped'}</div>`;
+    html+=byG[g].map(a=>{
+      const col=a.color||autoColor(a.name); const ic=a.icon||((a.name[0]||'?').toUpperCase());
+      return `<div class="item ${a.id===curId?'sel':''}" data-id="${esc(a.id)}">
+        <span class="av" style="background:${esc(col)}">${esc(ic)}</span>
+        <div class="meta"><div class="n">${esc(a.name)}</div><div class="m">${esc(a.model||'(default)')}</div></div></div>`;
+    }).join("");
+  }
+  $("#list").innerHTML=html || '<div class="item m">no agents yet</div>';
+  document.querySelectorAll(".item[data-id]").forEach(el=>el.onclick=()=>select(el.dataset.id));
+}
+async function select(id){
+  const a=await (await fetch("/api/agents/"+id)).json();
+  curId=a.id; $("#id").value=a.id; $("#name").value=a.name; await loadModels(a.model);
+  $("#prompt").value=a.system_prompt; $("#knowledge").value=(a.knowledge||[]).join(",");
+  $("#color").value=a.color||autoColor(a.name); $("#icon").value=a.icon||""; $("#soul").value=a.soul||"";
+  colorDirty=true; iconDirty=true;              // existing agent -> don't auto-overwrite on name edits
+  await loadGroups(a.group_id||""); paintAvatar();
+  loadConnectors((a.connectors||[]).map(m=>m.id));
+  loadSkills((a.skills||[]).map(s=>s.name));
+  load(); flash("");
+}
+function blank(){ curId=null;$("#id").value="";$("#name").value="";$("#prompt").value="";$("#knowledge").value="";
+  loadModels("");$("#soul").value="";$("#icon").value="";$("#color").value="#2f81f7";
+  colorDirty=false; iconDirty=false; loadGroups(""); paintAvatar();
+  loadConnectors([]);loadSkills([]);load(); }
+function body(){
+  return {name:$("#name").value.trim(),system_prompt:$("#prompt").value,model:$("#model").value,
+    soul:$("#soul").value, color:$("#color").value, icon:$("#icon").value.trim(),
+    group_id:($("#group").value==="__new__"?"":$("#group").value),
+    knowledge:$("#knowledge").value.split(",").map(s=>s.trim()).filter(Boolean),
+    connectors:[...document.querySelectorAll("#conn input:checked")].map(c=>c.value),
+    skills:[...document.querySelectorAll("#skills input:checked")].map(c=>c.value)};
+}
+
+// ---- character: deterministic color+emoji from name, editable ----
+const PALETTE=["#2f81f7","#3fb950","#a371f7","#db61a2","#e3b341","#f0883e","#1f6feb","#56d364","#bc8cff","#f85149","#39c5cf","#d29922"];
+const EMOJI=["🤖","🧠","⚙️","🔧","📊","🧪","🚀","🛰️","📦","🔍","🧰","🦾","💡","📚","🛠️","🧭","⚡","🔮"];
+let colorDirty=false, iconDirty=false, groups=[];
+function hashStr(s){ let h=0; for(const c of s) h=(h*31+c.charCodeAt(0))>>>0; return h; }
+function autoColor(n){ return PALETTE[hashStr(n||"a")%PALETTE.length]; }
+function autoEmoji(n){ return EMOJI[hashStr((n||"a")+"x")%EMOJI.length]; }
+function paintAvatar(){ const ic=$("#icon").value.trim(), nm=$("#name").value.trim();
+  $("#avatar").style.background=$("#color").value;
+  $("#avatar").textContent=ic||(nm[0]?nm[0].toUpperCase():"?"); }
+async function loadGroups(sel){
+  groups=await (await fetch("/api/groups")).json()||[];
+  $("#group").innerHTML='<option value="">— ungrouped —</option>'+
+    groups.map(g=>`<option value="${esc(g.id)}">${esc(g.name)}</option>`).join("")+
+    '<option value="__new__">＋ new group…</option>';
+  $("#group").value=sel||"";
+}
+$("#name").addEventListener("input",()=>{ const n=$("#name").value.trim();
+  if(!colorDirty) $("#color").value=autoColor(n);
+  if(!iconDirty)  $("#icon").value = n?autoEmoji(n):"";
+  paintAvatar(); });
+$("#color").addEventListener("input",()=>{ colorDirty=true; paintAvatar(); });
+$("#icon").addEventListener("input",()=>{ iconDirty=true; paintAvatar(); });
+$("#autoIcon").onclick=()=>{ const n=$("#name").value.trim();
+  $("#color").value=autoColor(n); $("#icon").value=autoEmoji(n); colorDirty=false; iconDirty=false; paintAvatar(); };
+$("#clearIcon").onclick=()=>{ $("#icon").value=""; iconDirty=true; paintAvatar(); };
+$("#group").addEventListener("change",async()=>{
+  if($("#group").value!=="__new__") return;
+  const name=prompt("New group name:"); if(!name){ $("#group").value=""; return; }
+  const color=prompt("Group color (hex):","#a371f7")||"";
+  const r=await fetch("/api/groups",{method:"POST",body:JSON.stringify({name,color})});
+  if(r.ok){ const j=await r.json(); await loadGroups(j.id); } else $("#group").value="";
+});
+function flash(t){ $("#msg").textContent=t; if(t) setTimeout(()=>$("#msg").textContent="",1500); }
+// Populate the model dropdown: a fixed Platform/tiers group + provider groups from GET /models
+// (already filtered to providers this tenant has a key for). Marks `selected` and preserves an
+// already-saved model even if it isn't in the catalog (so editing an agent never loses its model).
+async function loadModels(selected){
+  const sel=$("#model"); sel.innerHTML="";
+  const mk=(val,txt,on)=>{const o=document.createElement("option");o.value=val;o.textContent=txt;if(on)o.selected=true;return o;};
+  const plat=document.createElement("optgroup"); plat.label="⚙ Platform / tiers";
+  [["","(default)"],["auto","auto (cheapest healthy)"],["cheap","cheap"],["fast","fast"],["smart","smart"],["local","local"],["pollinations","Pollinations (keyless)"]]
+    .forEach(([v,t])=>plat.appendChild(mk(v,t,v===selected)));
+  sel.appendChild(plat);
+  let matched=(selected===""||["auto","cheap","fast","smart","local","pollinations"].includes(selected));
+  let groups=[];
+  try{ groups=await (await fetch("/api/models",{credentials:"same-origin"})).json()||[]; }catch(e){}
+  for(const g of groups){
+    const og=document.createElement("optgroup"); og.label=(g.icon?g.icon+" ":"")+g.label;
+    for(const m of (g.models||[])){ if(m.id===selected)matched=true; og.appendChild(mk(m.id,m.name,m.id===selected)); }
+    sel.appendChild(og);
+  }
+  if(!groups.length){ const og=document.createElement("optgroup"); og.label="— add an API key on Providers to unlock models —"; sel.appendChild(og); }
+  // keep an already-saved model that isn't in the catalog (e.g. key later removed)
+  if(!matched&&selected){ const og=document.createElement("optgroup"); og.label="current"; og.appendChild(mk(selected,selected,true)); sel.appendChild(og); }
+}
+
+$("#new").onclick=blank;
+$("#save").onclick=async()=>{
+  const b=body(); if(!b.name){flash("name required");return;}
+  const id=$("#id").value;
+  const r=await fetch(id?("/agents/"+id):"/agents",{method:id?"PUT":"POST",body:JSON.stringify(b)});
+  if(!r.ok){flash("error");return;}
+  const j=await r.json(); curId=j.id||id; flash("saved"); load();
+};
+$("#del").onclick=async()=>{
+  const id=$("#id").value; if(!id) return;
+  await fetch("/api/agents/"+id,{method:"DELETE"}); blank();
+};
+$("#addconn").onclick=async()=>{
+  const name=$("#connname").value.trim(), url=$("#connurl").value.trim();
+  if(!name||!url){flash("name+url");return;}
+  await fetch("/api/connectors",{method:"POST",body:JSON.stringify({name,url})});
+  $("#connname").value="";$("#connurl").value="";
+  loadConnectors([...document.querySelectorAll("#conn input:checked")].map(c=>c.value));
+};
+loadConnectors([]); loadGroups(""); paintAvatar(); load(); loadModels("");
+</script>
+</body>
+</html>

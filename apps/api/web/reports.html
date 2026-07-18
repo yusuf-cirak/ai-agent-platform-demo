@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Reports — AAOP</title>
+<style>
+  :root{--bg:#0d1117;--card:#161b22;--line:#30363d;--mut:#8b949e;--fg:#e6edf3;--ok:#3fb950;--bad:#f85149;--accent:#a371f7;--run:#58a6ff}
+  *{box-sizing:border-box}
+  body{margin:0;font:14px/1.5 ui-sans-serif,system-ui,Segoe UI;background:var(--bg);color:var(--fg);padding:16px}
+  a{color:var(--run);text-decoration:none;margin-right:10px} h1{font-size:15px;display:inline}
+  h2{font-size:13px;color:var(--mut);margin:20px 0 8px;text-transform:uppercase;letter-spacing:.04em}
+  table{width:100%;border-collapse:collapse} th,td{text-align:left;padding:6px 10px;border-bottom:1px solid #1c2128;font-size:13px;white-space:nowrap}
+  th{color:var(--mut);font-weight:600;cursor:pointer} td.r,th.r{text-align:right} tbody tr:hover{background:#11151b}
+  .pill{font-size:11px;border:1px solid var(--line);border-radius:8px;padding:0 6px}
+  .completed{color:var(--ok)} .failed,.cancelled{color:var(--bad)} .running{color:var(--run)} .pending,.suspended{color:var(--mut)}
+  .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--run);margin-right:5px;animation:pulse 1.4s infinite}
+  @keyframes pulse{0%,100%{opacity:.3}50%{opacity:1}}
+  .click{cursor:pointer} .drill{background:#0d1117}
+  .bars{display:flex;align-items:flex-end;gap:4px;height:90px;border-bottom:1px solid var(--line);padding-top:6px}
+  .bar{flex:1;background:var(--accent);min-height:2px;border-radius:2px 2px 0 0;position:relative}
+  .bar:hover::after{content:attr(data-t);position:absolute;bottom:100%;left:50%;transform:translateX(-50%);background:#000;border:1px solid var(--line);padding:2px 5px;font-size:11px;white-space:nowrap;border-radius:4px}
+  .blabels{display:flex;gap:4px;color:var(--mut);font-size:10px} .blabels span{flex:1;text-align:center;overflow:hidden}
+  .av{display:inline-grid;place-items:center;width:18px;height:18px;border-radius:50%;font-size:11px;color:#fff;margin-right:6px;vertical-align:middle;background:#30363d}
+</style>
+</head>
+<body>
+  <div style="margin-bottom:6px"><h1>📊 Reports</h1> &nbsp;
+    <a href="/">live</a><a href="/dashboard.html">dashboard</a><a href="/loops.html">loops</a><a href="/agents.html">agents</a><a href="/ops.html">ops</a>
+    <span id="upd" style="color:var(--mut);font-size:12px;float:right"></span></div>
+
+  <h2>Trends — tokens & cost / day (last 14)</h2>
+  <div class="bars" id="bars"></div><div class="blabels" id="blabels"></div>
+
+  <h2>Per-agent usage</h2>
+  <table><thead><tr>
+    <th data-k="agent">agent</th><th class=r data-k="sessions">sessions</th>
+    <th class=r data-k="total_tokens">tokens</th><th class=r data-k="prompt_tokens">prompt</th>
+    <th class=r data-k="completion_tokens">completion</th><th class=r data-k="avg_tokens">avg</th>
+    <th class=r data-k="tool_calls">tools</th><th class=r data-k="cost_usd">cost</th>
+    <th class=r data-k="success_rate">success</th></tr></thead><tbody id="agents"></tbody></table>
+
+  <h2>Per-loop usage (● = live, click to drill)</h2>
+  <table><thead><tr>
+    <th>goal</th><th>status</th><th class=r>tasks</th><th class=r>sessions</th>
+    <th class=r>tokens</th><th class=r>prompt</th><th class=r>completion</th><th class=r>cost</th></tr></thead>
+    <tbody id="loops"></tbody></table>
+
+<script>
+const $=s=>document.querySelector(s), esc=s=>(s||"").replace(/[<>&"']/g,c=>({"<":"&lt;",">":"&gt;","&":"&amp;",'"':'&quot;',"'":'&#39;'}[c]));
+const fmt=n=>(n||0).toLocaleString(), usd=n=>"$"+(n||0).toFixed(4), pct=n=>Math.round((n||0)*100)+"%";
+let agentSort="total_tokens", openLoop=null;
+
+function agentRow(a){
+  return `<tr><td><span class="av">${esc((a.agent||'?')[0].toUpperCase())}</span>${esc(a.agent)}</td>
+    <td class=r>${a.sessions}</td><td class=r><b>${fmt(a.total_tokens)}</b></td>
+    <td class=r>${fmt(a.prompt_tokens)}</td><td class=r>${fmt(a.completion_tokens)}</td>
+    <td class=r>${fmt(a.avg_tokens)}</td><td class=r>${a.tool_calls}</td>
+    <td class=r>${usd(a.cost_usd)}</td><td class=r>${a.sessions?pct(a.success_rate):'—'}</td></tr>`;
+}
+async function loadAgents(){
+  let rs=await (await fetch("/api/reports/agents")).json();
+  rs.sort((x,y)=> (y[agentSort]>x[agentSort]?1:-1));
+  $("#agents").innerHTML=rs.map(agentRow).join("")||`<tr><td colspan=9 style="color:var(--mut)">no data</td></tr>`;
+}
+document.querySelectorAll("th[data-k]").forEach(th=>th.onclick=()=>{agentSort=th.dataset.k;loadAgents();});
+
+async function loadLoops(){
+  const rs=await (await fetch("/api/reports/loops")).json();
+  let html="";
+  for(const l of rs){
+    const live=l.live?'<span class="dot"></span>':'';
+    html+=`<tr class="click" data-id="${esc(l.work_id)}"><td>${live}${esc(l.goal||l.work_id.slice(0,8))}</td>
+      <td class="${esc(l.status)}">${esc(l.status)}</td><td class=r>${l.tasks_done}/${l.tasks_total}</td>
+      <td class=r>${l.sessions}</td><td class=r><b>${fmt(l.total_tokens)}</b></td>
+      <td class=r>${fmt(l.prompt_tokens)}</td><td class=r>${fmt(l.completion_tokens)}</td><td class=r>${usd(l.cost_usd)}</td></tr>`;
+    if(openLoop===l.work_id) html+=await drillRows(l.work_id);
+  }
+  $("#loops").innerHTML=html||`<tr><td colspan=8 style="color:var(--mut)">no loops yet</td></tr>`;
+  document.querySelectorAll("#loops tr.click").forEach(tr=>tr.onclick=()=>{
+    openLoop=openLoop===tr.dataset.id?null:tr.dataset.id; loadLoops(); });
+}
+async function drillRows(id){
+  const ts=await (await fetch("/api/reports/loops/"+id)).json();
+  return ts.map(t=>`<tr class="drill"><td style="padding-left:24px">↳ ${esc(t.task)}</td>
+    <td class="${esc(t.status)}">${esc(t.status)}</td><td class=r>${esc(t.agent||'—')}</td>
+    <td class=r>${t.session_id?`<a href="/?session=${esc(t.session_id)}">view</a>`:'—'}</td>
+    <td class=r>${fmt(t.prompt_tokens+t.completion_tokens)}</td><td class=r>${fmt(t.prompt_tokens)}</td>
+    <td class=r>${fmt(t.completion_tokens)}</td><td class=r>${usd(t.cost_usd)}</td></tr>`).join("");
+}
+
+async function loadTrends(){
+  const d=await (await fetch("/api/reports/timeseries?days=14")).json();
+  const max=Math.max(1,...d.map(p=>p.total_tokens));
+  $("#bars").innerHTML=d.map(p=>`<div class="bar" style="height:${Math.round(100*p.total_tokens/max)}%"
+    data-t="${p.date}: ${fmt(p.total_tokens)} tok · ${usd(p.cost_usd)}"></div>`).join("")
+    ||'<div style="color:var(--mut);font-size:12px">no data</div>';
+  $("#blabels").innerHTML=d.map(p=>`<span>${(p.date||'').slice(5)}</span>`).join("");
+}
+
+async function refresh(){ await Promise.all([loadAgents(),loadLoops(),loadTrends()]);
+  $("#upd").textContent="updated "+new Date().toLocaleTimeString(); }
+refresh(); setInterval(refresh,5000);
+</script>
+</body>
+</html>
