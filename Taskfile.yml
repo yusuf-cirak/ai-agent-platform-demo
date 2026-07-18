@@ -21,7 +21,7 @@ tasks:
   api:
     desc: Build the api server binary to ./bin
     cmds:
-      - cd {{.API_DIR}} && go build -o ../bin/aapcp ./cmd/server
+      - cd {{.API_DIR}} && go build -o ../../bin/aapcp ./cmd/server
 
   cockpit:
     desc: Cockpit dev server
