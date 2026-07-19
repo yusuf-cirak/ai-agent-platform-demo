@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"regexp"
 	"strings"
 
 	"aapcp/internal/auth"
@@ -178,6 +179,101 @@ func (a *API) ingestZip(ctx context.Context, kbID string, data []byte) int {
 		}
 	}
 	return n
+}
+
+// Obsidian-style link extraction: [[wikilink|alias#anchor]] and [text](target.md).
+var (
+	wikiLinkRe = regexp.MustCompile(`\[\[([^\]|#]+)`)
+	mdLinkRe   = regexp.MustCompile(`\]\(([^)]+\.md)\)`)
+)
+
+type kbGraphNode struct {
+	ID    string `json:"id"`
+	Label string `json:"label"`
+	Links int    `json:"links"`
+}
+
+type kbGraphEdge struct {
+	Source string `json:"source"`
+	Target string `json:"target"`
+}
+
+func baseName(p string) string {
+	if i := strings.LastIndexByte(p, '/'); i >= 0 {
+		return p[i+1:]
+	}
+	return p
+}
+
+// kbGraph: GET /kb/{id}/graph — parses wiki links into a file/link graph for the
+// force-directed view. Nodes = files, edges = resolved links (deduped, self-links dropped,
+// links to non-existent files ignored).
+func (a *API) kbGraph(w http.ResponseWriter, r *http.Request) {
+	kbID := r.PathValue("id")
+	if ws, err := a.store.KBWorkspace(r.Context(), kbID); err != nil || ws != auth.Scope(r.Context()) {
+		http.Error(w, "not found", http.StatusNotFound)
+		return
+	}
+	files, err := a.store.FileContents(r.Context(), kbID)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	// Resolution indexes: exact path, and basename (lowercased, .md-stripped).
+	byPath := make(map[string]string, len(files))
+	byBase := make(map[string]string, len(files))
+	for _, f := range files {
+		byPath[f.Path] = f.Path
+		byBase[strings.ToLower(strings.TrimSuffix(baseName(f.Path), ".md"))] = f.Path
+	}
+	resolve := func(target string) (string, bool) {
+		t := strings.TrimSpace(target)
+		if t == "" {
+			return "", false
+		}
+		if p, ok := byPath[t]; ok {
+			return p, true
+		}
+		if p, ok := byPath[t+".md"]; ok {
+			return p, true
+		}
+		if p, ok := byBase[strings.ToLower(strings.TrimSuffix(baseName(t), ".md"))]; ok {
+			return p, true
+		}
+		return "", false
+	}
+
+	degree := map[string]int{}
+	seen := map[string]bool{}
+	edges := []kbGraphEdge{}
+	for _, f := range files {
+		var targets []string
+		for _, m := range wikiLinkRe.FindAllStringSubmatch(f.Content, -1) {
+			targets = append(targets, m[1])
+		}
+		for _, m := range mdLinkRe.FindAllStringSubmatch(f.Content, -1) {
+			targets = append(targets, m[1])
+		}
+		for _, t := range targets {
+			dst, ok := resolve(t)
+			if !ok || dst == f.Path {
+				continue
+			}
+			key := f.Path + "\x00" + dst
+			if seen[key] {
+				continue
+			}
+			seen[key] = true
+			edges = append(edges, kbGraphEdge{Source: f.Path, Target: dst})
+			degree[f.Path]++
+			degree[dst]++
+		}
+	}
+	nodes := make([]kbGraphNode, 0, len(files))
+	for _, f := range files {
+		nodes = append(nodes, kbGraphNode{ID: f.Path, Label: baseName(f.Path), Links: degree[f.Path]})
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"nodes": nodes, "edges": edges})
 }
 
 // listFilesAPI: GET /kb/{id}/files — the file tree.

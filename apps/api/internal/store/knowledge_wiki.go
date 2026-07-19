@@ -54,6 +54,31 @@ func (s *Store) ListFiles(ctx context.Context, kbIDs []string) ([]KFile, error) 
 	return out, rows.Err()
 }
 
+// KFileContent is a wiki file's path + full markdown (for the link-graph parser).
+type KFileContent struct {
+	Path    string
+	Content string
+}
+
+// FileContents returns every wiki file (path + content) in a knowledge base.
+func (s *Store) FileContents(ctx context.Context, kbID string) ([]KFileContent, error) {
+	rows, err := s.pool.Query(ctx,
+		`SELECT path, content FROM knowledge_docs WHERE kb_id=$1 AND path <> '' ORDER BY path`, kbID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []KFileContent{}
+	for rows.Next() {
+		var f KFileContent
+		if err := rows.Scan(&f.Path, &f.Content); err != nil {
+			return nil, err
+		}
+		out = append(out, f)
+	}
+	return out, rows.Err()
+}
+
 // GetFile returns the full markdown of a wiki file (for kb_read / kb_index).
 func (s *Store) GetFile(ctx context.Context, kbIDs []string, path string) (string, error) {
 	var content string

@@ -90,6 +90,7 @@ type Store interface {
 	UpsertDoc(ctx context.Context, kbID, path, content string) (string, error)
 	AddChunkAt(ctx context.Context, kbID, docID, path, heading, content string, embedding []float64) error
 	ListFiles(ctx context.Context, kbIDs []string) ([]store.KFile, error)
+	FileContents(ctx context.Context, kbID string) ([]store.KFileContent, error)
 	GetFile(ctx context.Context, kbIDs []string, path string) (string, error)
 	DeleteFile(ctx context.Context, kbID, path string) error
 	ListSessionsEnriched(ctx context.Context, orgID string, limit int) ([]store.SessionRow, error)
@@ -257,6 +258,7 @@ func (a *API) Routes() *http.ServeMux {
 	mux.HandleFunc(p("POST /kb/{id}/upload"), a.uploadFiles)
 	mux.HandleFunc(p("GET /kb/{id}/file"), a.getFileAPI)
 	mux.HandleFunc(p("DELETE /kb/{id}/file"), a.deleteFileAPI)
+	mux.HandleFunc(p("GET /kb/{id}/graph"), a.kbGraph)
 	mux.HandleFunc(p("POST /kb/search"), a.searchKB)
 	// Connectors = the integration layer: remote MCP-protocol servers (http/sse/stdio) + declarative
 	// app connectors. One set of handlers.
