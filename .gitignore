@@ -27,3 +27,6 @@ venv/
 .env
 *.local.env
 apps/worker/certs/
+
+# Vite build cache
+apps/api/web/cockpit/.vite/
