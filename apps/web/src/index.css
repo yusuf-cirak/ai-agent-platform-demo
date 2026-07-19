@@ -184,4 +184,33 @@
   .tnum {
     font-variant-numeric: tabular-nums;
   }
+
+  /* live agent ring — tasteful pulse, falls back to --success when --aap-ring unset */
+  .aap-avatar-live {
+    animation: aap-pulse 2s ease-in-out infinite;
+  }
+  @keyframes aap-pulse {
+    0%,
+    100% {
+      box-shadow: 0 0 0 0 color-mix(in oklab, var(--aap-ring, var(--success)) 55%, transparent);
+    }
+    50% {
+      box-shadow: 0 0 0 3px color-mix(in oklab, var(--aap-ring, var(--success)) 0%, transparent);
+    }
+  }
+
+  /* subtle entrance for cards / rows */
+  .aap-rise {
+    animation: aap-rise 0.28s ease-out both;
+  }
+  @keyframes aap-rise {
+    from {
+      opacity: 0;
+      transform: translateY(4px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
 }
