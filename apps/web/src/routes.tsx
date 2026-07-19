@@ -4,11 +4,13 @@ import { AppShell } from "@/components/shell/AppShell";
 import { PagePlaceholder } from "@/components/shell/PagePlaceholder";
 import { Dashboard } from "@/features/dashboard/Dashboard";
 import { AgentsList } from "@/features/agents/AgentsList";
+import { SessionsList } from "@/features/sessions/SessionsList";
+import { SessionWatch } from "@/features/sessions/SessionWatch";
 import { NAV_FLAT } from "@/components/shell/nav";
 
 // Every non-Dashboard route is a titled placeholder until its phase lands.
 const placeholders: RouteObject[] = NAV_FLAT.filter(
-  (n) => n.to !== "/" && n.to !== "/agents",
+  (n) => n.to !== "/" && n.to !== "/agents" && n.to !== "/sessions",
 ).map((n) => ({
   path: n.to.slice(1),
   element: <PagePlaceholder title={n.label} />,
@@ -33,6 +35,8 @@ export const router = createBrowserRouter([
     children: [
       { index: true, element: <Dashboard /> },
       { path: "agents", element: <AgentsList /> },
+      { path: "sessions", element: <SessionsList /> },
+      { path: "sessions/:id", element: <SessionWatch /> },
       ...placeholders,
       { path: "*", element: <NotFound /> },
     ],

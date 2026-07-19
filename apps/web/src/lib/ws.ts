@@ -52,7 +52,10 @@ export function useSessionWatch(sessionId: string | null): SessionWatch {
         try {
           const f = JSON.parse(e.data) as Frame;
           if (f.type === "control") {
-            if (f.payload?.role) setRole(f.payload.role as WatchRole);
+            // hub sends control frames with `role` at the top level
+            // ({type:"control", role}); older shape nested it under payload.
+            const r = (f as any).role ?? f.payload?.role;
+            if (r) setRole(r as WatchRole);
             return;
           }
           setFrames((prev) => [...prev, f]);
