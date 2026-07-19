@@ -6,6 +6,13 @@ export interface Me {
   active_workspace?: string;
 }
 
+export interface Workspace {
+  id: string;
+  org_id: string;
+  name: string;
+  slug: string;
+}
+
 export interface Session {
   id: string;
   agent_name: string;
