@@ -5,6 +5,9 @@ export interface ShellState {
   setPaletteOpen: (v: boolean) => void;
   assistantOpen: boolean;
   setAssistantOpen: (v: boolean) => void;
+  /** seed text for the assistant input (set when opened via ⌘K "Ask assistant") */
+  assistantSeed: string;
+  setAssistantSeed: (v: string) => void;
   /** mobile sidebar drawer */
   sidebarOpen: boolean;
   setSidebarOpen: (v: boolean) => void;

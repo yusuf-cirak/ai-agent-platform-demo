@@ -48,41 +48,62 @@ func (a *API) report(w http.ResponseWriter, r *http.Request) {
 		"Sessions: %d total, %d running, %d completed, %d failed.\nTokens: %d. Cost: $%.4f.\nAgents active: %s.",
 		len(rows), running, completed, failed, tokens, cost, strings.Join(agents, ", "))
 
-	// optional {question}: an overseer Q&A over the org facts, not just a fixed summary.
+	// optional {question} (single-turn) or {messages:[{role,content}]} (multi-turn):
+	// an overseer Q&A over the org facts, not just a fixed summary. Both are back-compat.
 	var body struct {
-		Question string `json:"question"`
+		Question string    `json:"question"`
+		Messages []chatMsg `json:"messages"`
 	}
 	_ = json.NewDecoder(r.Body).Decode(&body)
 
 	summary := facts
-	if llm := a.llmSummarize(r.Context(), facts, body.Question); llm != "" {
+	if llm := a.llmSummarize(r.Context(), facts, body.Question, body.Messages); llm != "" {
 		summary = llm
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"summary": summary, "facts": facts})
+	// summary: back-compat for existing callers; reply: same text for the multi-turn UI.
+	writeJSON(w, http.StatusOK, map[string]any{"summary": summary, "facts": facts, "reply": summary})
+}
+
+// chatMsg is one turn in a multi-turn assistant conversation.
+type chatMsg struct {
+	Role    string `json:"role"`
+	Content string `json:"content"`
 }
 
 // llmSummarize asks the LiteLLM proxy to summarize the facts, or to answer a specific
 // question grounded in them; "" if no proxy.
-func (a *API) llmSummarize(ctx context.Context, facts, question string) string {
+func (a *API) llmSummarize(ctx context.Context, facts, question string, history []chatMsg) string {
 	url := os.Getenv("LITELLM_URL")
 	if url == "" {
 		return ""
 	}
 	system := "You are an ops analyst for an org of AI agents. The facts below are the live state. "
-	user := facts
-	if question != "" {
-		system += "Answer the operator's question grounded ONLY in these facts; be concise; say so if the facts don't cover it."
-		user = "FACTS:\n" + facts + "\n\nQUESTION: " + question
+	var msgs []map[string]string
+	if len(history) > 0 {
+		// multi-turn: facts as a grounding system message, then the conversation.
+		system += "Answer the operator grounded ONLY in these facts; be concise; say so if the facts don't cover it.\n\nFACTS:\n" + facts
+		msgs = append(msgs, map[string]string{"role": "system", "content": system})
+		for _, m := range history {
+			msgs = append(msgs, map[string]string{"role": m.Role, "content": m.Content})
+		}
 	} else {
-		system += "Summarize the org's agent activity in 2-3 sentences."
+		// single-turn (back-compat): unchanged system+user shape.
+		user := facts
+		if question != "" {
+			system += "Answer the operator's question grounded ONLY in these facts; be concise; say so if the facts don't cover it."
+			user = "FACTS:\n" + facts + "\n\nQUESTION: " + question
+		} else {
+			system += "Summarize the org's agent activity in 2-3 sentences."
+		}
+		msgs = []map[string]string{
+			{"role": "system", "content": system},
+			{"role": "user", "content": user},
+		}
 	}
 	opsM, opsCred := a.tenantOpsModel(ctx, auth.OrgID(ctx))
 	payload := map[string]any{
-		"model": opsM,
-		"messages": []map[string]string{
-			{"role": "system", "content": system},
-			{"role": "user", "content": user},
-		},
+		"model":    opsM,
+		"messages": msgs,
 	}
 	if opsCred.APIKey != "" {
 		payload["api_key"] = opsCred.APIKey

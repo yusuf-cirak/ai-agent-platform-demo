@@ -53,6 +53,7 @@ type Store interface {
 	SuspendedSessions(ctx context.Context, orgID string) ([]string, error)
 	ListEvents(ctx context.Context, sessionID string, afterSeq int64) ([]*pb.Event, error)
 	SearchMemory(ctx context.Context, orgID string, embedding []float64, k int) ([]store.MemoryHit, error)
+	Search(ctx context.Context, workspaceID, q string) ([]store.SearchHit, error)
 	// agents
 	CreateAgent(ctx context.Context, orgID string, in store.AgentInput) (string, error)
 	ListAgents(ctx context.Context, orgID string) ([]store.Agent, error)
@@ -239,6 +240,7 @@ func (a *API) Routes() *http.ServeMux {
 	mux.HandleFunc(p("GET /reports/loops/{id}"), a.reportLoopDetail)
 	mux.HandleFunc(p("GET /reports/timeseries"), a.reportTimeseries)
 	mux.HandleFunc(p("POST /memory/search"), a.searchMemory)
+	mux.HandleFunc(p("GET /search"), a.search)
 	mux.HandleFunc(p("GET /agents"), a.listAgents)
 	mux.HandleFunc(p("POST /agents"), a.createAgent)
 	mux.HandleFunc(p("GET /agents/{id}"), a.getAgent)

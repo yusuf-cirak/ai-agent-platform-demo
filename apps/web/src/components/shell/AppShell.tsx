@@ -10,6 +10,7 @@ import { AssistantPanel } from "./AssistantPanel";
 export function AppShell() {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [assistantOpen, setAssistantOpen] = useState(false);
+  const [assistantSeed, setAssistantSeed] = useState("");
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
   // Global ⌘K / Ctrl+K opens the command palette.
@@ -26,7 +27,7 @@ export function AppShell() {
 
   return (
     <ShellContext.Provider
-      value={{ paletteOpen, setPaletteOpen, assistantOpen, setAssistantOpen, sidebarOpen, setSidebarOpen }}
+      value={{ paletteOpen, setPaletteOpen, assistantOpen, setAssistantOpen, assistantSeed, setAssistantSeed, sidebarOpen, setSidebarOpen }}
     >
       <div className="flex h-svh overflow-hidden">
         {/* left nav — persistent on md+, drawer below */}
