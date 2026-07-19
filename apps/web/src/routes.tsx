@@ -7,12 +7,14 @@ import { AgentsList } from "@/features/agents/AgentsList";
 import { ConnectorsList } from "@/features/connectors/ConnectorsList";
 import { SessionsList } from "@/features/sessions/SessionsList";
 import { SessionWatch } from "@/features/sessions/SessionWatch";
+import { LoopsList } from "@/features/loops/LoopsList";
+import { LoopDetail } from "@/features/loops/LoopDetail";
+import { SkillsList } from "@/features/skills/SkillsList";
 import { NAV_FLAT } from "@/components/shell/nav";
 
 // Every non-Dashboard route is a titled placeholder until its phase lands.
-const placeholders: RouteObject[] = NAV_FLAT.filter(
-  (n) => n.to !== "/" && n.to !== "/agents" && n.to !== "/sessions" && n.to !== "/connectors",
-).map((n) => ({
+const LIVE_ROUTES = new Set(["/", "/agents", "/sessions", "/connectors", "/loops", "/skills"]);
+const placeholders: RouteObject[] = NAV_FLAT.filter((n) => !LIVE_ROUTES.has(n.to)).map((n) => ({
   path: n.to.slice(1),
   element: <PagePlaceholder title={n.label} />,
 }));
@@ -39,6 +41,9 @@ export const router = createBrowserRouter([
       { path: "connectors", element: <ConnectorsList /> },
       { path: "sessions", element: <SessionsList /> },
       { path: "sessions/:id", element: <SessionWatch /> },
+      { path: "loops", element: <LoopsList /> },
+      { path: "loops/:id", element: <LoopDetail /> },
+      { path: "skills", element: <SkillsList /> },
       ...placeholders,
       { path: "*", element: <NotFound /> },
     ],
