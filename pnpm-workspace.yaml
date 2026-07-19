@@ -1,2 +1,6 @@
 packages:
   - apps/api/web/cockpit
+  - apps/web
+
+onlyBuiltDependencies:
+  - esbuild
