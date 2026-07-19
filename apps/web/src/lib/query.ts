@@ -32,6 +32,7 @@ export const queryKeys = {
   providers: ["providers"] as const,
   models: ["models"] as const,
   secrets: ["secrets"] as const,
+  secretAccess: ["secrets", "access"] as const,
   kb: ["kb"] as const,
   skills: ["skills"] as const,
   triggers: ["triggers"] as const,
