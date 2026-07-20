@@ -20,6 +20,9 @@ local_resource(
     "worker-image",
     cmd="bash scripts/load_image.sh",
     deps=["apps/worker", "packages/connectors", "packages/proto"],
+    # load_image.sh stages packages/connectors into apps/worker/connectors then deletes it, and
+    # gen_certs writes apps/worker/certs — ignore those (+ pycache) or Tilt loops rebuilding.
+    ignore=["apps/worker/connectors", "apps/worker/certs", "apps/worker/**/__pycache__", "apps/worker/**/*.pyc"],
     resource_deps=["datastores"],
     labels=["backend"],
 )
@@ -33,7 +36,7 @@ local_resource("stub-connector", serve_cmd="py scripts/stub_connector.py 4020",
 # ── control plane (api): build → run; rebuild+restart on Go changes ──
 local_resource(
     "api",
-    cmd="bash -c 'cd apps/api && go build -o ../../bin/aapcp.exe ./cmd/server'",
+    cmd="bash scripts/dev/build_api.sh",
     serve_cmd="bash scripts/dev/run_api.sh",
     deps=["apps/api"],
     resource_deps=["datastores", "worker-image", "stub-llm", "stub-connector"],
