@@ -1,6 +1,7 @@
 import { NavLink } from "react-router-dom";
 import { cn } from "@/lib/utils";
 import { NAV, NAV_BOTTOM, type NavItem } from "./nav";
+import { WorkspaceSwitcher } from "./WorkspaceSwitcher";
 
 function Item({ to, label, icon: Icon, onNavigate }: NavItem & { onNavigate?: () => void }) {
   return (
@@ -32,6 +33,11 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
           A
         </span>
         <span className="font-semibold tracking-tight">AAOP</span>
+      </div>
+
+      {/* workspace switcher */}
+      <div className="px-3 pb-2">
+        <WorkspaceSwitcher />
       </div>
 
       <nav className="flex-1 space-y-5 overflow-y-auto px-3 py-2">

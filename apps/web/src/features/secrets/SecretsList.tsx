@@ -26,7 +26,13 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ago } from "@/lib/format";
 import {
@@ -84,18 +90,18 @@ function SecretForm({ open, onOpenChange }: { open: boolean; onOpenChange: (v: b
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="secret-kind">Kind</Label>
-            <NativeSelect
-              id="secret-kind"
-              className="w-full"
-              value={kind}
-              onChange={(e) => setKind(e.target.value)}
-            >
-              {KINDS.map((k) => (
-                <NativeSelectOption key={k} value={k}>
-                  {k}
-                </NativeSelectOption>
-              ))}
-            </NativeSelect>
+            <Select value={kind} onValueChange={setKind}>
+              <SelectTrigger id="secret-kind" className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {KINDS.map((k) => (
+                  <SelectItem key={k} value={k}>
+                    {k}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="secret-value">Value</Label>

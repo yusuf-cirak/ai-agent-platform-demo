@@ -28,7 +28,13 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "sonner";
 import { ago } from "@/lib/format";
@@ -117,16 +123,16 @@ function TriggerForm({ open, onOpenChange }: { open: boolean; onOpenChange: (v: 
         <div className="space-y-4 py-2">
           <div className="space-y-1.5">
             <Label htmlFor="trigger-kind">Kind</Label>
-            <NativeSelect
-              id="trigger-kind"
-              className="w-full"
-              value={kind}
-              onChange={(e) => setKind(e.target.value as TriggerKind)}
-            >
-              <NativeSelectOption value="cron">cron — run on a schedule</NativeSelectOption>
-              <NativeSelectOption value="webhook">webhook — run on inbound POST</NativeSelectOption>
-              <NativeSelectOption value="connector">connector — poll an app event</NativeSelectOption>
-            </NativeSelect>
+            <Select value={kind} onValueChange={(v) => setKind(v as TriggerKind)}>
+              <SelectTrigger id="trigger-kind" className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="cron">cron — run on a schedule</SelectItem>
+                <SelectItem value="webhook">webhook — run on inbound POST</SelectItem>
+                <SelectItem value="connector">connector — poll an app event</SelectItem>
+              </SelectContent>
+            </Select>
           </div>
 
           <div className="space-y-1.5">
@@ -141,19 +147,18 @@ function TriggerForm({ open, onOpenChange }: { open: boolean; onOpenChange: (v: 
 
           <div className="space-y-1.5">
             <Label htmlFor="trigger-agent">Agent</Label>
-            <NativeSelect
-              id="trigger-agent"
-              className="w-full"
-              value={agentID}
-              onChange={(e) => setAgentID(e.target.value)}
-            >
-              <NativeSelectOption value="">Select an agent…</NativeSelectOption>
-              {(agents.data ?? []).map((a) => (
-                <NativeSelectOption key={a.id} value={a.id}>
-                  {a.name}
-                </NativeSelectOption>
-              ))}
-            </NativeSelect>
+            <Select value={agentID || undefined} onValueChange={setAgentID}>
+              <SelectTrigger id="trigger-agent" className="w-full">
+                <SelectValue placeholder="Select an agent…" />
+              </SelectTrigger>
+              <SelectContent>
+                {(agents.data ?? []).map((a) => (
+                  <SelectItem key={a.id} value={a.id}>
+                    {a.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </div>
 
           {(kind === "cron" || kind === "connector") && (
@@ -175,19 +180,21 @@ function TriggerForm({ open, onOpenChange }: { open: boolean; onOpenChange: (v: 
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5 col-span-2">
                 <Label htmlFor="trigger-connector">Connector</Label>
-                <NativeSelect
-                  id="trigger-connector"
-                  className="w-full"
-                  value={connectorID}
-                  onChange={(e) => setConnectorID(e.target.value)}
+                <Select
+                  value={connectorID || undefined}
+                  onValueChange={setConnectorID}
                 >
-                  <NativeSelectOption value="">Select a connector…</NativeSelectOption>
-                  {(connectors.data ?? []).map((c) => (
-                    <NativeSelectOption key={c.id} value={c.id}>
-                      {c.name}
-                    </NativeSelectOption>
-                  ))}
-                </NativeSelect>
+                  <SelectTrigger id="trigger-connector" className="w-full">
+                    <SelectValue placeholder="Select a connector…" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {(connectors.data ?? []).map((c) => (
+                      <SelectItem key={c.id} value={c.id}>
+                        {c.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="trigger-slug">App slug</Label>

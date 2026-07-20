@@ -1,53 +1,13 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { UserButton } from "@clerk/clerk-react";
 import { Menu, Search, Sparkles, Bell } from "lucide-react";
 import { api } from "@/lib/api";
 import { queryKeys } from "@/lib/query";
 import { clerkEnabled } from "@/lib/clerk";
 import { initials } from "@/lib/avatar";
-import type { Workspace, Me } from "@/types/api";
+import type { Me } from "@/types/api";
 import { Button } from "@/components/ui/button";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { useShell } from "./ShellContext";
-
-function WorkspaceSwitcher() {
-  const qc = useQueryClient();
-  const { data: workspaces } = useQuery({
-    queryKey: queryKeys.workspaces,
-    queryFn: () => api.get<Workspace[]>("/workspaces"),
-  });
-
-  const current = localStorage.getItem("aap_ws") ?? undefined;
-
-  if (!workspaces?.length) return null;
-
-  return (
-    <Select
-      value={current}
-      onValueChange={(id) => {
-        localStorage.setItem("aap_ws", id);
-        qc.invalidateQueries();
-      }}
-    >
-      <SelectTrigger className="h-9 w-[180px] text-sm">
-        <SelectValue placeholder="Workspace" />
-      </SelectTrigger>
-      <SelectContent>
-        {workspaces.map((w) => (
-          <SelectItem key={w.id} value={w.id}>
-            {w.name}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
-  );
-}
 
 function UserStub() {
   const { data: me } = useQuery({
@@ -107,8 +67,6 @@ export function TopBar() {
       <Button variant="ghost" size="icon" aria-label="Notifications">
         <Bell className="size-5" />
       </Button>
-
-      <WorkspaceSwitcher />
 
       {clerkEnabled ? <UserButton /> : <UserStub />}
     </header>

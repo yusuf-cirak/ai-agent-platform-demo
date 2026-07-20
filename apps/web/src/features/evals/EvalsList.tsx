@@ -30,7 +30,13 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAgents } from "@/features/agents/queries";
 import {
@@ -84,19 +90,18 @@ function CaseForm({ open, onOpenChange }: { open: boolean; onOpenChange: (v: boo
         <div className="space-y-4 py-2">
           <div className="space-y-1.5">
             <Label htmlFor="case-agent">Agent</Label>
-            <NativeSelect
-              id="case-agent"
-              className="w-full"
-              value={agentID}
-              onChange={(e) => setAgentID(e.target.value)}
-            >
-              <NativeSelectOption value="">Select an agent…</NativeSelectOption>
-              {(agents.data ?? []).map((a) => (
-                <NativeSelectOption key={a.id} value={a.id}>
-                  {a.name}
-                </NativeSelectOption>
-              ))}
-            </NativeSelect>
+            <Select value={agentID || undefined} onValueChange={setAgentID}>
+              <SelectTrigger id="case-agent" className="w-full">
+                <SelectValue placeholder="Select an agent…" />
+              </SelectTrigger>
+              <SelectContent>
+                {(agents.data ?? []).map((a) => (
+                  <SelectItem key={a.id} value={a.id}>
+                    {a.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="case-task">Task</Label>
@@ -258,19 +263,22 @@ function RunEvalsControl() {
   const run = useRunEvals();
   return (
     <div className="flex items-center gap-2">
-      <NativeSelect
-        className="h-9 w-48"
-        value={agentID}
-        onChange={(e) => setAgentID(e.target.value)}
-        aria-label="Agent to run"
+      <Select
+        value={agentID || "__all"}
+        onValueChange={(v) => setAgentID(v === "__all" ? "" : v)}
       >
-        <NativeSelectOption value="">All agents</NativeSelectOption>
-        {(agents.data ?? []).map((a) => (
-          <NativeSelectOption key={a.id} value={a.id}>
-            {a.name}
-          </NativeSelectOption>
-        ))}
-      </NativeSelect>
+        <SelectTrigger className="h-9 w-48" aria-label="Agent to run">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value="__all">All agents</SelectItem>
+          {(agents.data ?? []).map((a) => (
+            <SelectItem key={a.id} value={a.id}>
+              {a.name}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
       <Button variant="outline" onClick={() => run.mutate(agentID)} disabled={run.isPending}>
         <Play className="size-4" /> Run evals
       </Button>
