@@ -93,7 +93,7 @@ func bearerToken(r *http.Request) string {
 // Require builds the auth middleware. When disabled (AUTH_DISABLED or keyless dev) it injects
 // a default admin principal on the default workspace so existing flows/tests keep working.
 func Require(res Resolver, disabled bool, ck *ClerkVerifier) func(http.Handler) http.Handler {
-	def := Ctx{UserID: "dev", OrgID: store.DefaultOrgID, WorkspaceID: store.DefaultWorkspaceID, Role: "owner"}
+	def := Ctx{UserID: store.DefaultUserID, OrgID: store.DefaultOrgID, WorkspaceID: store.DefaultWorkspaceID, Role: "owner"}
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if disabled {

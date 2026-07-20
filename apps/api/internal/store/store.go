@@ -29,6 +29,10 @@ const DefaultOrgID = "00000000-0000-0000-0000-000000000001"
 // backfilled into, and the fallback scope in AUTH_DISABLED / keyless dev.
 const DefaultWorkspaceID = "00000000-0000-0000-0000-0000000000a1"
 
+// DefaultUserID is the AUTH_DISABLED/keyless-dev user. A real UUID (not "dev") + a seeded users
+// row so membership inserts (e.g. creating a workspace in dev) don't fail the uuid cast / FK.
+const DefaultUserID = "00000000-0000-0000-0000-0000000000d1"
+
 type Store struct{ pool *pgxpool.Pool }
 
 // MemoryHit is a semantic-search result (lower distance = more similar).
@@ -110,6 +114,14 @@ func New(ctx context.Context, dsn string) (*Store, error) {
 		DefaultWorkspaceID, DefaultOrgID); err != nil {
 		pool.Close()
 		return nil, fmt.Errorf("seed workspace: %w", err)
+	}
+	// Seed the dev/keyless user (a real UUID) so AUTH_DISABLED requests that insert memberships
+	// (creating a workspace) have a valid users row to reference.
+	if _, err := pool.Exec(ctx,
+		`INSERT INTO users (id, email, name) VALUES ($1, 'dev@local', 'Dev') ON CONFLICT (id) DO NOTHING`,
+		DefaultUserID); err != nil {
+		pool.Close()
+		return nil, fmt.Errorf("seed dev user: %w", err)
 	}
 	// Backfill workspace_id on pre-existing single-tenant rows, scoped to the DEFAULT org so a
 	// re-run never touches (and collides with) other tenants' rows. org_settings is intentionally
