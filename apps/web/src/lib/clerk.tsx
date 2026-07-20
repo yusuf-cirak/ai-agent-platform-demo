@@ -8,8 +8,12 @@ import {
 
 const PK = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY as string | undefined;
 
-/** True when Clerk keys are configured. When false the app runs in dev-bypass (AUTH_DISABLED). */
-export const clerkEnabled = !!PK;
+/**
+ * True when Clerk keys are configured AND dev-bypass isn't forced. False → the app runs in
+ * dev-bypass (matches the api's AUTH_DISABLED). `VITE_DEV_BYPASS=1` (set by the Tilt dev env)
+ * forces bypass even when a publishable key is present, so `tilt up` gives a login-free stack.
+ */
+export const clerkEnabled = !!PK && import.meta.env.VITE_DEV_BYPASS !== "1";
 
 /** Wraps children in ClerkProvider when keys are set; otherwise renders them directly (dev). */
 export function AuthProvider({ children }: { children: ReactNode }) {

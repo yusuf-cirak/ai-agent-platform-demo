@@ -1,0 +1,55 @@
+# -*- mode: Python -*-
+# AAOP dev environment.  `tilt up`  →  the whole stack; edits auto-rebuild/restart.
+#
+# Topology: api + frontend + stubs run as LOCAL host processes; the worker runs as ephemeral
+# k8s pods the api launches into Docker-Desktop k8s (so we only build+import its image here).
+# Default = keyless: api AUTH_DISABLED + frontend VITE_DEV_BYPASS → no login. See scripts/dev/run_api.sh
+# for the Clerk-mode variant. Requires Docker Desktop with Kubernetes enabled.
+
+# ── datastores: postgres + redis (+ jaeger) — create-or-start, wait for pg ──
+local_resource(
+    "datastores",
+    cmd="bash scripts/dev/datastores.sh",
+    labels=["infra"],
+    allow_parallel=True,
+)
+
+# ── worker image: build + import into the k8s node (Docker-Desktop registry gotcha) ──
+# Rebuilds when the worker runtime, connector manifests, or proto change.
+local_resource(
+    "worker-image",
+    cmd="bash scripts/load_image.sh",
+    deps=["apps/worker", "packages/connectors", "packages/proto"],
+    resource_deps=["datastores"],
+    labels=["backend"],
+)
+
+# ── keyless stubs: OpenAI-compatible LLM (:4010) + connector MCP (:4020) ──
+local_resource("stub-llm", serve_cmd="py scripts/stub_openai.py 4010",
+               labels=["backend"], allow_parallel=True)
+local_resource("stub-connector", serve_cmd="py scripts/stub_connector.py 4020",
+               labels=["backend"], allow_parallel=True)
+
+# ── control plane (api): build → run; rebuild+restart on Go changes ──
+local_resource(
+    "api",
+    cmd="bash -c 'cd apps/api && go build -o ../../bin/aapcp.exe ./cmd/server'",
+    serve_cmd="bash scripts/dev/run_api.sh",
+    deps=["apps/api"],
+    resource_deps=["datastores", "worker-image", "stub-llm", "stub-connector"],
+    readiness_probe=probe(period_secs=4, http_get=http_get_action(port=8080, path="/healthz")),
+    links=[link("http://localhost:8080/healthz", "api /healthz")],
+    labels=["backend"],
+)
+
+# ── frontend (apps/web): Vite dev server; hot-reloads itself. VITE_DEV_BYPASS skips Clerk login. ──
+local_resource(
+    "web",
+    serve_cmd="pnpm --dir apps/web dev",
+    serve_env={"VITE_DEV_BYPASS": "1"},
+    resource_deps=["api"],
+    links=[link("http://localhost:5290", "web")],
+    labels=["frontend"],
+)
+
+print("AAOP dev up. Web: http://localhost:5290  ·  API: http://localhost:8080  ·  Jaeger: http://localhost:16686")
