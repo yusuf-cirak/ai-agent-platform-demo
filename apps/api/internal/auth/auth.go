@@ -81,7 +81,13 @@ func bearerToken(r *http.Request) string {
 	if h := r.Header.Get("Authorization"); strings.HasPrefix(h, "Bearer ") {
 		return strings.TrimSpace(h[len("Bearer "):])
 	}
-	return r.URL.Query().Get("token")
+	// ?token= is honored ONLY on the WebSocket upgrade handshake — browsers can't set an
+	// Authorization header on new WebSocket(). Restricting it here keeps session JWTs out of
+	// URLs/access-logs/referers on every other route.
+	if strings.HasSuffix(r.URL.Path, "/watch") && strings.EqualFold(r.Header.Get("Upgrade"), "websocket") {
+		return r.URL.Query().Get("token")
+	}
+	return ""
 }
 
 // Require builds the auth middleware. When disabled (AUTH_DISABLED or keyless dev) it injects
