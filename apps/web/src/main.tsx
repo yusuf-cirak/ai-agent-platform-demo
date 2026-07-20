@@ -7,6 +7,7 @@ import { queryClient } from "./lib/query";
 import { router } from "./routes";
 import "./index.css";
 
+// AuthProvider wraps ClerkProvider when VITE_CLERK_PUBLISHABLE_KEY is set, else dev-bypass.
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <AuthProvider>
