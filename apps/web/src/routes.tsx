@@ -18,10 +18,12 @@ import { TriggersList } from "@/features/triggers/TriggersList";
 import { EvalsList } from "@/features/evals/EvalsList";
 import { Governance } from "@/features/governance/Governance";
 import { Workspaces } from "@/features/workspaces/Workspaces";
+import { Settings } from "@/features/settings/Settings";
+import { Billing } from "@/features/billing/Billing";
 import { NAV_FLAT } from "@/components/shell/nav";
 
 // Every non-Dashboard route is a titled placeholder until its phase lands.
-const LIVE_ROUTES = new Set(["/", "/agents", "/sessions", "/connectors", "/loops", "/skills", "/knowledge", "/providers", "/secrets", "/triggers", "/evals", "/governance", "/workspaces"]);
+const LIVE_ROUTES = new Set(["/", "/agents", "/sessions", "/connectors", "/loops", "/skills", "/knowledge", "/providers", "/secrets", "/triggers", "/evals", "/governance", "/workspaces", "/settings", "/billing"]);
 const placeholders: RouteObject[] = NAV_FLAT.filter((n) => !LIVE_ROUTES.has(n.to)).map((n) => ({
   path: n.to.slice(1),
   element: <PagePlaceholder title={n.label} />,
@@ -60,6 +62,8 @@ export const router = createBrowserRouter([
       { path: "evals", element: <EvalsList /> },
       { path: "governance", element: <Governance /> },
       { path: "workspaces", element: <Workspaces /> },
+      { path: "settings", element: <Settings /> },
+      { path: "billing", element: <Billing /> },
       ...placeholders,
       { path: "*", element: <NotFound /> },
     ],
