@@ -21,6 +21,12 @@ ALTER TABLE users ADD COLUMN IF NOT EXISTS password_hash TEXT NOT NULL DEFAULT '
 ALTER TABLE users ADD COLUMN IF NOT EXISTS name          TEXT NOT NULL DEFAULT '';
 CREATE UNIQUE INDEX IF NOT EXISTS users_email_uq ON users (lower(email));
 
+-- Clerk identity linkage (two-level tenancy: Clerk org = our tenant/org, workspace stays ours).
+ALTER TABLE users ADD COLUMN IF NOT EXISTS clerk_user_id TEXT;
+CREATE UNIQUE INDEX IF NOT EXISTS users_clerk_uid_idx ON users(clerk_user_id) WHERE clerk_user_id IS NOT NULL AND clerk_user_id <> '';
+ALTER TABLE organizations ADD COLUMN IF NOT EXISTS clerk_org_id TEXT;
+CREATE UNIQUE INDEX IF NOT EXISTS orgs_clerk_oid_idx ON organizations(clerk_org_id) WHERE clerk_org_id IS NOT NULL AND clerk_org_id <> '';
+
 -- A tenant (organization) contains workspaces; workspaces are the isolation unit.
 CREATE TABLE IF NOT EXISTS workspaces (
     id         UUID PRIMARY KEY,

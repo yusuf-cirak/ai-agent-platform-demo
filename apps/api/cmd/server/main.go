@@ -209,7 +209,13 @@ func main() {
 	if authDisabled {
 		log.Printf("!! AUTH_DISABLED is set — all requests run as default-workspace owner (DEV ONLY; never in prod).")
 	}
-	requireAuth := auth.Require(st, authDisabled)
+	// Clerk session-JWT verification is additive: enabled only when CLERK_SECRET_KEY is set.
+	// No key + not disabled → legacy cookie/session path still works.
+	clerkVerifier := auth.NewClerkVerifier()
+	if clerkVerifier.Enabled() {
+		log.Printf("Clerk auth enabled (session-JWT verification; Clerk org = tenant).")
+	}
+	requireAuth := auth.Require(st, authDisabled, clerkVerifier)
 	hs := &http.Server{
 		Addr:              httpAddr,
 		Handler:           recoverPanic(bodyLimit(requireAuth(auth.EnforceWrite(otelhttp.NewHandler(mux, "http"))))),

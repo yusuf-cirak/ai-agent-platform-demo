@@ -45,6 +45,9 @@ type Resolver interface {
 	MembershipsForUser(ctx context.Context, userID string) ([]store.Membership, error)
 	RoleForWorkspace(ctx context.Context, userID, workspaceID string) (string, bool)
 	WorkspaceOrg(ctx context.Context, workspaceID string) (string, error)
+	// ResolveClerk JIT-upserts our user/org rows for a verified Clerk identity and returns
+	// our internal UUIDs (Clerk org = our tenant; empty clerkOrgID = a per-user personal org).
+	ResolveClerk(ctx context.Context, clerkUserID, clerkOrgID string) (userID, orgID string, err error)
 }
 
 // publicPrefixes bypass auth entirely (login, health, provider callback, webhook, worker ingest).
@@ -72,9 +75,18 @@ func isPageRequest(r *http.Request) bool {
 	return r.Method == http.MethodGet && (p == "/" || strings.HasSuffix(p, ".html") || strings.HasPrefix(p, "/cockpit/"))
 }
 
+// bearerToken pulls a Clerk session JWT from the Authorization header, or the ?token= query
+// param (the WebSocket /watch handshake can't set headers).
+func bearerToken(r *http.Request) string {
+	if h := r.Header.Get("Authorization"); strings.HasPrefix(h, "Bearer ") {
+		return strings.TrimSpace(h[len("Bearer "):])
+	}
+	return r.URL.Query().Get("token")
+}
+
 // Require builds the auth middleware. When disabled (AUTH_DISABLED or keyless dev) it injects
 // a default admin principal on the default workspace so existing flows/tests keep working.
-func Require(res Resolver, disabled bool) func(http.Handler) http.Handler {
+func Require(res Resolver, disabled bool, ck *ClerkVerifier) func(http.Handler) http.Handler {
 	def := Ctx{UserID: "dev", OrgID: store.DefaultOrgID, WorkspaceID: store.DefaultWorkspaceID, Role: "owner"}
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -83,7 +95,15 @@ func Require(res Resolver, disabled bool) func(http.Handler) http.Handler {
 				return
 			}
 			uid := ""
-			if c, err := r.Cookie(CookieSession); err == nil {
+			if ck.Enabled() {
+				// Clerk mode: verify a session JWT (Bearer header, or ?token= for the WS
+				// /watch upgrade which can't set headers) → JIT-map to our user/org ids.
+				if tok := bearerToken(r); tok != "" {
+					if cuid, corg, err := ck.Verify(r.Context(), tok); err == nil {
+						uid, _, _ = res.ResolveClerk(r.Context(), cuid, corg)
+					}
+				}
+			} else if c, err := r.Cookie(CookieSession); err == nil {
 				uid, _ = res.UserForSession(r.Context(), c.Value)
 			}
 			if uid == "" { // unauthenticated
@@ -115,10 +135,18 @@ func Require(res Resolver, disabled bool) func(http.Handler) http.Handler {
 // resolveActive picks the active workspace from the aap_ws cookie (validated against
 // membership), falling back to the user's first membership.
 func resolveActive(r *http.Request, res Resolver, uid string) Ctx {
-	if c, err := r.Cookie(CookieWS); err == nil && c.Value != "" {
-		if role, ok := res.RoleForWorkspace(r.Context(), uid, c.Value); ok {
-			org, _ := res.WorkspaceOrg(r.Context(), c.Value)
-			return Ctx{UserID: uid, OrgID: org, WorkspaceID: c.Value, Role: role}
+	// Active workspace: the X-Workspace-Id header wins (the SPA sends it), then the aap_ws
+	// cookie (legacy) — each validated against membership; else the first membership.
+	wsID := r.Header.Get("X-Workspace-Id")
+	if wsID == "" {
+		if c, err := r.Cookie(CookieWS); err == nil {
+			wsID = c.Value
+		}
+	}
+	if wsID != "" {
+		if role, ok := res.RoleForWorkspace(r.Context(), uid, wsID); ok {
+			org, _ := res.WorkspaceOrg(r.Context(), wsID)
+			return Ctx{UserID: uid, OrgID: org, WorkspaceID: wsID, Role: role}
 		}
 	}
 	ms, _ := res.MembershipsForUser(r.Context(), uid)
