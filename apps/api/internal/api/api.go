@@ -116,6 +116,7 @@ type Store interface {
 	SetAgentConnectors(ctx context.Context, agentID string, connectorIDs []string) error
 	// skills
 	CreateSkill(ctx context.Context, orgID, name, prompt string, isSystem bool) (string, error)
+	CreateSkillFull(ctx context.Context, scope, name, prompt string, files map[string]string, slug, origin string) (string, error)
 	ListSkills(ctx context.Context, orgID string) ([]store.Skill, error)
 	DeleteSkill(ctx context.Context, id, workspaceID string) (bool, error)
 	SetAgentSkills(ctx context.Context, agentID string, skillIDs []string) error
@@ -278,7 +279,10 @@ func (a *API) Routes() *http.ServeMux {
 	mux.HandleFunc(p("DELETE /providers/{name}"), a.deleteProvider)
 	mux.HandleFunc(p("GET /models"), a.listModels)
 	mux.HandleFunc(p("GET /skills"), a.listSkills)
+	mux.HandleFunc(p("GET /skills/catalog"), a.skillCatalogHandler)
 	mux.HandleFunc(p("POST /skills"), a.createSkill)
+	mux.HandleFunc(p("POST /skills/import"), a.importSkill)
+	mux.HandleFunc(p("POST /skills/upload"), a.uploadSkill)
 	mux.HandleFunc(p("DELETE /skills/{id}"), a.deleteSkill)
 	mux.HandleFunc(p("POST /loops"), a.createWork)
 	mux.HandleFunc(p("GET /loops/{id}"), a.getWork)

@@ -36,14 +36,33 @@ func (a *API) listSkills(w http.ResponseWriter, r *http.Request) {
 
 func (a *API) createSkill(w http.ResponseWriter, r *http.Request) {
 	var b struct {
-		Name   string `json:"name"`
-		Prompt string `json:"prompt"`
+		Name       string `json:"name"`
+		Prompt     string `json:"prompt"`
+		CatalogKey string `json:"catalog_key"` // slug: copy a curated catalog skill into the workspace
 	}
-	if err := json.NewDecoder(r.Body).Decode(&b); err != nil || b.Name == "" {
+	if err := json.NewDecoder(r.Body).Decode(&b); err != nil {
+		http.Error(w, "bad body", http.StatusBadRequest)
+		return
+	}
+	if b.CatalogKey != "" {
+		c := skillCatalogBySlug(b.CatalogKey)
+		if c == nil {
+			http.Error(w, "unknown catalog_key", http.StatusNotFound)
+			return
+		}
+		id, err := a.store.CreateSkillFull(r.Context(), auth.Scope(r.Context()), c.Name, c.Prompt, c.Files, c.Slug, "catalog")
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		writeJSON(w, http.StatusCreated, map[string]string{"id": id})
+		return
+	}
+	if b.Name == "" {
 		http.Error(w, "name required", http.StatusBadRequest)
 		return
 	}
-	id, err := a.store.CreateSkill(r.Context(), auth.Scope(r.Context()), b.Name, b.Prompt, false)
+	id, err := a.store.CreateSkillFull(r.Context(), auth.Scope(r.Context()), b.Name, b.Prompt, nil, "", "custom")
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return

@@ -122,6 +122,10 @@ CREATE TABLE IF NOT EXISTS skills (
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 ALTER TABLE skills ADD COLUMN IF NOT EXISTS env JSONB NOT NULL DEFAULT '{}'; -- env vars (values may be {{secret:name}})
+-- catalog revival: prompt-only skills carry optional starter files + provenance. (scripts/env above are dead.)
+ALTER TABLE skills ADD COLUMN IF NOT EXISTS files  JSONB NOT NULL DEFAULT '{}';       -- path -> content (served to FE; worker materialization is a follow-up)
+ALTER TABLE skills ADD COLUMN IF NOT EXISTS slug   TEXT;                                -- catalog/import provenance slug (nullable)
+ALTER TABLE skills ADD COLUMN IF NOT EXISTS origin TEXT NOT NULL DEFAULT 'custom';      -- custom | catalog | import
 CREATE TABLE IF NOT EXISTS agent_skills (
     agent_id UUID NOT NULL REFERENCES agents(id) ON DELETE CASCADE,
     skill_id UUID NOT NULL REFERENCES skills(id) ON DELETE CASCADE,

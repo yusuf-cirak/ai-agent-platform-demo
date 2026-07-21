@@ -2,18 +2,22 @@ package store
 
 import (
 	"context"
+	"encoding/json"
 
 	"github.com/google/uuid"
 )
 
-// Skill is a packaged capability: a prompt fragment bound to agents like MCP/knowledge.
-// (Scripts + env were removed — capability now comes from MCP tools + the sandbox terminal.)
+// Skill is a packaged capability: a prompt fragment (+ optional starter files) bound to agents.
+// Files are stored in the DB and served to the FE; worker materialization is a follow-up.
 type Skill struct {
-	ID       string `json:"id"`
-	OrgID    string `json:"org_id"`
-	Name     string `json:"name"`
-	Prompt   string `json:"prompt"`
-	IsSystem bool   `json:"is_system"`
+	ID       string            `json:"id"`
+	OrgID    string            `json:"org_id"`
+	Name     string            `json:"name"`
+	Prompt   string            `json:"prompt"`
+	Files    map[string]string `json:"files"`  // path -> content
+	Slug     string            `json:"slug"`   // catalog/import provenance ("" for custom)
+	Origin   string            `json:"origin"` // custom | catalog | import
+	IsSystem bool              `json:"is_system"`
 }
 
 // SkillRef is the resolved skill the worker loads (no ids/org).
@@ -22,17 +26,33 @@ type SkillRef struct {
 	Prompt string `json:"prompt"`
 }
 
+// CreateSkill is the legacy custom-skill insert (no files). Kept for existing callers.
 func (s *Store) CreateSkill(ctx context.Context, orgID, name, prompt string, isSystem bool) (string, error) {
+	return s.CreateSkillFull(ctx, orgID, name, prompt, nil, "", "custom")
+}
+
+// CreateSkillFull is the general insert: prompt + optional files + provenance (slug, origin).
+// scope is the caller's workspace id (org_id is backfilled from it).
+func (s *Store) CreateSkillFull(ctx context.Context, scope, name, prompt string, files map[string]string, slug, origin string) (string, error) {
+	if files == nil {
+		files = map[string]string{}
+	}
+	if origin == "" {
+		origin = "custom"
+	}
+	filesJSON, _ := json.Marshal(files)
 	id := uuid.NewString()
 	_, err := s.pool.Exec(ctx,
-		`INSERT INTO skills (id, org_id, workspace_id, name, prompt, is_system) VALUES ($1,(SELECT org_id FROM workspaces WHERE id=$2),$2,$3,$4,$5)`,
-		id, orgID, name, prompt, isSystem)
+		`INSERT INTO skills (id, org_id, workspace_id, name, prompt, files, slug, origin, is_system)
+		 VALUES ($1,(SELECT org_id FROM workspaces WHERE id=$2),$2,$3,$4,$5,$6,$7,false)`,
+		id, scope, name, prompt, filesJSON, slug, origin)
 	return id, err
 }
 
 func (s *Store) ListSkills(ctx context.Context, orgID string) ([]Skill, error) {
 	rows, err := s.pool.Query(ctx,
-		`SELECT id, org_id, name, prompt, is_system FROM skills WHERE workspace_id=$1 ORDER BY is_system DESC, name`, orgID)
+		`SELECT id, org_id, name, prompt, files, COALESCE(slug,''), origin, is_system
+		   FROM skills WHERE workspace_id=$1 ORDER BY is_system DESC, name`, orgID)
 	if err != nil {
 		return nil, err
 	}
@@ -40,9 +60,12 @@ func (s *Store) ListSkills(ctx context.Context, orgID string) ([]Skill, error) {
 	out := []Skill{}
 	for rows.Next() {
 		var sk Skill
-		if err := rows.Scan(&sk.ID, &sk.OrgID, &sk.Name, &sk.Prompt, &sk.IsSystem); err != nil {
+		var filesRaw []byte
+		if err := rows.Scan(&sk.ID, &sk.OrgID, &sk.Name, &sk.Prompt, &filesRaw, &sk.Slug, &sk.Origin, &sk.IsSystem); err != nil {
 			return nil, err
 		}
+		sk.Files = map[string]string{}
+		_ = json.Unmarshal(filesRaw, &sk.Files)
 		out = append(out, sk)
 	}
 	return out, rows.Err()
