@@ -7,10 +7,11 @@ import (
 )
 
 type KB struct {
-	ID     string `json:"id"`
-	OrgID  string `json:"org_id"`
-	Name   string `json:"name"`
-	Chunks int    `json:"chunks"`
+	ID        string `json:"id"`
+	OrgID     string `json:"org_id"`
+	Name      string `json:"name"`
+	Chunks    int    `json:"chunks"`
+	ManagedBy string `json:"managed_by"` // "user" | "ai"
 }
 
 // KHit is a retrieved knowledge chunk (lower distance = more similar).
@@ -31,7 +32,7 @@ func (s *Store) CreateKB(ctx context.Context, orgID, name string) (string, error
 
 func (s *Store) ListKBs(ctx context.Context, orgID string) ([]KB, error) {
 	rows, err := s.pool.Query(ctx,
-		`SELECT kb.id, kb.org_id, kb.name, count(c.id)
+		`SELECT kb.id, kb.org_id, kb.name, kb.managed_by, count(c.id)
 		   FROM knowledge_bases kb LEFT JOIN knowledge_chunks c ON c.kb_id = kb.id
 		  WHERE kb.workspace_id=$1 GROUP BY kb.id ORDER BY kb.created_at DESC`, orgID)
 	if err != nil {
@@ -41,7 +42,7 @@ func (s *Store) ListKBs(ctx context.Context, orgID string) ([]KB, error) {
 	out := []KB{}
 	for rows.Next() {
 		var k KB
-		if err := rows.Scan(&k.ID, &k.OrgID, &k.Name, &k.Chunks); err != nil {
+		if err := rows.Scan(&k.ID, &k.OrgID, &k.Name, &k.ManagedBy, &k.Chunks); err != nil {
 			return nil, err
 		}
 		out = append(out, k)
@@ -54,6 +55,14 @@ func (s *Store) KBWorkspace(ctx context.Context, id string) (string, error) {
 	var ws string
 	err := s.pool.QueryRow(ctx, `SELECT workspace_id FROM knowledge_bases WHERE id=$1`, id).Scan(&ws)
 	return ws, err
+}
+
+// DeleteKB removes a knowledge base and cascades its docs/chunks/wiki files
+// (both knowledge_docs and knowledge_chunks FK knowledge_bases ON DELETE CASCADE).
+// Workspace-guarded: the WHERE also scopes by workspace as defense-in-depth.
+func (s *Store) DeleteKB(ctx context.Context, id, workspaceScope string) error {
+	_, err := s.pool.Exec(ctx, `DELETE FROM knowledge_bases WHERE id=$1 AND workspace_id=$2`, id, workspaceScope)
+	return err
 }
 
 func (s *Store) CreateDoc(ctx context.Context, kbID, title, source string) (string, error) {

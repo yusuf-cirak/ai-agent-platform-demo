@@ -82,6 +82,7 @@ type Store interface {
 	// knowledge
 	CreateKB(ctx context.Context, orgID, name string) (string, error)
 	ListKBs(ctx context.Context, orgID string) ([]store.KB, error)
+	DeleteKB(ctx context.Context, id, workspaceScope string) error
 	KBWorkspace(ctx context.Context, id string) (string, error)
 	CreateDoc(ctx context.Context, kbID, title, source string) (string, error)
 	AddChunk(ctx context.Context, kbID, docID, content string, embedding []float64) error
@@ -252,6 +253,7 @@ func (a *API) Routes() *http.ServeMux {
 	mux.HandleFunc(p("DELETE /groups/{id}"), a.deleteGroup)
 	mux.HandleFunc(p("GET /kb"), a.listKBs)
 	mux.HandleFunc(p("POST /kb"), a.createKB)
+	mux.HandleFunc(p("DELETE /kb/{id}"), a.deleteKB)
 	mux.HandleFunc(p("POST /kb/{id}/docs"), a.ingestDoc)
 	mux.HandleFunc(p("GET /kb/{id}/files"), a.listFilesAPI)
 	mux.HandleFunc(p("POST /kb/{id}/files"), a.upsertFile)

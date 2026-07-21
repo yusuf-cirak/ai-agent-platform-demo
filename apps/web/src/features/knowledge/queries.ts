@@ -11,6 +11,7 @@ export interface KB {
   org_id: string;
   name: string;
   chunks: number;
+  managed_by: "user" | "ai";
 }
 export interface KFile {
   path: string;
@@ -56,6 +57,17 @@ export function useCreateKB() {
       toast.success("Knowledge base created");
     },
     onError: (e: Error) => toast.error(e.message || "Failed to create KB"),
+  });
+}
+
+export function useDeleteKB() {
+  return useMutation({
+    mutationFn: (id: string) => api.del<void>(`/kb/${id}`),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.kb });
+      toast.success("Knowledge base deleted");
+    },
+    onError: (e: Error) => toast.error(e.message || "Failed to delete KB"),
   });
 }
 

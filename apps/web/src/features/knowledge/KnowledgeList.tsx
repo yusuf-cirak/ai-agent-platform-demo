@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import type { ColumnDef } from "@tanstack/react-table";
-import { Plus } from "lucide-react";
+import { Plus, Sparkles, Trash2 } from "lucide-react";
 import { DataTable } from "@/components/primitives/DataTable";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -16,13 +16,74 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { useKBs, useCreateKB, type KB } from "./queries";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
+import { useKBs, useCreateKB, useDeleteKB, type KB } from "./queries";
+
+function DeleteKBCell({ kb }: { kb: KB }) {
+  const del = useDeleteKB();
+  const managed = kb.managed_by === "ai";
+  return (
+    <AlertDialog>
+      <AlertDialogTrigger asChild>
+        <Button
+          size="icon"
+          variant="ghost"
+          className="text-muted-foreground hover:text-destructive"
+          onClick={(e) => e.stopPropagation()}
+          aria-label="Delete knowledge base"
+        >
+          <Trash2 className="size-4" />
+        </Button>
+      </AlertDialogTrigger>
+      <AlertDialogContent onClick={(e) => e.stopPropagation()}>
+        <AlertDialogHeader>
+          <AlertDialogTitle>Delete “{kb.name}”?</AlertDialogTitle>
+          <AlertDialogDescription>
+            {managed
+              ? "This knowledge base is maintained by an agent. Deleting it removes all its files and embeddings. This can’t be undone."
+              : "This removes all its files and embeddings. This can’t be undone."}
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>Cancel</AlertDialogCancel>
+          <AlertDialogAction onClick={() => del.mutate(kb.id)}>Delete</AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
+}
 
 const columns: ColumnDef<KB, any>[] = [
   {
     accessorKey: "name",
     header: "Name",
-    cell: ({ row }) => <span className="font-medium">{row.original.name}</span>,
+    cell: ({ row }) => (
+      <div className="flex items-center gap-2">
+        <span className="font-medium">{row.original.name}</span>
+        {row.original.managed_by === "ai" && (
+          <Badge
+            variant="ghost"
+            className="gap-1 text-xs"
+            style={{
+              background: "color-mix(in oklab, var(--info) 15%, transparent)",
+              color: "var(--info)",
+            }}
+          >
+            <Sparkles className="size-3" /> AI-managed
+          </Badge>
+        )}
+      </div>
+    ),
   },
   {
     accessorKey: "chunks",
@@ -31,6 +92,16 @@ const columns: ColumnDef<KB, any>[] = [
       <Badge variant="secondary" className="font-mono">
         {row.original.chunks}
       </Badge>
+    ),
+  },
+  {
+    id: "actions",
+    header: "",
+    enableSorting: false,
+    cell: ({ row }) => (
+      <div className="flex justify-end">
+        <DeleteKBCell kb={row.original} />
+      </div>
     ),
   },
 ];

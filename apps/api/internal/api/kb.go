@@ -33,6 +33,21 @@ func (a *API) createKB(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, map[string]string{"id": id})
 }
 
+// deleteKB removes a knowledge base (docs/chunks/wiki files cascade). Workspace-guarded.
+func (a *API) deleteKB(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	scope := auth.Scope(r.Context())
+	if ws, err := a.store.KBWorkspace(r.Context(), id); err != nil || ws != scope {
+		http.Error(w, "not found", http.StatusNotFound)
+		return
+	}
+	if err := a.store.DeleteKB(r.Context(), id, scope); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
 // ingestDoc chunks the content, embeds each chunk, and stores them in pgvector.
 func (a *API) ingestDoc(w http.ResponseWriter, r *http.Request) {
 	if a.embedder == nil {

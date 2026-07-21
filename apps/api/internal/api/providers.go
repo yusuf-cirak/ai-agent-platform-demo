@@ -101,13 +101,25 @@ func (a *API) testProvider(w http.ResponseWriter, r *http.Request) {
 		Key string `json:"key"`
 	}
 	_ = json.NewDecoder(r.Body).Decode(&b)
+	// Card-level Test sends no key: validate the saved BYOK key. In-dialog Test
+	// supplies a typed key which keeps overriding the stored one.
+	key := b.Key
+	if key == "" {
+		if v, ok := a.store.OrgSecretValue(r.Context(), auth.Scope(r.Context()), "byok:"+name); ok {
+			key = v
+		}
+	}
+	if key == "" {
+		writeJSON(w, http.StatusOK, map[string]any{"ok": false, "detail": "no key configured"})
+		return
+	}
 	modelID := ""
 	for _, p := range provider.Catalog {
 		if p.Name == name {
 			modelID = p.Ping
 		}
 	}
-	ok, detail := pingLiteLLM(r.Context(), modelID, b.Key)
+	ok, detail := pingLiteLLM(r.Context(), modelID, key)
 	writeJSON(w, http.StatusOK, map[string]any{"ok": ok, "detail": detail})
 }
 
