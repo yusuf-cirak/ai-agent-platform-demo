@@ -20,6 +20,15 @@ var priceUSDper1M = map[string][2]float64{
 	// BYOK free providers (user's own key -> no platform cost):
 	"groq-byok": {0, 0}, "gemini-byok": {0, 0}, "cerebras": {0, 0},
 	"mistral": {0, 0}, "openrouter": {0, 0}, "pollinations": {0, 0},
+	// Tier ALIASES (infra/litellm/config.yaml model_group_alias) — an agent can set model to one
+	// of these, and it is what the budget meter prices by, so it MUST carry its target's price or
+	// spend is undercounted and the budget cap never fires. Priced conservatively (>= the resolved
+	// model) so enforcement is fail-safe.  ponytail: keep in sync with config.yaml model_group_alias;
+	// the durable fix (record the real served model) removes this table's dependence on the alias.
+	"smart": {3.0, 15.0},  // -> claude
+	"cheap": {0.59, 0.79}, // -> groq-llama
+	"fast":  {0.59, 0.79}, // -> groq-llama
+	"auto":  {0.59, 0.79}, // cost-routed group {gemini,groq-llama,gpt-4o-mini}; price at the dearest as a ceiling
 }
 
 // TokenCostUSD prices a turn. Exact match first, then LONGEST-prefix match (so
