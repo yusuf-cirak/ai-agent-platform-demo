@@ -405,7 +405,7 @@ function Markdown({
   onOpenWiki: (p: string) => void;
 }) {
   return (
-    <div className="space-y-3 text-sm leading-relaxed">
+    <div className="space-y-3 break-words text-sm leading-relaxed">
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
         components={{
@@ -416,7 +416,7 @@ function Markdown({
           ul: ({ children }) => <ul className="ml-5 list-disc space-y-1">{children}</ul>,
           ol: ({ children }) => <ol className="ml-5 list-decimal space-y-1">{children}</ol>,
           code: ({ children }) => (
-            <code className="rounded bg-muted px-1 py-0.5 font-mono text-[0.85em]">{children}</code>
+            <code className="rounded bg-muted px-1 py-0.5 font-mono text-[0.85em] break-words">{children}</code>
           ),
           pre: ({ children }) => (
             <pre className="overflow-x-auto rounded-lg bg-muted p-3 font-mono text-xs">{children}</pre>

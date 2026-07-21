@@ -39,6 +39,8 @@ export function Chart<T extends Record<string, any>>({
   };
 
   return (
+    // min-w-0 lets the Recharts container shrink inside flex/grid parents instead of forcing page overflow.
+    <div className="w-full min-w-0">
     <ResponsiveContainer width="100%" height={height}>
       {type === "area" ? (
         <AreaChart data={data} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
@@ -71,5 +73,6 @@ export function Chart<T extends Record<string, any>>({
         </BarChart>
       )}
     </ResponsiveContainer>
+    </div>
   );
 }
