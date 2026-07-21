@@ -14,6 +14,7 @@ import {
   LayoutGrid,
   CreditCard,
   Settings,
+  Cog,
   type LucideIcon,
 } from "lucide-react";
 
@@ -61,6 +62,7 @@ export const NAV: NavGroup[] = [
 ];
 
 export const NAV_BOTTOM: NavItem[] = [
+  { to: "/admin", label: "Admin", icon: Cog },
   { to: "/billing", label: "Billing", icon: CreditCard },
   { to: "/settings", label: "Settings", icon: Settings },
 ];
