@@ -11,7 +11,7 @@ import json
 import os
 import sys
 
-from . import tools
+from . import exectools, tools
 from .control import NullChannel
 from .events import StdoutSink
 from .llm import openai_client
@@ -126,10 +126,15 @@ def main() -> int:
                         tool_names.append(key)
                 except Exception as exc:  # noqa: BLE001
                     print(f"connector {m.name} unavailable: {exc}", file=sys.stderr)
-            # Bound skills: append each skill's prompt + materialize its scripts into the workspace.
-            for sk in cfg.skills:  # skills are prompt-only now
+            # Bound skills: append each skill's prompt + materialize its starter files into the workspace.
+            for sk in cfg.skills:
                 if sk.prompt:
                     system_prompt = (system_prompt + "\n\n" if system_prompt else "") + sk.prompt
+                for path, content in sk.files.items():
+                    try:
+                        exectools.materialize_file(path, content)
+                    except Exception as exc:  # noqa: BLE001
+                        print(f"skill {sk.name}: skip file {path!r}: {exc}", file=sys.stderr)
         except Exception as exc:  # noqa: BLE001
             print(f"agent config fetch failed: {exc}", file=sys.stderr)
     # Base loop system prompt, injected as LOOP_PROMPT env by the launcher (configurable,

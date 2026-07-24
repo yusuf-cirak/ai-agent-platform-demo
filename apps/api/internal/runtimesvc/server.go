@@ -252,7 +252,7 @@ func (s *Server) GetAgent(ctx context.Context, req *pb.GetAgentRequest) (*pb.Age
 			Headers: headers, Command: m.Command, Args: m.Args, Env: env})
 	}
 	for _, sk := range a.Skills {
-		cfg.Skills = append(cfg.Skills, &pb.Skill{Name: sk.Name, Prompt: sk.Prompt})
+		cfg.Skills = append(cfg.Skills, &pb.Skill{Name: sk.Name, Prompt: sk.Prompt, Files: sk.Files})
 	}
 	return cfg, nil
 }

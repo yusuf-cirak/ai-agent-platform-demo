@@ -88,7 +88,8 @@ message AgentConfig {
 message Skill {
   string name   = 1;
   string prompt = 2;
-  // scripts (3) + env (4) removed — skills are prompt-only; capability comes from connectors + terminal.
+  // env (4) removed. files = starter files materialized into the workspace at session start (path -> content).
+  map<string, string> files = 3;
 }
 
 message SearchKnowledgeRequest {

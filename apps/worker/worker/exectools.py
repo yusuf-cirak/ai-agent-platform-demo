@@ -44,6 +44,16 @@ def _path(rel: str) -> str:
     return p
 
 
+def materialize_file(rel: str, content: str) -> str:
+    """Write a starter file (e.g. a bound skill's file) into the sandbox workspace,
+    contained by _path (traversal/absolute rejected). Returns the absolute path."""
+    p = _path(rel)
+    os.makedirs(os.path.dirname(p) or ".", exist_ok=True)
+    with open(p, "w", encoding="utf-8") as f:
+        f.write(content)
+    return p
+
+
 def _bash(args: dict[str, Any]) -> Any:
     cmd = str(args.get("command", ""))
     try:

@@ -22,8 +22,9 @@ type Skill struct {
 
 // SkillRef is the resolved skill the worker loads (no ids/org).
 type SkillRef struct {
-	Name   string `json:"name"`
-	Prompt string `json:"prompt"`
+	Name   string            `json:"name"`
+	Prompt string            `json:"prompt"`
+	Files  map[string]string `json:"files"` // path -> content, materialized into the workspace
 }
 
 // CreateSkill is the legacy custom-skill insert (no files). Kept for existing callers.
@@ -85,7 +86,7 @@ func (s *Store) SetAgentSkills(ctx context.Context, agentID string, skillIDs []s
 // agentSkills resolves the skills bound to an agent (called from GetAgent).
 func (s *Store) agentSkills(ctx context.Context, agentID string) ([]SkillRef, error) {
 	rows, err := s.pool.Query(ctx,
-		`SELECT sk.name, sk.prompt FROM agent_skills a
+		`SELECT sk.name, sk.prompt, sk.files FROM agent_skills a
 		   JOIN skills sk ON sk.id = a.skill_id WHERE a.agent_id=$1 ORDER BY sk.name`, agentID)
 	if err != nil {
 		return nil, err
@@ -94,9 +95,12 @@ func (s *Store) agentSkills(ctx context.Context, agentID string) ([]SkillRef, er
 	out := []SkillRef{}
 	for rows.Next() {
 		var r SkillRef
-		if err := rows.Scan(&r.Name, &r.Prompt); err != nil {
+		var filesRaw []byte
+		if err := rows.Scan(&r.Name, &r.Prompt, &filesRaw); err != nil {
 			return nil, err
 		}
+		r.Files = map[string]string{}
+		_ = json.Unmarshal(filesRaw, &r.Files)
 		out = append(out, r)
 	}
 	return out, rows.Err()
