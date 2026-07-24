@@ -21,6 +21,16 @@ func TestTokenCostUSD(t *testing.T) {
 	if got := TokenCostUSD("mystery", 1_000_000, 1_000_000); got != 4.0 {
 		t.Errorf("unknown default: want 4.0, got %v", got)
 	}
+	// tier aliases MUST carry their resolved model's price (else budget undercounts). smart -> claude {3,15};
+	// cheap/fast/auto -> groq-llama {0.59,0.79}.
+	for _, tc := range []struct {
+		alias string
+		in    float64
+	}{{"smart", 3.0}, {"cheap", 0.59}, {"fast", 0.59}, {"auto", 0.59}} {
+		if got := TokenCostUSD(tc.alias, 1_000_000, 0); got != tc.in {
+			t.Errorf("alias %s input price: want %v, got %v", tc.alias, tc.in, got)
+		}
+	}
 }
 
 func TestUsageCostUSD(t *testing.T) {

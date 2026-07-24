@@ -176,7 +176,12 @@ def _stream_once(client, model, messages, tools, on_delta, extra_body=None) -> d
     content = ""
     tcs: dict[int, dict] = {}
     usage: dict = {}
+    served = ""
     for chunk in resp:
+        # The real model LiteLLM routed to (differs from `model` for group aliases like `auto`);
+        # the CP prices budget spend by it so no static alias table can be undercounted.
+        if getattr(chunk, "model", None):
+            served = chunk.model
         u = getattr(chunk, "usage", None)
         if u:
             usage = {"prompt_tokens": u.prompt_tokens, "completion_tokens": u.completion_tokens,
@@ -205,6 +210,8 @@ def _stream_once(client, model, messages, tools, on_delta, extra_body=None) -> d
                 slot["name"] = tc.function.name
             if tc.function and tc.function.arguments:
                 slot["arguments"] += tc.function.arguments
+    if served and usage:
+        usage["served_model"] = served
     return {"content": content, "tool_calls": [tcs[i] for i in sorted(tcs)], "usage": usage}
 
 

@@ -65,7 +65,9 @@ func usageCostUSD(model string, prompt, completion int, responseCost float64) fl
 // OrgSpendUSD totals the org's LLM cost from the event store (the credit meter).
 func (s *Store) OrgSpendUSD(ctx context.Context, orgID string) (float64, error) {
 	rows, err := s.pool.Query(ctx, `
-		SELECT coalesce((SELECT payload->>'model' FROM events WHERE session_id = s.id AND type = 'PlanCreated' LIMIT 1), ''),
+		SELECT coalesce(
+		           (SELECT payload->'usage'->>'served_model' FROM events WHERE session_id = s.id AND type = 'StepCompleted' AND coalesce(payload->'usage'->>'served_model','') <> '' LIMIT 1),
+		           (SELECT payload->>'model' FROM events WHERE session_id = s.id AND type = 'PlanCreated' LIMIT 1), ''),
 		       coalesce(sum((e.payload->'usage'->>'prompt_tokens')::int) FILTER (WHERE e.type = 'StepCompleted'), 0),
 		       coalesce(sum((e.payload->'usage'->>'completion_tokens')::int) FILTER (WHERE e.type = 'StepCompleted'), 0),
 		       coalesce(sum((e.payload->'usage'->>'response_cost')::float8) FILTER (WHERE e.type = 'StepCompleted'), 0)
@@ -112,7 +114,9 @@ func (s *Store) SetWorkspaceBudget(ctx context.Context, workspaceID string, usd 
 // OrgSpendUSD, filtered by workspace instead of org).
 func (s *Store) WorkspaceSpendUSD(ctx context.Context, workspaceID string) (float64, error) {
 	rows, err := s.pool.Query(ctx, `
-		SELECT coalesce((SELECT payload->>'model' FROM events WHERE session_id = s.id AND type = 'PlanCreated' LIMIT 1), ''),
+		SELECT coalesce(
+		           (SELECT payload->'usage'->>'served_model' FROM events WHERE session_id = s.id AND type = 'StepCompleted' AND coalesce(payload->'usage'->>'served_model','') <> '' LIMIT 1),
+		           (SELECT payload->>'model' FROM events WHERE session_id = s.id AND type = 'PlanCreated' LIMIT 1), ''),
 		       coalesce(sum((e.payload->'usage'->>'prompt_tokens')::int) FILTER (WHERE e.type = 'StepCompleted'), 0),
 		       coalesce(sum((e.payload->'usage'->>'completion_tokens')::int) FILTER (WHERE e.type = 'StepCompleted'), 0),
 		       coalesce(sum((e.payload->'usage'->>'response_cost')::float8) FILTER (WHERE e.type = 'StepCompleted'), 0)
