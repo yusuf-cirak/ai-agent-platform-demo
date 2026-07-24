@@ -29,6 +29,27 @@ def test_kb_write_dispatch_and_gating():
     assert "kb_write" in tools.REGISTRY and "kb_write" in tools.SCHEMAS
 
 
+def test_kb_write_gating_by_mode():
+    """AI-KB writes proceed automatically OR require approval, driven by permission mode/rules."""
+    P = permission.PermissionConfig
+    R = permission.Rule
+    empty: set[str] = set()
+
+    # auto -> automatic (no human)
+    assert permission.resolve("kb_write", P(mode="auto"), empty) == "allow"
+    # ask / readonly -> human approves (side-effecting, not read-only)
+    assert permission.resolve("kb_write", P(mode="ask"), empty) == "ask"
+    assert permission.resolve("kb_write", P(mode="readonly"), empty) == "ask"
+    # explicit allow rule -> automatic even under ask
+    assert permission.resolve("kb_write", P(mode="ask", rules=[R("allow", "kb_write")]), empty) == "allow"
+    # explicit deny rule (under a human-gated mode) -> blocked. NOTE: auto mode short-circuits
+    # before rules, so denies only bite under ask/readonly/plan — auto means "run free".
+    assert permission.resolve("kb_write", P(mode="ask", rules=[R("deny", "kb_write")]), empty) == "deny"
+    # once approved-always, subsequent writes auto-run
+    assert permission.resolve("kb_write", P(mode="ask"), {"kb_write"}) == "allow"
+
+
 if __name__ == "__main__":
     test_kb_write_dispatch_and_gating()
+    test_kb_write_gating_by_mode()
     print("ok")
