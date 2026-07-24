@@ -91,6 +91,26 @@ def _tool_kb_index(args: dict[str, Any]) -> Any:
     return {"content": _kb_read("index.md")} if _kb_read else {"content": "", "note": "no knowledge base bound"}
 
 
+# kb_write saves a markdown note into the agent's OWN AI-managed KB (created on first write,
+# CP-side). Injected by __main__ bound to the agent id + gRPC session. Side-effecting.
+_kb_write: Callable[[str, str], dict] | None = None
+
+
+def set_kb_write(fn: Callable[[str, str], dict] | None) -> None:
+    global _kb_write
+    _kb_write = fn
+
+
+def _tool_kb_write(args: dict[str, Any]) -> Any:
+    if _kb_write is None:
+        return {"ok": False, "note": "knowledge write not available"}
+    path = str(args.get("path", "")).strip()
+    if not path:
+        return {"ok": False, "error": "path required (e.g. notes/finding.md)"}
+    r = _kb_write(path, str(args.get("content", "")))
+    return {"ok": True, "path": path, **r}
+
+
 # update_task closes the agent's own work_task (outcome). Wired to the gRPC session.
 _task_updater: Callable[[str, str], bool] | None = None
 
@@ -169,6 +189,7 @@ def _tool_send_email(args: dict) -> dict:
 REGISTRY: dict[str, ToolFn] = {"search": _tool_search, "calc": _tool_calc,
                                "search_kb": _tool_search_kb, "update_task": _tool_update_task,
                                "kb_list": _tool_kb_list, "kb_read": _tool_kb_read, "kb_index": _tool_kb_index,
+                               "kb_write": _tool_kb_write,
                                "http_request": _tool_http_request, "send_email": _tool_send_email}
 
 # OpenAI function-calling schemas, exposed to the LLM per the agent's bound tools.
@@ -261,6 +282,13 @@ SCHEMAS.update({
     "kb_index": {"type": "function", "function": {
         "name": "kb_index", "description": "Read the knowledge wiki's index.md (the map / table of contents). Start here.",
         "parameters": {"type": "object", "properties": {}}}},
+    "kb_write": {"type": "function", "function": {
+        "name": "kb_write",
+        "description": "Save a markdown note into your own knowledge base so you remember it across sessions. Side-effecting.",
+        "parameters": {"type": "object", "properties": {
+            "path": {"type": "string", "description": "file path, e.g. notes/finding.md"},
+            "content": {"type": "string", "description": "markdown content"}},
+            "required": ["path", "content"]}}},
 })
 
 

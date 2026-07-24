@@ -88,6 +88,13 @@ def main() -> int:
             kb_ids = list(cfg.knowledge)
             tools.set_kb_search(lambda q, k: session.search_knowledge(kb_ids, q, k))
             tools.set_kb_browse(lambda: session.list_kb_files(kb_ids), lambda p: session.get_kb_file(kb_ids, p))
+            # kb_write: the agent persists notes into its OWN AI-managed KB (created on first
+            # write, CP-side). Always available so it can build memory across sessions.
+            tools.set_kb_write(lambda path, content: session.upsert_kb_file(agent_id, path, content))
+            tool_names += ["kb_write"]
+            system_prompt = (system_prompt or "") + (
+                "\n\nUse kb_write(path, content) to save markdown notes into your own knowledge "
+                "base — findings worth remembering across sessions. Read them back with search_kb / kb_read.")
             if kb_ids:  # knowledge wiki: semantic search + agentic navigation
                 tool_names += ["search_kb", "kb_index", "kb_list", "kb_read"]
                 hint = ("\n\nYou have a knowledge wiki. Start with kb_index for the map, "

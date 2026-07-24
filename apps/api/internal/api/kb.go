@@ -3,9 +3,9 @@ package api
 import (
 	"encoding/json"
 	"net/http"
-	"strings"
 
 	"aapcp/internal/auth"
+	"aapcp/internal/store"
 )
 
 func (a *API) listKBs(w http.ResponseWriter, r *http.Request) {
@@ -73,7 +73,7 @@ func (a *API) ingestDoc(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	chunks := chunkText(b.Content, 600)
+	chunks := store.ChunkText(b.Content, 600)
 	for _, c := range chunks {
 		vec, err := a.embedder.Embed(c)
 		if err != nil {
@@ -124,43 +124,3 @@ func (a *API) searchKB(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, hits)
 }
 
-// chunkText packs paragraphs (split on blank lines) into chunks up to ~size chars.
-// ponytail: naive char-based chunker; swap for token-aware splitting if recall suffers.
-func chunkText(text string, size int) []string {
-	paras := strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n\n")
-	var chunks []string
-	var cur strings.Builder
-	flush := func() {
-		if cur.Len() > 0 {
-			chunks = append(chunks, strings.TrimSpace(cur.String()))
-			cur.Reset()
-		}
-	}
-	for _, p := range paras {
-		p = strings.TrimSpace(p)
-		if p == "" {
-			continue
-		}
-		if cur.Len()+len(p)+2 > size && cur.Len() > 0 {
-			flush()
-		}
-		if len(p) > size { // a single huge paragraph -> hard-split
-			flush()
-			for len(p) > size {
-				chunks = append(chunks, p[:size])
-				p = p[size:]
-			}
-		}
-		if p != "" {
-			if cur.Len() > 0 {
-				cur.WriteString("\n\n")
-			}
-			cur.WriteString(p)
-		}
-	}
-	flush()
-	if len(chunks) == 0 {
-		return []string{strings.TrimSpace(text)}
-	}
-	return chunks
-}

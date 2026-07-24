@@ -97,6 +97,10 @@ class GrpcSession:
         r = self._stub.GetKBFile(rpb.KBFileRequest(kb_ids=kb_ids, path=path))
         return r.content
 
+    def upsert_kb_file(self, agent_id: str, path: str, content: str) -> dict:
+        r = self._stub.UpsertKBFile(rpb.KBWriteRequest(agent_id=agent_id, path=path, content=content))
+        return {"kb_id": r.kb_id, "chunks": r.chunks}
+
     def get_permissions(self) -> dict:
         pc = self._stub.GetPermissions(rpb.PermRequest(session_id=self._session_id))
         return {"mode": pc.mode, "rules": [{"effect": r.effect, "pattern": r.pattern} for r in pc.rules]}

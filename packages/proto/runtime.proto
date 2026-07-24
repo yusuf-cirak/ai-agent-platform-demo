@@ -18,6 +18,7 @@ service Runtime {
   rpc Register(RegisterRequest) returns (Assignment);    // warm pool: block until assigned a session
   rpc ListKBFiles(KBRef) returns (KBFiles);              // knowledge wiki: file tree
   rpc GetKBFile(KBFileRequest) returns (KBFileContent);  // knowledge wiki: read a file
+  rpc UpsertKBFile(KBWriteRequest) returns (KBWriteResponse); // agent kb_write: save a note into its AI KB
   rpc Recall(RecallRequest) returns (RecallResponse);    // cross-session memory recall at start
   rpc GradeOutcome(GradeRequest) returns (GradeResponse); // rubric-graded outcome loop (judge)
 }
@@ -135,6 +136,8 @@ message KBFile { string path = 1; string title = 2; }
 message KBFiles { repeated KBFile files = 1; }
 message KBFileRequest { repeated string kb_ids = 1; string path = 2; }
 message KBFileContent { string content = 1; }
+message KBWriteRequest { string agent_id = 1; string path = 2; string content = 3; }
+message KBWriteResponse { string kb_id = 1; int32 chunks = 2; }
 
 // One kagent event. payload is JSON (schema varies per type) to keep the wire
 // stable as the event taxonomy evolves. seq is per-session, dense, monotonic.

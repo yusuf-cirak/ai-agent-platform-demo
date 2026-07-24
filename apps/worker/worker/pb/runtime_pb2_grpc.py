@@ -82,6 +82,11 @@ class RuntimeStub:
                 request_serializer=runtime__pb2.KBFileRequest.SerializeToString,
                 response_deserializer=runtime__pb2.KBFileContent.FromString,
                 _registered_method=True)
+        self.UpsertKBFile = channel.unary_unary(
+                '/runtime.Runtime/UpsertKBFile',
+                request_serializer=runtime__pb2.KBWriteRequest.SerializeToString,
+                response_deserializer=runtime__pb2.KBWriteResponse.FromString,
+                _registered_method=True)
         self.Recall = channel.unary_unary(
                 '/runtime.Runtime/Recall',
                 request_serializer=runtime__pb2.RecallRequest.SerializeToString,
@@ -161,6 +166,13 @@ class RuntimeServicer:
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
+    def UpsertKBFile(self, request, context):
+        """agent kb_write: save a note into its AI KB
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
     def Recall(self, request, context):
         """cross-session memory recall at start
         """
@@ -222,6 +234,11 @@ def add_RuntimeServicer_to_server(servicer, server):
                     servicer.GetKBFile,
                     request_deserializer=runtime__pb2.KBFileRequest.FromString,
                     response_serializer=runtime__pb2.KBFileContent.SerializeToString,
+            ),
+            'UpsertKBFile': grpc.unary_unary_rpc_method_handler(
+                    servicer.UpsertKBFile,
+                    request_deserializer=runtime__pb2.KBWriteRequest.FromString,
+                    response_serializer=runtime__pb2.KBWriteResponse.SerializeToString,
             ),
             'Recall': grpc.unary_unary_rpc_method_handler(
                     servicer.Recall,
@@ -480,6 +497,33 @@ class Runtime:
             '/runtime.Runtime/GetKBFile',
             runtime__pb2.KBFileRequest.SerializeToString,
             runtime__pb2.KBFileContent.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def UpsertKBFile(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/runtime.Runtime/UpsertKBFile',
+            runtime__pb2.KBWriteRequest.SerializeToString,
+            runtime__pb2.KBWriteResponse.FromString,
             options,
             channel_credentials,
             insecure,

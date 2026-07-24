@@ -28,6 +28,7 @@ const (
 	Runtime_Register_FullMethodName        = "/runtime.Runtime/Register"
 	Runtime_ListKBFiles_FullMethodName     = "/runtime.Runtime/ListKBFiles"
 	Runtime_GetKBFile_FullMethodName       = "/runtime.Runtime/GetKBFile"
+	Runtime_UpsertKBFile_FullMethodName    = "/runtime.Runtime/UpsertKBFile"
 	Runtime_Recall_FullMethodName          = "/runtime.Runtime/Recall"
 	Runtime_GradeOutcome_FullMethodName    = "/runtime.Runtime/GradeOutcome"
 )
@@ -50,6 +51,7 @@ type RuntimeClient interface {
 	Register(ctx context.Context, in *RegisterRequest, opts ...grpc.CallOption) (*Assignment, error)
 	ListKBFiles(ctx context.Context, in *KBRef, opts ...grpc.CallOption) (*KBFiles, error)
 	GetKBFile(ctx context.Context, in *KBFileRequest, opts ...grpc.CallOption) (*KBFileContent, error)
+	UpsertKBFile(ctx context.Context, in *KBWriteRequest, opts ...grpc.CallOption) (*KBWriteResponse, error)
 	Recall(ctx context.Context, in *RecallRequest, opts ...grpc.CallOption) (*RecallResponse, error)
 	GradeOutcome(ctx context.Context, in *GradeRequest, opts ...grpc.CallOption) (*GradeResponse, error)
 }
@@ -155,6 +157,16 @@ func (c *runtimeClient) GetKBFile(ctx context.Context, in *KBFileRequest, opts .
 	return out, nil
 }
 
+func (c *runtimeClient) UpsertKBFile(ctx context.Context, in *KBWriteRequest, opts ...grpc.CallOption) (*KBWriteResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(KBWriteResponse)
+	err := c.cc.Invoke(ctx, Runtime_UpsertKBFile_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *runtimeClient) Recall(ctx context.Context, in *RecallRequest, opts ...grpc.CallOption) (*RecallResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(RecallResponse)
@@ -193,6 +205,7 @@ type RuntimeServer interface {
 	Register(context.Context, *RegisterRequest) (*Assignment, error)
 	ListKBFiles(context.Context, *KBRef) (*KBFiles, error)
 	GetKBFile(context.Context, *KBFileRequest) (*KBFileContent, error)
+	UpsertKBFile(context.Context, *KBWriteRequest) (*KBWriteResponse, error)
 	Recall(context.Context, *RecallRequest) (*RecallResponse, error)
 	GradeOutcome(context.Context, *GradeRequest) (*GradeResponse, error)
 	mustEmbedUnimplementedRuntimeServer()
@@ -231,6 +244,9 @@ func (UnimplementedRuntimeServer) ListKBFiles(context.Context, *KBRef) (*KBFiles
 }
 func (UnimplementedRuntimeServer) GetKBFile(context.Context, *KBFileRequest) (*KBFileContent, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetKBFile not implemented")
+}
+func (UnimplementedRuntimeServer) UpsertKBFile(context.Context, *KBWriteRequest) (*KBWriteResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method UpsertKBFile not implemented")
 }
 func (UnimplementedRuntimeServer) Recall(context.Context, *RecallRequest) (*RecallResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method Recall not implemented")
@@ -410,6 +426,24 @@ func _Runtime_GetKBFile_Handler(srv interface{}, ctx context.Context, dec func(i
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Runtime_UpsertKBFile_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(KBWriteRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RuntimeServer).UpsertKBFile(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Runtime_UpsertKBFile_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RuntimeServer).UpsertKBFile(ctx, req.(*KBWriteRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _Runtime_Recall_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(RecallRequest)
 	if err := dec(in); err != nil {
@@ -484,6 +518,10 @@ var Runtime_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "GetKBFile",
 			Handler:    _Runtime_GetKBFile_Handler,
+		},
+		{
+			MethodName: "UpsertKBFile",
+			Handler:    _Runtime_UpsertKBFile_Handler,
 		},
 		{
 			MethodName: "Recall",

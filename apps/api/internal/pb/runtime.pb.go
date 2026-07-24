@@ -1589,6 +1589,118 @@ func (x *KBFileContent) GetContent() string {
 	return ""
 }
 
+type KBWriteRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	AgentId       string                 `protobuf:"bytes,1,opt,name=agent_id,json=agentId,proto3" json:"agent_id,omitempty"`
+	Path          string                 `protobuf:"bytes,2,opt,name=path,proto3" json:"path,omitempty"`
+	Content       string                 `protobuf:"bytes,3,opt,name=content,proto3" json:"content,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *KBWriteRequest) Reset() {
+	*x = KBWriteRequest{}
+	mi := &file_runtime_proto_msgTypes[27]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *KBWriteRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*KBWriteRequest) ProtoMessage() {}
+
+func (x *KBWriteRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_runtime_proto_msgTypes[27]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use KBWriteRequest.ProtoReflect.Descriptor instead.
+func (*KBWriteRequest) Descriptor() ([]byte, []int) {
+	return file_runtime_proto_rawDescGZIP(), []int{27}
+}
+
+func (x *KBWriteRequest) GetAgentId() string {
+	if x != nil {
+		return x.AgentId
+	}
+	return ""
+}
+
+func (x *KBWriteRequest) GetPath() string {
+	if x != nil {
+		return x.Path
+	}
+	return ""
+}
+
+func (x *KBWriteRequest) GetContent() string {
+	if x != nil {
+		return x.Content
+	}
+	return ""
+}
+
+type KBWriteResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	KbId          string                 `protobuf:"bytes,1,opt,name=kb_id,json=kbId,proto3" json:"kb_id,omitempty"`
+	Chunks        int32                  `protobuf:"varint,2,opt,name=chunks,proto3" json:"chunks,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *KBWriteResponse) Reset() {
+	*x = KBWriteResponse{}
+	mi := &file_runtime_proto_msgTypes[28]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *KBWriteResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*KBWriteResponse) ProtoMessage() {}
+
+func (x *KBWriteResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_runtime_proto_msgTypes[28]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use KBWriteResponse.ProtoReflect.Descriptor instead.
+func (*KBWriteResponse) Descriptor() ([]byte, []int) {
+	return file_runtime_proto_rawDescGZIP(), []int{28}
+}
+
+func (x *KBWriteResponse) GetKbId() string {
+	if x != nil {
+		return x.KbId
+	}
+	return ""
+}
+
+func (x *KBWriteResponse) GetChunks() int32 {
+	if x != nil {
+		return x.Chunks
+	}
+	return 0
+}
+
 // One kagent event. payload is JSON (schema varies per type) to keep the wire
 // stable as the event taxonomy evolves. seq is per-session, dense, monotonic.
 type Event struct {
@@ -1606,7 +1718,7 @@ type Event struct {
 
 func (x *Event) Reset() {
 	*x = Event{}
-	mi := &file_runtime_proto_msgTypes[27]
+	mi := &file_runtime_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1618,7 +1730,7 @@ func (x *Event) String() string {
 func (*Event) ProtoMessage() {}
 
 func (x *Event) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_proto_msgTypes[27]
+	mi := &file_runtime_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1631,7 +1743,7 @@ func (x *Event) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Event.ProtoReflect.Descriptor instead.
 func (*Event) Descriptor() ([]byte, []int) {
-	return file_runtime_proto_rawDescGZIP(), []int{27}
+	return file_runtime_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *Event) GetSessionId() string {
@@ -1687,7 +1799,7 @@ type Command struct {
 
 func (x *Command) Reset() {
 	*x = Command{}
-	mi := &file_runtime_proto_msgTypes[28]
+	mi := &file_runtime_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1699,7 +1811,7 @@ func (x *Command) String() string {
 func (*Command) ProtoMessage() {}
 
 func (x *Command) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_proto_msgTypes[28]
+	mi := &file_runtime_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1712,7 +1824,7 @@ func (x *Command) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Command.ProtoReflect.Descriptor instead.
 func (*Command) Descriptor() ([]byte, []int) {
-	return file_runtime_proto_rawDescGZIP(), []int{28}
+	return file_runtime_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *Command) GetType() string {
@@ -1856,7 +1968,14 @@ const file_runtime_proto_rawDesc = "" +
 	"\x06kb_ids\x18\x01 \x03(\tR\x05kbIds\x12\x12\n" +
 	"\x04path\x18\x02 \x01(\tR\x04path\")\n" +
 	"\rKBFileContent\x12\x18\n" +
-	"\acontent\x18\x01 \x01(\tR\acontent\"\x8f\x01\n" +
+	"\acontent\x18\x01 \x01(\tR\acontent\"Y\n" +
+	"\x0eKBWriteRequest\x12\x19\n" +
+	"\bagent_id\x18\x01 \x01(\tR\aagentId\x12\x12\n" +
+	"\x04path\x18\x02 \x01(\tR\x04path\x12\x18\n" +
+	"\acontent\x18\x03 \x01(\tR\acontent\">\n" +
+	"\x0fKBWriteResponse\x12\x13\n" +
+	"\x05kb_id\x18\x01 \x01(\tR\x04kbId\x12\x16\n" +
+	"\x06chunks\x18\x02 \x01(\x05R\x06chunks\"\x8f\x01\n" +
 	"\x05Event\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x12\x17\n" +
@@ -1867,7 +1986,7 @@ const file_runtime_proto_rawDesc = "" +
 	"\x02ts\x18\x06 \x01(\x01R\x02ts\"7\n" +
 	"\aCommand\x12\x12\n" +
 	"\x04type\x18\x01 \x01(\tR\x04type\x12\x18\n" +
-	"\apayload\x18\x02 \x01(\tR\apayload2\xa8\x05\n" +
+	"\apayload\x18\x02 \x01(\tR\apayload2\xeb\x05\n" +
 	"\aRuntime\x12/\n" +
 	"\aSession\x12\x0e.runtime.Event\x1a\x10.runtime.Command(\x010\x01\x12:\n" +
 	"\bGetAgent\x12\x18.runtime.GetAgentRequest\x1a\x14.runtime.AgentConfig\x12T\n" +
@@ -1879,7 +1998,8 @@ const file_runtime_proto_rawDesc = "" +
 	"UpdateTask\x12\x1a.runtime.UpdateTaskRequest\x1a\x1b.runtime.UpdateTaskResponse\x129\n" +
 	"\bRegister\x12\x18.runtime.RegisterRequest\x1a\x13.runtime.Assignment\x12/\n" +
 	"\vListKBFiles\x12\x0e.runtime.KBRef\x1a\x10.runtime.KBFiles\x12;\n" +
-	"\tGetKBFile\x12\x16.runtime.KBFileRequest\x1a\x16.runtime.KBFileContent\x129\n" +
+	"\tGetKBFile\x12\x16.runtime.KBFileRequest\x1a\x16.runtime.KBFileContent\x12A\n" +
+	"\fUpsertKBFile\x12\x17.runtime.KBWriteRequest\x1a\x18.runtime.KBWriteResponse\x129\n" +
 	"\x06Recall\x12\x16.runtime.RecallRequest\x1a\x17.runtime.RecallResponse\x12=\n" +
 	"\fGradeOutcome\x12\x15.runtime.GradeRequest\x1a\x16.runtime.GradeResponseB\x16Z\x14aapcp/internal/pb;pbb\x06proto3"
 
@@ -1895,7 +2015,7 @@ func file_runtime_proto_rawDescGZIP() []byte {
 	return file_runtime_proto_rawDescData
 }
 
-var file_runtime_proto_msgTypes = make([]protoimpl.MessageInfo, 32)
+var file_runtime_proto_msgTypes = make([]protoimpl.MessageInfo, 34)
 var file_runtime_proto_goTypes = []any{
 	(*RegisterRequest)(nil),         // 0: runtime.RegisterRequest
 	(*Assignment)(nil),              // 1: runtime.Assignment
@@ -1924,25 +2044,27 @@ var file_runtime_proto_goTypes = []any{
 	(*KBFiles)(nil),                 // 24: runtime.KBFiles
 	(*KBFileRequest)(nil),           // 25: runtime.KBFileRequest
 	(*KBFileContent)(nil),           // 26: runtime.KBFileContent
-	(*Event)(nil),                   // 27: runtime.Event
-	(*Command)(nil),                 // 28: runtime.Command
-	nil,                             // 29: runtime.Connector.HeadersEntry
-	nil,                             // 30: runtime.Connector.EnvEntry
-	nil,                             // 31: runtime.Skill.FilesEntry
+	(*KBWriteRequest)(nil),          // 27: runtime.KBWriteRequest
+	(*KBWriteResponse)(nil),         // 28: runtime.KBWriteResponse
+	(*Event)(nil),                   // 29: runtime.Event
+	(*Command)(nil),                 // 30: runtime.Command
+	nil,                             // 31: runtime.Connector.HeadersEntry
+	nil,                             // 32: runtime.Connector.EnvEntry
+	nil,                             // 33: runtime.Skill.FilesEntry
 }
 var file_runtime_proto_depIdxs = []int32{
 	2,  // 0: runtime.Assignment.model_cred:type_name -> runtime.ModelCredential
-	27, // 1: runtime.History.events:type_name -> runtime.Event
+	29, // 1: runtime.History.events:type_name -> runtime.Event
 	8,  // 2: runtime.PermConfig.rules:type_name -> runtime.PermRule
-	29, // 3: runtime.Connector.headers:type_name -> runtime.Connector.HeadersEntry
-	30, // 4: runtime.Connector.env:type_name -> runtime.Connector.EnvEntry
+	31, // 3: runtime.Connector.headers:type_name -> runtime.Connector.HeadersEntry
+	32, // 4: runtime.Connector.env:type_name -> runtime.Connector.EnvEntry
 	11, // 5: runtime.AgentConfig.connectors:type_name -> runtime.Connector
 	13, // 6: runtime.AgentConfig.skills:type_name -> runtime.Skill
-	31, // 7: runtime.Skill.files:type_name -> runtime.Skill.FilesEntry
+	33, // 7: runtime.Skill.files:type_name -> runtime.Skill.FilesEntry
 	15, // 8: runtime.SearchKnowledgeResponse.hits:type_name -> runtime.KHit
 	18, // 9: runtime.RecallResponse.hits:type_name -> runtime.MemHit
 	23, // 10: runtime.KBFiles.files:type_name -> runtime.KBFile
-	27, // 11: runtime.Runtime.Session:input_type -> runtime.Event
+	29, // 11: runtime.Runtime.Session:input_type -> runtime.Event
 	10, // 12: runtime.Runtime.GetAgent:input_type -> runtime.GetAgentRequest
 	14, // 13: runtime.Runtime.SearchKnowledge:input_type -> runtime.SearchKnowledgeRequest
 	7,  // 14: runtime.Runtime.GetPermissions:input_type -> runtime.PermRequest
@@ -1951,21 +2073,23 @@ var file_runtime_proto_depIdxs = []int32{
 	0,  // 17: runtime.Runtime.Register:input_type -> runtime.RegisterRequest
 	22, // 18: runtime.Runtime.ListKBFiles:input_type -> runtime.KBRef
 	25, // 19: runtime.Runtime.GetKBFile:input_type -> runtime.KBFileRequest
-	17, // 20: runtime.Runtime.Recall:input_type -> runtime.RecallRequest
-	20, // 21: runtime.Runtime.GradeOutcome:input_type -> runtime.GradeRequest
-	28, // 22: runtime.Runtime.Session:output_type -> runtime.Command
-	12, // 23: runtime.Runtime.GetAgent:output_type -> runtime.AgentConfig
-	16, // 24: runtime.Runtime.SearchKnowledge:output_type -> runtime.SearchKnowledgeResponse
-	9,  // 25: runtime.Runtime.GetPermissions:output_type -> runtime.PermConfig
-	6,  // 26: runtime.Runtime.GetHistory:output_type -> runtime.History
-	4,  // 27: runtime.Runtime.UpdateTask:output_type -> runtime.UpdateTaskResponse
-	1,  // 28: runtime.Runtime.Register:output_type -> runtime.Assignment
-	24, // 29: runtime.Runtime.ListKBFiles:output_type -> runtime.KBFiles
-	26, // 30: runtime.Runtime.GetKBFile:output_type -> runtime.KBFileContent
-	19, // 31: runtime.Runtime.Recall:output_type -> runtime.RecallResponse
-	21, // 32: runtime.Runtime.GradeOutcome:output_type -> runtime.GradeResponse
-	22, // [22:33] is the sub-list for method output_type
-	11, // [11:22] is the sub-list for method input_type
+	27, // 20: runtime.Runtime.UpsertKBFile:input_type -> runtime.KBWriteRequest
+	17, // 21: runtime.Runtime.Recall:input_type -> runtime.RecallRequest
+	20, // 22: runtime.Runtime.GradeOutcome:input_type -> runtime.GradeRequest
+	30, // 23: runtime.Runtime.Session:output_type -> runtime.Command
+	12, // 24: runtime.Runtime.GetAgent:output_type -> runtime.AgentConfig
+	16, // 25: runtime.Runtime.SearchKnowledge:output_type -> runtime.SearchKnowledgeResponse
+	9,  // 26: runtime.Runtime.GetPermissions:output_type -> runtime.PermConfig
+	6,  // 27: runtime.Runtime.GetHistory:output_type -> runtime.History
+	4,  // 28: runtime.Runtime.UpdateTask:output_type -> runtime.UpdateTaskResponse
+	1,  // 29: runtime.Runtime.Register:output_type -> runtime.Assignment
+	24, // 30: runtime.Runtime.ListKBFiles:output_type -> runtime.KBFiles
+	26, // 31: runtime.Runtime.GetKBFile:output_type -> runtime.KBFileContent
+	28, // 32: runtime.Runtime.UpsertKBFile:output_type -> runtime.KBWriteResponse
+	19, // 33: runtime.Runtime.Recall:output_type -> runtime.RecallResponse
+	21, // 34: runtime.Runtime.GradeOutcome:output_type -> runtime.GradeResponse
+	23, // [23:35] is the sub-list for method output_type
+	11, // [11:23] is the sub-list for method input_type
 	11, // [11:11] is the sub-list for extension type_name
 	11, // [11:11] is the sub-list for extension extendee
 	0,  // [0:11] is the sub-list for field type_name
@@ -1982,7 +2106,7 @@ func file_runtime_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_runtime_proto_rawDesc), len(file_runtime_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   32,
+			NumMessages:   34,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

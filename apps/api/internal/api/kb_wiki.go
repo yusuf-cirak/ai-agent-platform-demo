@@ -11,50 +11,8 @@ import (
 	"strings"
 
 	"aapcp/internal/auth"
+	"aapcp/internal/store"
 )
-
-type mdSection struct {
-	Heading string
-	Text    string
-}
-
-// chunkMarkdown splits markdown into heading-anchored sections (better recall units than
-// blind fixed-size). Oversized sections fall back to the char chunker, keeping the heading.
-func chunkMarkdown(md string) []mdSection {
-	lines := strings.Split(strings.ReplaceAll(md, "\r\n", "\n"), "\n")
-	var secs []mdSection
-	heading := ""
-	var buf strings.Builder
-	flush := func() {
-		if strings.TrimSpace(buf.String()) != "" {
-			secs = append(secs, mdSection{heading, strings.TrimSpace(buf.String())})
-		}
-		buf.Reset()
-	}
-	for _, ln := range lines {
-		t := strings.TrimSpace(ln)
-		if strings.HasPrefix(t, "# ") || strings.HasPrefix(t, "## ") || strings.HasPrefix(t, "### ") {
-			flush()
-			heading = strings.TrimSpace(strings.TrimLeft(t, "#"))
-		}
-		buf.WriteString(ln + "\n")
-	}
-	flush()
-	if len(secs) == 0 {
-		return []mdSection{{"", strings.TrimSpace(md)}}
-	}
-	out := make([]mdSection, 0, len(secs))
-	for _, sc := range secs {
-		if len(sc.Text) <= 1500 {
-			out = append(out, sc)
-			continue
-		}
-		for _, c := range chunkText(sc.Text, 1200) {
-			out = append(out, mdSection{sc.Heading, c})
-		}
-	}
-	return out
-}
 
 // ingestFile upserts one wiki markdown file and (re)embeds its heading sections.
 func (a *API) ingestFile(ctx context.Context, kbID, path, content string) (int, error) {
@@ -62,7 +20,7 @@ func (a *API) ingestFile(ctx context.Context, kbID, path, content string) (int, 
 	if err != nil {
 		return 0, err
 	}
-	secs := chunkMarkdown(content)
+	secs := store.ChunkMarkdown(content)
 	for _, sc := range secs {
 		vec, err := a.embedder.Embed(strings.TrimSpace(sc.Heading + "\n" + sc.Text))
 		if err != nil {

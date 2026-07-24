@@ -140,6 +140,9 @@ type Store interface {
 	AgentForWorkerToken(ctx context.Context, token string) (agentID, orgID string, err error)
 	ListFiles(ctx context.Context, kbIDs []string) ([]store.KFile, error)
 	GetFile(ctx context.Context, kbIDs []string, path string) (string, error)
+	GetOrCreateAgentKB(ctx context.Context, agentID, scope, name string) (string, error)
+	UpsertDoc(ctx context.Context, kbID, path, content string) (string, error)
+	AddChunkAt(ctx context.Context, kbID, docID, path, heading, content string, embedding []float64) error
 	GetSettings(ctx context.Context, orgID string) (store.Settings, error)
 	OrgSecretValue(ctx context.Context, orgID, name string) (string, bool)
 	OrgSpendUSD(ctx context.Context, orgID string) (float64, error)
@@ -389,6 +392,53 @@ func (s *Server) GetKBFile(ctx context.Context, req *pb.KBFileRequest) (*pb.KBFi
 		return &pb.KBFileContent{Content: ""}, nil
 	}
 	return &pb.KBFileContent{Content: content}, nil
+}
+
+// UpsertKBFile serves the worker's kb_write tool: the agent saves a markdown note into its
+// OWN AI-managed knowledge base (created + bound on first write). Chunked + embedded CP-side
+// so the dim always matches. Workspace is derived fail-closed from the worker token (never a
+// client id), and the agent must belong to that workspace — an agent can only write its own KB.
+func (s *Server) UpsertKBFile(ctx context.Context, req *pb.KBWriteRequest) (*pb.KBWriteResponse, error) {
+	if s.embedder == nil {
+		return nil, status.Error(codes.FailedPrecondition, "knowledge write disabled (no embedder)")
+	}
+	if req.Path == "" {
+		return nil, status.Error(codes.InvalidArgument, "path required")
+	}
+	a, err := s.store.GetAgent(ctx, req.AgentId)
+	if err != nil {
+		return nil, err
+	}
+	scope := a.WorkspaceID
+	if md, ok := metadata.FromIncomingContext(ctx); ok {
+		if t := md.Get("x-worker-token"); len(t) > 0 && t[0] != "" {
+			if ws, ok := s.store.WorkspaceForWorkerToken(ctx, t[0]); ok {
+				if a.WorkspaceID != "" && a.WorkspaceID != ws {
+					return nil, status.Error(codes.PermissionDenied, "agent not in this session's workspace")
+				}
+				scope = ws
+			}
+		}
+	}
+	kbID, err := s.store.GetOrCreateAgentKB(ctx, a.ID, scope, a.Name+" — AI notes")
+	if err != nil {
+		return nil, err
+	}
+	docID, err := s.store.UpsertDoc(ctx, kbID, req.Path, req.Content)
+	if err != nil {
+		return nil, err
+	}
+	secs := store.ChunkMarkdown(req.Content)
+	for _, sc := range secs {
+		vec, err := s.embedder.Embed(strings.TrimSpace(sc.Heading + "\n" + sc.Text))
+		if err != nil {
+			return nil, err
+		}
+		if err := s.store.AddChunkAt(ctx, kbID, docID, req.Path, sc.Heading, sc.Text, vec); err != nil {
+			return nil, err
+		}
+	}
+	return &pb.KBWriteResponse{KbId: kbID, Chunks: int32(len(secs))}, nil
 }
 
 // Session is the bidi stream: Events up (persisted + fanned out), Commands down.

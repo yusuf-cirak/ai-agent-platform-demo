@@ -30,6 +30,46 @@ func (s *Store) CreateKB(ctx context.Context, orgID, name string) (string, error
 	return id, err
 }
 
+// CreateManagedKB creates an AI-owned knowledge base (managed_by='ai'). Same as CreateKB
+// but the KB is flagged so the UI badges it and manual edits are guarded.
+func (s *Store) CreateManagedKB(ctx context.Context, scope, name string) (string, error) {
+	id := uuid.NewString()
+	_, err := s.pool.Exec(ctx,
+		`INSERT INTO knowledge_bases (id, org_id, workspace_id, name, managed_by)
+		 VALUES ($1,(SELECT org_id FROM workspaces WHERE id=$2),$2,$3,'ai')`, id, scope, name)
+	return id, err
+}
+
+// BindAgentKB additively binds a knowledge base to an agent (does NOT replace existing
+// bindings, unlike SetAgentKnowledge). Idempotent.
+func (s *Store) BindAgentKB(ctx context.Context, agentID, kbID string) error {
+	_, err := s.pool.Exec(ctx,
+		`INSERT INTO agent_knowledge (agent_id, kb_id) VALUES ($1,$2) ON CONFLICT DO NOTHING`,
+		agentID, kbID)
+	return err
+}
+
+// GetOrCreateAgentKB returns the id of the agent's own AI-managed knowledge base, creating
+// and binding one (scoped to the given workspace) if none exists yet. This is the write
+// target for the agent's kb_write tool — a per-agent notes KB it owns across sessions.
+func (s *Store) GetOrCreateAgentKB(ctx context.Context, agentID, scope, name string) (string, error) {
+	var id string
+	err := s.pool.QueryRow(ctx,
+		`SELECT kb.id FROM knowledge_bases kb
+		   JOIN agent_knowledge ak ON ak.kb_id = kb.id
+		  WHERE ak.agent_id=$1 AND kb.managed_by='ai' AND kb.workspace_id=$2
+		  ORDER BY kb.created_at LIMIT 1`, agentID, scope).Scan(&id)
+	if err == nil {
+		return id, nil
+	}
+	// no managed KB bound yet -> create + bind one
+	id, err = s.CreateManagedKB(ctx, scope, name)
+	if err != nil {
+		return "", err
+	}
+	return id, s.BindAgentKB(ctx, agentID, id)
+}
+
 func (s *Store) ListKBs(ctx context.Context, orgID string) ([]KB, error) {
 	rows, err := s.pool.Query(ctx,
 		`SELECT kb.id, kb.org_id, kb.name, kb.managed_by, count(c.id)
