@@ -24,22 +24,29 @@ model_list:
     litellm_params: { model: "deepseek/*", api_key: os.environ/DEEPSEEK_API_KEY, configurable_clientside_auth_params: ["api_key"] }
 
   # --- chat models (agent `model` field picks one) ---
+  # Named aliases carry configurable_clientside_auth_params so a request-body api_key (the
+  # tenant's BYOK key, resolved CP-side via aliasProvider) OVERRIDES the env key below. So these
+  # work whether the key lives in the app's BYOK store (clientside) or in this proxy's env.
   - model_name: gemini                       # Google Gemini
     litellm_params:
       model: gemini/gemini-2.5-flash
       api_key: os.environ/GEMINI_API_KEY
+      configurable_clientside_auth_params: ["api_key"]
   - model_name: claude                       # Anthropic
     litellm_params:
       model: anthropic/claude-haiku-4-5-20251001
       api_key: os.environ/ANTHROPIC_API_KEY
+      configurable_clientside_auth_params: ["api_key"]
   - model_name: gpt-4o-mini                   # OpenAI
     litellm_params:
       model: openai/gpt-4o-mini
       api_key: os.environ/OPENAI_API_KEY
+      configurable_clientside_auth_params: ["api_key"]
   - model_name: groq-llama                    # Groq (fast OSS)
     litellm_params:
       model: groq/llama-3.3-70b-versatile
       api_key: os.environ/GROQ_API_KEY
+      configurable_clientside_auth_params: ["api_key"]
   - model_name: guardrail-judge               # internal — NOT in the API allowedModels (recursion bypass)
     litellm_params:
       model: openrouter/meta-llama/llama-3.3-70b-instruct:free

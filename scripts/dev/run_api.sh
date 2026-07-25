@@ -12,7 +12,8 @@ exec env \
   REDIS_ADDR="localhost:6379" \
   AUTH_DISABLED="${AUTH_DISABLED:-1}" \
   LAUNCH_K8S=1 WORKER_IMAGE="aap-worker:latest" WORKER_CP_ADDR="host.docker.internal:9090" \
-  LITELLM_URL="${LITELLM_URL:-http://host.docker.internal:4010}" \
+  LITELLM_URL="${LITELLM_URL:-http://host.docker.internal:4000}" \
+  EMBED_MODEL="${EMBED_MODEL:-gemini-embedding}" EMBED_DIM="${EMBED_DIM:-768}" \
   WORKER_STEP_DELAY="1.0" \
   OTEL_EXPORTER_OTLP_ENDPOINT="http://localhost:4318" \
   WORKER_OTEL_ENDPOINT="http://host.docker.internal:4318" \

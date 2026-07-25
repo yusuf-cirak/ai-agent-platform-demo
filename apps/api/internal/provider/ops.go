@@ -10,7 +10,11 @@ func OpsModel(opsModel, envDefault string, getSecret func(name string) (string, 
 		m = envDefault
 	}
 	cred := ModelCredential{Model: m}
-	if prov := ProviderOf(m); prov != "" {
+	prov := ProviderOf(m) // "provider/model" prefix, or a bare alias's mapped provider
+	if prov == "" {
+		prov = aliasProvider[m]
+	}
+	if prov != "" {
 		if key, ok := getSecret("byok:" + prov); ok && key != "" {
 			cred.APIKey = key
 		}

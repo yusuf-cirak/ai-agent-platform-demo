@@ -33,6 +33,21 @@ var keylessBase = map[string]string{
 	"pollinations": "https://text.pollinations.ai/openai",
 }
 
+// aliasProvider maps a bare model alias (no "/") to its provider, so a tenant's BYOK key
+// (byok:<provider>, added in the Providers UI) is used even when agents pick the short name.
+// SOFT: if the tenant has no key for the alias's provider, we send none and LiteLLM falls back
+// to its own env key (aliases are platform models, not fail-closed free tiers). "auto" is left
+// out on purpose — it's a multi-provider routing group, so it can't bind one BYOK key.
+var aliasProvider = map[string]string{
+	"gemini":      "gemini",
+	"claude":      "anthropic",
+	"gpt-4o-mini": "openai",
+	"groq-llama":  "groq",
+	"smart":       "anthropic", // model_group_alias smart -> claude
+	"cheap":       "groq",      // cheap/fast -> groq-llama
+	"fast":        "groq",
+}
+
 // providerOf returns the provider prefix of a model id ("gemini/gemini-2.5-flash" -> "gemini"),
 // or "" for a bare alias with no slash ("auto", "cheap", "guardrail-judge").
 func providerOf(model string) string {
@@ -57,7 +72,14 @@ func Resolve(ctx context.Context, model, orgID string, get SecretGetter) (ModelC
 	}
 	prov := providerOf(model)
 	if prov == "" || platformProviders[prov] {
-		return cred, nil // platform-routed, no BYOK lookup
+		// Bare alias: soft BYOK — use the tenant's key for the alias's provider if they have
+		// one, else no key (LiteLLM env fallback). Never fail-closed (aliases are platform).
+		if p := aliasProvider[model]; p != "" {
+			if key, ok := get(ctx, orgID, "byok:"+p); ok && key != "" {
+				cred.APIKey = key
+			}
+		}
+		return cred, nil
 	}
 	key, ok := get(ctx, orgID, "byok:"+prov)
 	if !ok || key == "" {

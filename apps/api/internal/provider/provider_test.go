@@ -42,6 +42,16 @@ func TestResolve(t *testing.T) {
 	if err != nil || c.APIKey != "" {
 		t.Fatalf("alias: %+v err=%v", c, err)
 	}
+	// bare alias mapped to a provider the tenant HAS a key for -> soft BYOK (clientside key)
+	c, err = Resolve(ctx, "gemini", "org1", g)
+	if err != nil || c.APIKey != "gkey" {
+		t.Fatalf("bare gemini alias should pick up byok:gemini: %+v err=%v", c, err)
+	}
+	// bare alias whose provider has NO tenant key -> soft: no key, NO error (LiteLLM env fallback)
+	c, err = Resolve(ctx, "claude", "org1", g)
+	if err != nil || c.APIKey != "" {
+		t.Fatalf("bare claude alias without key should be soft (no key, no error): %+v err=%v", c, err)
+	}
 	// cross-tenant: org2 has no gemini key -> fail closed (never borrows org1's)
 	if _, err := Resolve(ctx, "gemini/x", "org2", g); !errors.Is(err, ErrMissingKey) {
 		t.Fatalf("cross-tenant should fail closed, got %v", err)

@@ -27,22 +27,17 @@ local_resource(
     labels=["backend"],
 )
 
-# ── keyless stubs: OpenAI-compatible LLM (:4010) + connector MCP (:4020) ──
-# The stub is the DEFAULT LLM (keyless, 16-dim embeds, and now plans loops). Real LiteLLM
-# runs alongside on :4000 for real-model use — see the litellm resource below.
-local_resource("stub-llm", serve_cmd="py scripts/stub_openai.py 4010",
-               labels=["backend"], allow_parallel=True)
+# ── connector MCP stub (:4020) — unrelated to the LLM; keeps app-connector dev keyless ──
 local_resource("stub-connector", serve_cmd="py scripts/stub_connector.py 4020",
                labels=["backend"], allow_parallel=True)
 
-# ── real LiteLLM proxy (:4000): keys from infra/litellm/.env; any provider behind one gateway ──
-# Always up. To ROUTE through it instead of the stub, set in run_api.sh:
-#   LITELLM_URL=http://host.docker.internal:4000  +  EMBED_DIM to the embed model's dim
-#   (then re-ingest KBs — switching embed dim invalidates existing 16-dim vectors).
+# ── real LiteLLM proxy (:4000): the ONLY LLM now (stub removed). Keys from infra/litellm/.env;
+#    any provider behind one OpenAI-compatible gateway. run_api.sh points LITELLM_URL here. ──
 local_resource(
     "litellm",
     serve_cmd="docker compose -f infra/litellm/docker-compose.yml up",
-    links=[link("http://localhost:4000/health", "litellm /health")],
+    readiness_probe=probe(period_secs=4, http_get=http_get_action(port=4000, path="/health/liveliness")),
+    links=[link("http://localhost:4000/health/liveliness", "litellm health")],
     labels=["backend"],
     allow_parallel=True,
 )
@@ -53,7 +48,7 @@ local_resource(
     cmd="bash scripts/dev/build_api.sh",
     serve_cmd="bash scripts/dev/run_api.sh",
     deps=["apps/api"],
-    resource_deps=["datastores", "worker-image", "stub-llm", "stub-connector"],
+    resource_deps=["datastores", "worker-image", "litellm", "stub-connector"],
     readiness_probe=probe(period_secs=4, http_get=http_get_action(port=8080, path="/healthz")),
     links=[link("http://localhost:8080/healthz", "api /healthz")],
     labels=["backend"],
