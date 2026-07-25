@@ -36,7 +36,24 @@ class Handler(BaseHTTPRequestHandler):
         msgs = req.get("messages", [])
         tools = req.get("tools", [])
         user = next((m["content"] for m in reversed(msgs) if m.get("role") == "user"), "")
+        system = next((m["content"] for m in msgs if m.get("role") == "system"), "")
         tool_results = [m for m in msgs if m.get("role") == "tool"]
+        if "project planner" in (system or "").lower():
+            # Loop planner (no tools; expects {"tasks":[...]}). Parse the AGENTS/GOAL user
+            # prompt and emit a minimal valid DAG so keyless dev can plan loops.
+            agent = "agent"
+            for ln in (user or "").splitlines():
+                ln = ln.strip()
+                if ln.startswith("- "):  # "- <name>: <soul>"
+                    agent = ln[2:].split(":", 1)[0].strip() or agent
+                    break
+            goal = user.split("GOAL:", 1)[-1].strip() or "Complete the task"
+            plan = {"tasks": [{"key": "t1", "title": goal[:120], "agent": agent, "depends_on": []}]}
+            msg = {"role": "assistant", "content": json.dumps(plan)}
+            self._json({"id": "x", "object": "chat.completion", "created": 0, "model": req.get("model"),
+                        "choices": [{"index": 0, "message": msg, "finish_reason": "stop"}],
+                        "usage": {"prompt_tokens": 20, "completion_tokens": 8, "total_tokens": 28}})
+            return
         if tool_results or not tools:
             # answer using the latest tool result (if any)
             ctx = tool_results[-1].get("content", "")[:200] if tool_results else ""

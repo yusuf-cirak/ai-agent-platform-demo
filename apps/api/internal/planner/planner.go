@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"strings"
 	"time"
@@ -64,7 +65,7 @@ func Plan(ctx context.Context, goal string, agents []AgentInfo, chat ChatFn) ([]
 	}
 	c := stripJSONFence(raw)
 	if !strings.HasPrefix(c, "{") {
-		return nil, fmt.Errorf("planner: non-JSON output")
+		return nil, fmt.Errorf("planner: model did not return a JSON plan (got %.120q) — check the ops model / LiteLLM", c)
 	}
 	var parsed struct {
 		Tasks []struct {
@@ -188,16 +189,20 @@ func NewLiteLLMChat(url, model, apiKey, providerKey string) ChatFn {
 		req.Header.Set("Authorization", "Bearer "+apiKey)
 		resp, err := (&http.Client{Timeout: 45 * time.Second}).Do(req)
 		if err != nil {
-			return "", err
+			return "", fmt.Errorf("LiteLLM proxy unreachable at %s — is LiteLLM running? (%w)", url, err)
 		}
 		defer resp.Body.Close()
+		respBody, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
+		if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+			return "", fmt.Errorf("LiteLLM returned HTTP %d: %s", resp.StatusCode, strings.TrimSpace(string(respBody)))
+		}
 		var out struct {
 			Choices []struct {
 				Message struct{ Content string } `json:"message"`
 			} `json:"choices"`
 		}
-		if err := json.NewDecoder(resp.Body).Decode(&out); err != nil || len(out.Choices) == 0 {
-			return "", fmt.Errorf("planner: empty LLM response")
+		if err := json.Unmarshal(respBody, &out); err != nil || len(out.Choices) == 0 {
+			return "", fmt.Errorf("planner: empty/invalid LLM response: %.200s", strings.TrimSpace(string(respBody)))
 		}
 		return out.Choices[0].Message.Content, nil
 	}

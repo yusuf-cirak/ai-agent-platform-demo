@@ -28,10 +28,24 @@ local_resource(
 )
 
 # ── keyless stubs: OpenAI-compatible LLM (:4010) + connector MCP (:4020) ──
+# The stub is the DEFAULT LLM (keyless, 16-dim embeds, and now plans loops). Real LiteLLM
+# runs alongside on :4000 for real-model use — see the litellm resource below.
 local_resource("stub-llm", serve_cmd="py scripts/stub_openai.py 4010",
                labels=["backend"], allow_parallel=True)
 local_resource("stub-connector", serve_cmd="py scripts/stub_connector.py 4020",
                labels=["backend"], allow_parallel=True)
+
+# ── real LiteLLM proxy (:4000): keys from infra/litellm/.env; any provider behind one gateway ──
+# Always up. To ROUTE through it instead of the stub, set in run_api.sh:
+#   LITELLM_URL=http://host.docker.internal:4000  +  EMBED_DIM to the embed model's dim
+#   (then re-ingest KBs — switching embed dim invalidates existing 16-dim vectors).
+local_resource(
+    "litellm",
+    serve_cmd="docker compose -f infra/litellm/docker-compose.yml up",
+    links=[link("http://localhost:4000/health", "litellm /health")],
+    labels=["backend"],
+    allow_parallel=True,
+)
 
 # ── control plane (api): build → run; rebuild+restart on Go changes ──
 local_resource(
