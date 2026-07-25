@@ -11,6 +11,7 @@ export interface Provider {
   label: string;
   signup_url: string;
   configured: boolean;
+  verified: boolean; // last live ping of the saved key succeeded
 }
 
 export interface TestResult {
@@ -33,10 +34,12 @@ function invalidateProviders() {
 
 export function useSaveKey(name: string) {
   return useMutation({
-    mutationFn: (key: string) => api.post<{ configured: boolean }>(`/providers/${name}`, { key }),
-    onSuccess: () => {
+    mutationFn: (key: string) =>
+      api.post<{ configured: boolean; verified: boolean; detail?: string }>(`/providers/${name}`, { key }),
+    onSuccess: (r) => {
       invalidateProviders();
-      toast.success("Key saved");
+      if (r.verified) toast.success("Key saved & verified");
+      else toast.warning(`Key saved but not verified${r.detail ? `: ${r.detail}` : ""}`);
     },
     onError: (e: Error) => toast.error(e.message || "Failed to save key"),
   });
@@ -49,6 +52,11 @@ export function useTestProvider(name: string) {
   return useMutation({
     mutationFn: (key?: string) =>
       api.post<TestResult>(`/providers/${name}/test`, key ? { key } : {}),
+    onSuccess: (_r, key) => {
+      // Testing the STORED key (no typed key) persists verified server-side -> refresh the list
+      // so the card's verified badge updates. Dialog tests (typed key) don't persist.
+      if (!key) invalidateProviders();
+    },
     onError: (e: Error) => toast.error(e.message || "Test failed"),
   });
 }

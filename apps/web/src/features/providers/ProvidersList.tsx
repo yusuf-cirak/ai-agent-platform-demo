@@ -151,8 +151,8 @@ function ProviderCard({ p }: { p: Provider }) {
           <CardTitle className="truncate text-base">{p.label}</CardTitle>
           <div className="mt-1">
             <StatusBadge
-              status={p.configured ? "success" : "muted"}
-              label={p.configured ? "Connected" : "No key"}
+              status={!p.configured ? "muted" : p.verified ? "success" : "warn"}
+              label={!p.configured ? "No key" : p.verified ? "Verified" : "Unverified"}
             />
           </div>
         </div>

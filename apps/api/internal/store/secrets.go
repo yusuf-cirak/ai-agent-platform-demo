@@ -48,11 +48,35 @@ func (s *Store) CreateOrgSecret(ctx context.Context, orgID, name, kind, value st
 	// org scope (workspace_id=NULL). This upserts cleanly even over a leftover WORKSPACE-scoped
 	// row of the same (org_id, name) from the old per-workspace BYOK flow, instead of 500ing on
 	// the base constraint.
+	// A new/updated key is unverified until a live ping confirms it (verified_at reset to NULL).
 	err = s.pool.QueryRow(ctx, `
 		INSERT INTO secrets (id, org_id, workspace_id, name, kind, value_enc) VALUES ($1,$2,NULL,$3,$4,$5)
-		ON CONFLICT (org_id, name) DO UPDATE SET workspace_id=NULL, value_enc=$5, kind=$4, updated_at=now()
+		ON CONFLICT (org_id, name) DO UPDATE SET workspace_id=NULL, value_enc=$5, kind=$4, updated_at=now(), verified_at=NULL
 		RETURNING id`, id, orgID, name, kind, enc).Scan(&id)
 	return id, err
+}
+
+// SetOrgSecretVerified stamps (ok=true) or clears (ok=false) the last-validated time on a
+// tenant BYOK secret, so the Providers UI can show a persistent "verified" state.
+func (s *Store) SetOrgSecretVerified(ctx context.Context, orgID, name string, ok bool) error {
+	set := "verified_at=NULL"
+	if ok {
+		set = "verified_at=now()"
+	}
+	_, err := s.pool.Exec(ctx, `UPDATE secrets SET `+set+` WHERE org_id=$1 AND workspace_id IS NULL AND name=$2`, orgID, name)
+	return err
+}
+
+// OrgSecretStatus reports whether a tenant BYOK secret exists and whether it last verified OK.
+func (s *Store) OrgSecretStatus(ctx context.Context, orgID, name string) (configured, verified bool) {
+	var vAt *string
+	err := s.pool.QueryRow(ctx,
+		`SELECT to_char(verified_at,'YYYY-MM-DD') FROM secrets WHERE org_id=$1 AND workspace_id IS NULL AND name=$2`,
+		orgID, name).Scan(&vAt)
+	if err != nil {
+		return false, false
+	}
+	return true, vAt != nil
 }
 
 // OrgSecretValue decrypts a tenant-scoped secret (workspace_id NULL). Server-side only.

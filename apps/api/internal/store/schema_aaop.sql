@@ -342,6 +342,7 @@ ALTER TABLE skills             ADD COLUMN IF NOT EXISTS workspace_id UUID REFERE
 ALTER TABLE tools              ADD COLUMN IF NOT EXISTS workspace_id UUID REFERENCES workspaces(id);
 ALTER TABLE connectors        ADD COLUMN IF NOT EXISTS workspace_id UUID REFERENCES workspaces(id);
 ALTER TABLE secrets            ADD COLUMN IF NOT EXISTS workspace_id UUID REFERENCES workspaces(id);
+ALTER TABLE secrets            ADD COLUMN IF NOT EXISTS verified_at TIMESTAMPTZ;  -- BYOK key last validated OK via a live ping
 ALTER TABLE secret_access      ADD COLUMN IF NOT EXISTS workspace_id UUID;
 ALTER TABLE oauth_connections  ADD COLUMN IF NOT EXISTS workspace_id UUID REFERENCES workspaces(id);
 ALTER TABLE knowledge_bases    ADD COLUMN IF NOT EXISTS workspace_id UUID REFERENCES workspaces(id);

@@ -38,12 +38,13 @@ func looksLikeKey(name, key string) bool {
 }
 
 func (a *API) listProviders(w http.ResponseWriter, r *http.Request) {
-	scope := auth.OrgID(r.Context()) // tenant-scoped BYOK keys
+	org := auth.OrgID(r.Context()) // tenant-scoped BYOK keys
 	out := []map[string]any{}
 	for _, p := range provider.Catalog {
-		_, ok := a.store.OrgSecretValue(r.Context(), scope, "byok:"+p.Name)
+		configured, verified := a.store.OrgSecretStatus(r.Context(), org, "byok:"+p.Name)
 		out = append(out, map[string]any{
-			"name": p.Name, "label": p.Label, "signup_url": p.SignupURL, "configured": ok,
+			"name": p.Name, "label": p.Label, "signup_url": p.SignupURL,
+			"configured": configured, "verified": verified,
 		})
 	}
 	writeJSON(w, http.StatusOK, out)
@@ -67,11 +68,18 @@ func (a *API) saveProvider(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "key looks invalid for this provider", http.StatusBadRequest)
 		return
 	}
-	if _, err := a.store.CreateOrgSecret(r.Context(), auth.OrgID(r.Context()), "byok:"+name, "byok", b.Key); err != nil {
+	org := auth.OrgID(r.Context())
+	if _, err := a.store.CreateOrgSecret(r.Context(), org, "byok:"+name, "byok", b.Key); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"configured": true})
+	// Validate the freshly-saved key with a live ping and persist the result, so the UI shows a
+	// verified state on load (not just a "key exists" flag). Best-effort: a failed ping still
+	// saves the key (leaves it unverified) — the user sees "unverified" and can retry Test.
+	modelID := pingModel(name)
+	ok, detail := pingLiteLLM(r.Context(), modelID, b.Key)
+	_ = a.store.SetOrgSecretVerified(r.Context(), org, "byok:"+name, ok)
+	writeJSON(w, http.StatusOK, map[string]any{"configured": true, "verified": ok, "detail": detail})
 }
 
 func (a *API) deleteProvider(w http.ResponseWriter, r *http.Request) {
@@ -101,11 +109,15 @@ func (a *API) testProvider(w http.ResponseWriter, r *http.Request) {
 		Key string `json:"key"`
 	}
 	_ = json.NewDecoder(r.Body).Decode(&b)
-	// Card-level Test sends no key: validate the saved BYOK key. In-dialog Test
-	// supplies a typed key which keeps overriding the stored one.
+	// Card-level Test sends no key: validate the SAVED BYOK key. In-dialog Test supplies a typed
+	// key which overrides the stored one. Both read/write the tenant (org) scope — the save + list
+	// paths store byok keys org-scoped (workspace_id NULL), so Test must use OrgID too, not the
+	// workspace Scope (that mismatch made the card Test never find a saved key).
+	org := auth.OrgID(r.Context())
 	key := b.Key
-	if key == "" {
-		if v, ok := a.store.OrgSecretValue(r.Context(), auth.Scope(r.Context()), "byok:"+name); ok {
+	testingStored := key == ""
+	if testingStored {
+		if v, ok := a.store.OrgSecretValue(r.Context(), org, "byok:"+name); ok {
 			key = v
 		}
 	}
@@ -113,14 +125,23 @@ func (a *API) testProvider(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]any{"ok": false, "detail": "no key configured"})
 		return
 	}
-	modelID := ""
+	ok, detail := pingLiteLLM(r.Context(), pingModel(name), key)
+	// Persist only when validating the STORED key (a typed dialog key may differ from it; the
+	// save flow stamps that one on save).
+	if testingStored {
+		_ = a.store.SetOrgSecretVerified(r.Context(), org, "byok:"+name, ok)
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": ok, "detail": detail})
+}
+
+// pingModel returns the cheap known model id used to validate a provider's key.
+func pingModel(name string) string {
 	for _, p := range provider.Catalog {
 		if p.Name == name {
-			modelID = p.Ping
+			return p.Ping
 		}
 	}
-	ok, detail := pingLiteLLM(r.Context(), modelID, key)
-	writeJSON(w, http.StatusOK, map[string]any{"ok": ok, "detail": detail})
+	return ""
 }
 
 // pingLiteLLM sends a 1-token chat completion through LiteLLM to verify a BYOK key actually

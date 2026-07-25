@@ -105,6 +105,8 @@ type Store interface {
 	GetSecretValue(ctx context.Context, scope, name string) (string, bool)
 	CreateOrgSecret(ctx context.Context, orgID, name, kind, value string) (string, error)
 	OrgSecretValue(ctx context.Context, orgID, name string) (string, bool)
+	OrgSecretStatus(ctx context.Context, orgID, name string) (configured, verified bool)
+	SetOrgSecretVerified(ctx context.Context, orgID, name string, ok bool) error
 	DeleteOrgSecretByName(ctx context.Context, orgID, name string) error
 	ListSecrets(ctx context.Context, orgID string) ([]store.Secret, error)
 	DeleteSecret(ctx context.Context, id, workspaceID string) (bool, error)
