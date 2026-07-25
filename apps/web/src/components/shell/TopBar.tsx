@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { UserButton } from "@clerk/clerk-react";
-import { Menu, Search, Sparkles, Bell } from "lucide-react";
+import { Menu, Search, Sparkles } from "lucide-react";
+import { ApprovalsBell } from "@/features/approvals/ApprovalsBell";
 import { api } from "@/lib/api";
 import { queryKeys } from "@/lib/query";
 import { clerkEnabled } from "@/lib/clerk";
@@ -64,9 +65,7 @@ export function TopBar() {
         <Sparkles className="size-5" />
       </Button>
 
-      <Button variant="ghost" size="icon" aria-label="Notifications">
-        <Bell className="size-5" />
-      </Button>
+      <ApprovalsBell />
 
       {clerkEnabled ? <UserButton /> : <UserStub />}
     </header>

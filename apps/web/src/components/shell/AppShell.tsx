@@ -6,6 +6,7 @@ import { Sidebar } from "./Sidebar";
 import { TopBar } from "./TopBar";
 import { CommandPalette } from "./CommandPalette";
 import { AssistantPanel } from "./AssistantPanel";
+import { Toaster } from "@/components/ui/sonner";
 
 export function AppShell() {
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -59,6 +60,7 @@ export function AppShell() {
 
       <CommandPalette />
       <AssistantPanel />
+      <Toaster position="bottom-right" richColors />
     </ShellContext.Provider>
   );
 }

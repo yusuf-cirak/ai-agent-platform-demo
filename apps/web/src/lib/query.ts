@@ -42,4 +42,5 @@ export const queryKeys = {
   evals: ["evals"] as const,
   groups: ["groups"] as const,
   governance: ["governance"] as const,
+  approvals: ["approvals"] as const,
 };

@@ -95,6 +95,7 @@ type Store interface {
 	GetFile(ctx context.Context, kbIDs []string, path string) (string, error)
 	DeleteFile(ctx context.Context, kbID, path string) error
 	ListSessionsEnriched(ctx context.Context, orgID string, limit int) ([]store.SessionRow, error)
+	PendingApprovals(ctx context.Context, scope string) ([]store.PendingApproval, error)
 	// connectors
 	CreateConnector(ctx context.Context, orgID, name, url, transport string, headers, env map[string]string, command string, args []string) (string, error)
 	ConnectorAuth(ctx context.Context, id string) (headers, env map[string]string, err error)
@@ -300,6 +301,7 @@ func (a *API) Routes() *http.ServeMux {
 	mux.HandleFunc(p("DELETE /permission_rules/{id}"), a.deleteRule)
 	mux.HandleFunc(p("POST /report"), a.report) // cockpit Overseer -> product
 	mux.HandleFunc(p("GET /dashboard"), a.dashboard)
+	mux.HandleFunc(p("GET /approvals"), a.listApprovals)
 
 	// Public + unprefixed: external webhooks, OAuth (incl. provider callback), health probe.
 	mux.HandleFunc("POST /hooks/{secret}", a.webhook)

@@ -109,3 +109,15 @@ export interface DayPoint {
 
 export const isRunning = (s: string) =>
   s === "running" || s === "active" || s === "in_progress";
+
+// A gated tool call awaiting a human approve/reject (TopBar notification inbox).
+export interface PendingApproval {
+  session_id: string;
+  agent_name: string;
+  agent_color?: string;
+  agent_icon?: string;
+  tool: string;
+  args_preview?: string;
+  request_id: number;
+  ts: string;
+}

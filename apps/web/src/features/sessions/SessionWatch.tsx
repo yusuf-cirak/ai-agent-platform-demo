@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useParams, Link } from "react-router-dom";
+import { toast } from "sonner";
 import {
   ArrowLeft,
   ExternalLink,
@@ -56,6 +57,20 @@ export function SessionWatch() {
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
   }, [items.length, frames.length]);
+
+  // Toast when a gated tool starts awaiting approval (dedupe by request id).
+  const toasted = useRef<Set<number>>(new Set());
+  useEffect(() => {
+    for (const it of items) {
+      if (it.kind !== "tool" || !isAwaitingApproval(it)) continue;
+      const rid = it.requestId;
+      if (rid == null || toasted.current.has(rid)) continue;
+      toasted.current.add(rid);
+      toast.warning(`${session?.agent_name ?? "Agent"} needs approval`, {
+        description: `${it.tool} — awaiting your decision`,
+      });
+    }
+  }, [items, session?.agent_name]);
 
   const sessionStatus = session?.status ?? (status === "open" ? "running" : "unknown");
   const completed = !!session && !isRunning(session.status);
