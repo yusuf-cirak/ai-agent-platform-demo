@@ -17,7 +17,7 @@ import { useSearch, useDebounced, type SearchType } from "@/features/search/quer
 const TYPE_META: Record<SearchType, { icon: LucideIcon; to: (id: string) => string }> = {
   agent: { icon: Bot, to: () => "/agents" },
   loop: { icon: Workflow, to: () => "/loops" },
-  session: { icon: Activity, to: (id) => `/sessions/${id}` },
+  session: { icon: Activity, to: (id) => `/chat/${id}` },
   kb: { icon: BookOpen, to: () => "/knowledge" },
 };
 

@@ -144,7 +144,7 @@ export function Dashboard() {
             columns={columns}
             data={data.sessions}
             filterPlaceholder="Filter sessions…"
-            onRowClick={() => navigate("/sessions")}
+            onRowClick={() => navigate("/chat")}
             empty="No sessions yet."
           />
         </div>

@@ -37,7 +37,7 @@ export function ApprovalsBell() {
             {items.map((a) => (
               <li key={`${a.session_id}-${a.request_id}`}>
                 <Link
-                  to={`/sessions/${a.session_id}`}
+                  to={`/chat/${a.session_id}`}
                   className="flex items-start gap-2.5 px-3 py-2 hover:bg-muted/50"
                 >
                   <AgentAvatar name={a.agent_name || "agent"} color={a.agent_color} icon={a.agent_icon} size="sm" />

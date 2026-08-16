@@ -309,7 +309,7 @@ const runColumns: ColumnDef<EvalRun, any>[] = [
     enableSorting: false,
     cell: ({ row }) => (
       <Link
-        to={`/sessions/${row.original.session_id}`}
+        to={`/chat/${row.original.session_id}`}
         className="font-mono text-xs text-primary hover:underline"
         onClick={(e) => e.stopPropagation()}
       >

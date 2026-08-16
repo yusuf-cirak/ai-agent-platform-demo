@@ -183,7 +183,7 @@ function TaskRow({
         <div className="flex items-center gap-1">
           {sessionId && (
             <Button asChild variant="ghost" size="sm" className="h-7 px-2 text-xs">
-              <Link to={`/sessions/${sessionId}`}>
+              <Link to={`/chat/${sessionId}`}>
                 <ExternalLink className="size-3" /> Session
               </Link>
             </Button>

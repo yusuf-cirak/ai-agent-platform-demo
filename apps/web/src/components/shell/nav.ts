@@ -36,7 +36,7 @@ export const NAV: NavGroup[] = [
     label: "Operate",
     items: [
       { to: "/agents", label: "Agents", icon: Bot },
-      { to: "/sessions", label: "Sessions", icon: Activity },
+      { to: "/chat", label: "Sessions", icon: Activity },
       { to: "/connectors", label: "Connectors", icon: Plug },
     ],
   },
