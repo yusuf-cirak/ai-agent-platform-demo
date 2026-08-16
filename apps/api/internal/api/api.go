@@ -123,6 +123,7 @@ type Store interface {
 	ListSkills(ctx context.Context, orgID string) ([]store.Skill, error)
 	DeleteSkill(ctx context.Context, id, workspaceID string) (bool, error)
 	SetAgentSkills(ctx context.Context, agentID string, skillIDs []string) error
+	CreateChatAgent(ctx context.Context, scope, model string) (string, error)
 	// works (multi-agent DAG)
 	CreateLoop(ctx context.Context, orgID, goal string) (string, error)
 	CreateTask(ctx context.Context, workID, agentID, title string, dependsOn []string) (string, error)
@@ -318,12 +319,15 @@ func (a *API) Routes() *http.ServeMux {
 
 func (a *API) createSession(w http.ResponseWriter, r *http.Request) {
 	var body struct {
-		WorkID  string `json:"work_id"`
-		Task    string `json:"task"`
-		AgentID string `json:"agent_id"`
-		Chat    bool   `json:"chat"`
-		Rubric  string `json:"rubric"`         // outcome mode: iterate until this rubric is met
-		MaxIter int    `json:"max_iterations"` // outcome mode cap (default 3)
+		WorkID    string   `json:"work_id"`
+		Task      string   `json:"task"`
+		AgentID   string   `json:"agent_id"`
+		Chat      bool     `json:"chat"`
+		Model     string   `json:"model"`     // chat attach: model for the ephemeral chat agent
+		Skills    []string `json:"skills"`    // chat attach: skill ids to bind
+		Knowledge []string `json:"knowledge"` // chat attach: kb ids to bind
+		Rubric    string   `json:"rubric"`         // outcome mode: iterate until this rubric is met
+		MaxIter   int      `json:"max_iterations"` // outcome mode cap (default 3)
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.Task == "" {
 		http.Error(w, "task required", http.StatusBadRequest)
@@ -333,6 +337,28 @@ func (a *API) createSession(w http.ResponseWriter, r *http.Request) {
 	if blocked, reason := promptJunk(body.Task); blocked {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "guardrail_blocked", "reason": reason})
 		return
+	}
+	// Agent-optional chat: no explicit agent but skills/knowledge/model attached -> create a
+	// hidden per-chat agent carrying them, so the worker's GetAgent path applies them unchanged.
+	if body.AgentID == "" && (len(body.Skills) > 0 || len(body.Knowledge) > 0 || body.Model != "") {
+		if err := a.validateAgent(r.Context(), agentBody{Model: body.Model, Skills: body.Skills, Knowledge: body.Knowledge}); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		chatID, err := a.store.CreateChatAgent(r.Context(), auth.Scope(r.Context()), body.Model)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		if err := a.store.SetAgentSkills(r.Context(), chatID, body.Skills); err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		if err := a.store.SetAgentKnowledge(r.Context(), chatID, body.Knowledge); err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		body.AgentID = chatID
 	}
 	if !a.agentExists(r.Context(), body.AgentID) {
 		http.Error(w, "unknown agent_id", http.StatusBadRequest)

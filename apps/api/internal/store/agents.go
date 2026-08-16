@@ -52,6 +52,19 @@ func (s *Store) CreateAgent(ctx context.Context, orgID string, in AgentInput) (s
 	return id, err
 }
 
+// CreateChatAgent creates a hidden per-chat ephemeral agent (kind='chat', excluded from
+// ListAgents) so a chat's skills/knowledge/model attach via the normal agent-binding path
+// (GetAgent + skills materialization + kb) with zero worker change. Caller then binds
+// SetAgentSkills / SetAgentKnowledge.
+func (s *Store) CreateChatAgent(ctx context.Context, scope, model string) (string, error) {
+	id := uuid.NewString()
+	_, err := s.pool.Exec(ctx,
+		`INSERT INTO agents (id, org_id, workspace_id, name, model, kind)
+		 VALUES ($1,(SELECT org_id FROM workspaces WHERE id=$2),$2,'Chat',$3,'chat')`,
+		id, scope, model)
+	return id, err
+}
+
 // nullUUID returns nil for "" so an empty group_id stores as SQL NULL (ungrouped).
 func nullUUID(s string) any {
 	if s == "" {
@@ -65,7 +78,7 @@ func (s *Store) ListAgents(ctx context.Context, orgID string) ([]Agent, error) {
 		`SELECT a.id, a.org_id, a.name, a.system_prompt, a.model, a.color, a.icon, a.soul,
 		        COALESCE(a.group_id::text,''), COALESCE(g.name,''), COALESCE(g.color,'')
 		   FROM agents a LEFT JOIN agent_groups g ON g.id = a.group_id
-		  WHERE a.workspace_id=$1 ORDER BY a.created_at DESC`, orgID)
+		  WHERE a.workspace_id=$1 AND COALESCE(a.kind,'user')='user' ORDER BY a.created_at DESC`, orgID)
 	if err != nil {
 		return nil, err
 	}

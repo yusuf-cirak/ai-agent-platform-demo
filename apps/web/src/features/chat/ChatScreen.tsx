@@ -1,14 +1,23 @@
 import { useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { Hand, Pause, Play, Plus, Send, Square } from "lucide-react";
+import { Hand, Paperclip, Pause, Play, Plus, Send, Square } from "lucide-react";
 import { AgentAvatar } from "@/components/primitives/AgentAvatar";
 import { StatusBadge } from "@/components/primitives/StatusBadge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Checkbox } from "@/components/ui/checkbox";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 import { isRunning } from "@/types/api";
 import { useSessionStream } from "@/lib/sse";
-import { useSessions, useCreateSession, useSession } from "@/features/sessions/queries";
+import { useSessions, useCreateSession, useSession, type CreateSessionBody } from "@/features/sessions/queries";
+import { useAgents, useModels, useKBs, useSkillsList } from "@/features/agents/queries";
 import { useSessionControls } from "./queries";
 import { ChatThread } from "./ChatThread";
 
@@ -18,9 +27,9 @@ export function ChatScreen() {
   const navigate = useNavigate();
   const create = useCreateSession();
 
-  const startNew = (task: string) =>
+  const startNew = (body: Omit<CreateSessionBody, "chat">) =>
     create.mutate(
-      { task, chat: true },
+      { ...body, chat: true },
       { onSuccess: (r) => navigate(`/chat/${r.session_id}`) },
     );
 
@@ -116,16 +125,44 @@ function ChatPane({ id }: { id: string }) {
   );
 }
 
-function NewChatPane({ onStart, pending }: { onStart: (task: string) => void; pending: boolean }) {
+const DEFAULT_MODEL = "__default";
+
+function NewChatPane({
+  onStart,
+  pending,
+}: {
+  onStart: (body: Omit<CreateSessionBody, "chat">) => void;
+  pending: boolean;
+}) {
   const [msg, setMsg] = useState("");
+  const [showAttach, setShowAttach] = useState(false);
+  const [agentId, setAgentId] = useState(""); // optional preset agent; overrides attach
+  const [model, setModel] = useState("");
+  const [skills, setSkills] = useState<string[]>([]);
+  const [knowledge, setKnowledge] = useState<string[]>([]);
+
+  const agents = useAgents().data ?? [];
+  const modelGroups = useModels().data ?? [];
+  const kbs = useKBs().data ?? [];
+  const skillList = useSkillsList().data ?? [];
+
+  const toggle = (arr: string[], set: (v: string[]) => void, id: string) =>
+    set(arr.includes(id) ? arr.filter((x) => x !== id) : [...arr, id]);
+
+  const attachCount = skills.length + knowledge.length + (model ? 1 : 0);
+
   const go = () => {
     const m = msg.trim();
-    if (m) onStart(m);
+    if (!m) return;
+    // A chosen preset agent wins; otherwise the ephemeral chat agent carries the attachments.
+    if (agentId) onStart({ task: m, agent_id: agentId });
+    else onStart({ task: m, model: model || undefined, skills, knowledge });
   };
+
   return (
-    <div className="flex min-w-0 flex-1 flex-col items-center justify-center gap-4 p-8">
+    <div className="mx-auto flex min-w-0 max-w-2xl flex-1 flex-col items-center justify-center gap-4 p-8">
       <div className="text-lg font-medium text-muted-foreground">Start a new chat</div>
-      <div className="flex w-full max-w-xl items-center gap-2">
+      <div className="flex w-full items-center gap-2">
         <Input
           autoFocus
           value={msg}
@@ -136,7 +173,84 @@ function NewChatPane({ onStart, pending }: { onStart: (task: string) => void; pe
         />
         <Button onClick={go} disabled={pending || !msg.trim()}><Send className="size-4" /></Button>
       </div>
-      <p className="text-xs text-muted-foreground">Runs a default agent. Attach skills, knowledge, or a specific agent later.</p>
+
+      <div className="w-full">
+        <button
+          onClick={() => setShowAttach((v) => !v)}
+          className="inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground"
+        >
+          <Paperclip className="size-3.5" /> Attach{attachCount > 0 && !agentId ? ` · ${attachCount}` : ""}
+          {agentId ? " · agent" : ""}
+        </button>
+
+        {showAttach && (
+          <div className="mt-3 space-y-4 rounded-lg border p-3 text-left">
+            {/* optional preset agent */}
+            <div>
+              <div className="mb-1 text-xs font-medium">Agent (optional preset)</div>
+              <Select value={agentId || "__none"} onValueChange={(v) => setAgentId(v === "__none" ? "" : v)}>
+                <SelectTrigger className="h-9"><SelectValue placeholder="None (default agent)" /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="__none">None (default agent)</SelectItem>
+                  {agents.map((a) => (
+                    <SelectItem key={a.id} value={a.id}>{a.name}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              {agentId && <p className="mt-1 text-xs text-muted-foreground">Using this agent; skills/knowledge/model below are ignored.</p>}
+            </div>
+
+            {!agentId && (
+              <>
+                <div>
+                  <div className="mb-1 text-xs font-medium">Model</div>
+                  <Select value={model || DEFAULT_MODEL} onValueChange={(v) => setModel(v === DEFAULT_MODEL ? "" : v)}>
+                    <SelectTrigger className="h-9"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value={DEFAULT_MODEL}>(default)</SelectItem>
+                      {modelGroups.flatMap((g) => g.models).map((m) => (
+                        <SelectItem key={m.id} value={m.id}>{m.name}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                {skillList.length > 0 && (
+                  <div>
+                    <div className="mb-1 text-xs font-medium">Skills</div>
+                    <div className="grid gap-1.5 sm:grid-cols-2">
+                      {skillList.map((s) => (
+                        <label key={s.id} className="flex cursor-pointer items-center gap-2 rounded-md border px-2.5 py-1.5 text-sm">
+                          <Checkbox checked={skills.includes(s.id)} onCheckedChange={() => toggle(skills, setSkills, s.id)} />
+                          <span className="truncate">{s.name}</span>
+                        </label>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {kbs.length > 0 && (
+                  <div>
+                    <div className="mb-1 text-xs font-medium">Knowledge</div>
+                    <div className="grid gap-1.5 sm:grid-cols-2">
+                      {kbs.map((k) => (
+                        <label key={k.id} className="flex cursor-pointer items-center gap-2 rounded-md border px-2.5 py-1.5 text-sm">
+                          <Checkbox checked={knowledge.includes(k.id)} onCheckedChange={() => toggle(knowledge, setKnowledge, k.id)} />
+                          <span className="truncate">{k.name}</span>
+                        </label>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+        )}
+      </div>
+
+      {!showAttach && (
+        <p className="text-xs text-muted-foreground">Runs a default agent. Click Attach to add skills, knowledge, a model, or a specific agent.</p>
+      )}
     </div>
   );
 }

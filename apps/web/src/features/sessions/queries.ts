@@ -13,6 +13,9 @@ export interface CreateSessionBody {
   task: string;
   agent_id?: string;
   chat?: boolean;
+  model?: string;      // chat attach: model for the ephemeral chat agent (ignored if agent_id set)
+  skills?: string[];   // chat attach: skill ids
+  knowledge?: string[]; // chat attach: kb ids
   rubric?: string;
   max_iterations?: number;
 }

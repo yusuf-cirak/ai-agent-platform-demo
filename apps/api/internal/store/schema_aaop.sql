@@ -81,6 +81,7 @@ ALTER TABLE agents ADD COLUMN IF NOT EXISTS color    TEXT NOT NULL DEFAULT '';
 ALTER TABLE agents ADD COLUMN IF NOT EXISTS icon     TEXT NOT NULL DEFAULT '';
 ALTER TABLE agents ADD COLUMN IF NOT EXISTS soul     TEXT NOT NULL DEFAULT '';
 ALTER TABLE agents ADD COLUMN IF NOT EXISTS group_id UUID REFERENCES agent_groups(id);
+ALTER TABLE agents ADD COLUMN IF NOT EXISTS kind     TEXT NOT NULL DEFAULT 'user';  -- 'user' | 'chat' (hidden per-chat ephemeral agent)
 
 -- agent bindings
 CREATE TABLE IF NOT EXISTS agent_tools (
