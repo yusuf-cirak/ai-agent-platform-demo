@@ -266,6 +266,57 @@ func (h *Hub) Stream(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// Control handles POST /sessions/{id}/control with the WS intervene shape
+// {action, cmd, payload}: acquire | release | intervene. It is the SSE screen's
+// upstream channel (SSE itself is one-way). Reuses the command router + intervention
+// audit; the controller seat is the user-keyed ctrlLock.
+func (h *Hub) Control(w http.ResponseWriter, r *http.Request) {
+	sessionID := r.PathValue("id")
+	if ws, err := h.store.SessionWorkspace(r.Context(), sessionID); err != nil || ws != auth.Scope(r.Context()) {
+		http.Error(w, "not found", http.StatusNotFound)
+		return
+	}
+	var m clientMsg
+	if err := json.NewDecoder(r.Body).Decode(&m); err != nil {
+		http.Error(w, "bad body", http.StatusBadRequest)
+		return
+	}
+	uid := userID(r)
+	writeJSON := func(v any) {
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(v)
+	}
+	// viewers may watch, never control
+	if auth.Role(r.Context()) == "viewer" {
+		w.WriteHeader(http.StatusForbidden)
+		writeJSON(map[string]any{"ok": false, "error": "read-only (viewer)"})
+		return
+	}
+	switch m.Action {
+	case "acquire":
+		ok := h.ctrl.acquire(sessionID, uid)
+		writeJSON(map[string]any{"ok": ok, "role": h.ctrl.role(sessionID, uid)})
+	case "release":
+		h.ctrl.release(sessionID, uid)
+		writeJSON(map[string]any{"ok": true, "role": "viewer"})
+	case "intervene":
+		if !h.ctrl.acquire(sessionID, uid) { // acquire == renew; refused only if another live owner holds it
+			w.WriteHeader(http.StatusConflict)
+			writeJSON(map[string]any{"ok": false, "error": "not controller"})
+			return
+		}
+		payload := string(m.Payload)
+		if payload == "" {
+			payload = "{}"
+		}
+		delivered := h.router.Send(sessionID, &pb.Command{Type: m.Cmd, Payload: payload})
+		_ = h.store.RecordIntervention(context.Background(), sessionID, m.Cmd, payload)
+		writeJSON(map[string]any{"ok": delivered, "cmd": m.Cmd})
+	default:
+		http.Error(w, "unknown action", http.StatusBadRequest)
+	}
+}
+
 // userID pulls the caller's user id for the control lock (empty in weird cases -> shared seat).
 func userID(r *http.Request) string {
 	a, _ := auth.From(r.Context())
