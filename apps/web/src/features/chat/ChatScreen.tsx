@@ -63,8 +63,11 @@ export function ChatScreen() {
 function ChatPane({ id }: { id: string }) {
   const session = useSession(id);
   const { frames, status, role } = useSessionStream(id);
-  const isController = role === "controller";
-  const controls = useSessionControls(id);
+  // SSE sends role once at connect; a fresh acquire/release updates this override so the
+  // controller UI flips immediately without waiting for a stream reconnect.
+  const [override, setOverride] = useState<"controller" | "viewer" | null>(null);
+  const isController = (override ?? role) === "controller";
+  const controls = useSessionControls(id, setOverride);
   const [msg, setMsg] = useState("");
 
   const send = () => {

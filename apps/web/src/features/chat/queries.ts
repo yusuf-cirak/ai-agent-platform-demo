@@ -23,12 +23,18 @@ export function useControl(sessionId: string) {
   });
 }
 
-// Convenience wrappers built on one control mutation.
-export function useSessionControls(sessionId: string) {
+// Convenience wrappers built on one control mutation. `onRole` (optional) fires with the
+// server's role after acquire/release so the caller can flip its controller UI immediately —
+// the SSE stream only sends role once at connect, so it wouldn't reflect a fresh acquire.
+export function useSessionControls(
+  sessionId: string,
+  onRole?: (role: "controller" | "viewer") => void,
+) {
   const ctrl = useControl(sessionId);
   return {
-    acquire: () => ctrl.mutate({ action: "acquire" }),
-    release: () => ctrl.mutate({ action: "release" }),
+    acquire: () =>
+      ctrl.mutate({ action: "acquire" }, { onSuccess: (r) => r.ok && onRole?.(r.role ?? "controller") }),
+    release: () => ctrl.mutate({ action: "release" }, { onSuccess: () => onRole?.("viewer") }),
     cmd: (cmd: "pause" | "resume" | "cancel") => ctrl.mutate({ action: "intervene", cmd }),
     inject: (message: string) =>
       ctrl.mutate({ action: "intervene", cmd: "inject_message", payload: { message } }),
