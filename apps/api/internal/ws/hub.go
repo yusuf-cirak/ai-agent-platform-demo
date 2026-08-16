@@ -34,6 +34,7 @@ type Hub struct {
 	router   *runtimesvc.CommandRouter
 	upgrader websocket.Upgrader
 	locks    *lockMgr
+	ctrl     *ctrlLock
 	connSeq  atomic.Int64
 }
 
@@ -43,6 +44,7 @@ func NewHub(store StoreReader, broker *bus.Broker, router *runtimesvc.CommandRou
 		broker:   broker,
 		router:   router,
 		locks:    newLockMgr(),
+		ctrl:     newCtrlLock(),
 		upgrader: websocket.Upgrader{CheckOrigin: func(*http.Request) bool { return true }}, // demo: any origin
 	}
 }
