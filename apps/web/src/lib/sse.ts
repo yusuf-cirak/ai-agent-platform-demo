@@ -34,6 +34,10 @@ export function useSessionStream(sessionId: string | null): SessionStream {
     let url = `/api/sessions/${sessionId}/stream?last_seq=0`;
     // Clerk mode: EventSource can't set headers, so pass the token in the query (backend
     // accepts ?token= like the WS path). Best-effort sync read; AUTH_DISABLED needs nothing.
+    // ponytail/security: a bearer token in the URL can leak via logs/referrer. Inert in dev
+    // (AUTH_DISABLED = no token) and mirrors the existing ws.ts path. BEFORE enabling Clerk
+    // auth, switch to @microsoft/fetch-event-source (Authorization header) or a one-time
+    // server-issued SSE ticket so no bearer travels in the URL.
     const token = (window as any).Clerk?.session?.lastToken;
     if (token) url += "&token=" + encodeURIComponent(token);
 
