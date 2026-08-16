@@ -6,6 +6,7 @@ package ws
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"log"
 	"net/http"
 	"strconv"
@@ -171,4 +172,102 @@ func (h *Hub) stream(ctx context.Context, sessionID string, lastSeq int64, send 
 			cursor = f.Seq
 		}
 	}
+}
+
+// Stream handles GET /sessions/{id}/stream (Server-Sent Events). Same data as Watch,
+// but one-way: EventSource resumes with Last-Event-ID so no frame is missed. Control
+// goes over POST /sessions/{id}/control instead of an upstream socket.
+func (h *Hub) Stream(w http.ResponseWriter, r *http.Request) {
+	sessionID := r.PathValue("id")
+	if ws, err := h.store.SessionWorkspace(r.Context(), sessionID); err != nil || ws != auth.Scope(r.Context()) {
+		http.Error(w, "not found", http.StatusNotFound)
+		return
+	}
+	flusher, ok := w.(http.Flusher)
+	if !ok {
+		http.Error(w, "streaming unsupported", http.StatusInternalServerError)
+		return
+	}
+	// Resume point: Last-Event-ID (native EventSource reconnect) beats ?last_seq (first load).
+	lastSeq, _ := strconv.ParseInt(r.URL.Query().Get("last_seq"), 10, 64)
+	if lid := r.Header.Get("Last-Event-ID"); lid != "" {
+		if v, err := strconv.ParseInt(lid, 10, 64); err == nil {
+			lastSeq = v
+		}
+	}
+
+	w.Header().Set("Content-Type", "text/event-stream")
+	w.Header().Set("Cache-Control", "no-cache")
+	w.Header().Set("Connection", "keep-alive")
+	w.Header().Set("X-Accel-Buffering", "no") // disable proxy buffering
+	w.WriteHeader(http.StatusOK)
+
+	writeRaw := func(s string) bool {
+		if _, err := io.WriteString(w, s); err != nil {
+			return false
+		}
+		flusher.Flush()
+		return true
+	}
+
+	// initial control frame: viewer/controller per the POST-control lock
+	role := h.ctrl.role(sessionID, userID(r))
+	roleJSON, _ := json.Marshal(map[string]string{"role": role})
+	if !writeRaw(formatSSE(0, "control", roleJSON)) {
+		return
+	}
+
+	ctx := r.Context()
+	cursor := lastSeq
+	if events, err := h.store.ListEvents(ctx, sessionID, cursor); err == nil {
+		for _, e := range events {
+			payload := e.Payload
+			if payload == "" {
+				payload = "{}"
+			}
+			data, _ := json.Marshal(bus.Frame{Seq: e.Seq, Type: e.Type, Payload: json.RawMessage(payload), Ts: e.Ts})
+			if !writeRaw(formatSSE(e.Seq, "", data)) {
+				return
+			}
+			cursor = e.Seq
+		}
+	}
+
+	fromID := "0"
+	for {
+		if ctx.Err() != nil {
+			return
+		}
+		frames, newID, err := h.broker.Tail(ctx, sessionID, fromID, 5*time.Second)
+		if err != nil {
+			if ctx.Err() != nil {
+				return
+			}
+			log.Printf("sse tail %s: %v", sessionID, err)
+			return
+		}
+		fromID = newID
+		if len(frames) == 0 {
+			if !writeRaw(": keep-alive\n\n") { // comment line; keeps intermediaries from closing idle
+				return
+			}
+			continue
+		}
+		for _, f := range frames {
+			if f.Seq <= cursor {
+				continue
+			}
+			data, _ := json.Marshal(f)
+			if !writeRaw(formatSSE(f.Seq, "", data)) {
+				return
+			}
+			cursor = f.Seq
+		}
+	}
+}
+
+// userID pulls the caller's user id for the control lock (empty in weird cases -> shared seat).
+func userID(r *http.Request) string {
+	a, _ := auth.From(r.Context())
+	return a.UserID
 }

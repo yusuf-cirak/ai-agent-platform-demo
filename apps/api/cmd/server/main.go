@@ -192,6 +192,7 @@ func main() {
 	triggers.Start(ctx, st, apiSrv.LaunchTriggerSession, apiSrv.PollConnectorTrigger) // cron: cron + connector-poll triggers
 	hub := ws.NewHub(st, broker, router)
 	mux.HandleFunc("GET /api/sessions/{id}/watch", hub.Watch) // product: cockpit live viewer
+	mux.HandleFunc("GET /api/sessions/{id}/stream", hub.Stream) // SSE live view (replaces /watch on the web)
 	mux.Handle("/cockpit/", web.Cockpit()) // embedded Vite/React SPA; index.html fallback
 	mux.Handle("/", http.FileServerFS(must(fs.Sub(web.FS, "."))))
 
