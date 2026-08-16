@@ -1,0 +1,47 @@
+// Control channel for the SSE chat screen: acquire/release/intervene over POST
+// /api/sessions/{id}/control (SSE itself is one-way). Mirrors the old WS `send`.
+import { useMutation } from "@tanstack/react-query";
+import { toast } from "sonner";
+import { api } from "@/lib/api";
+
+interface ControlBody {
+  action: "acquire" | "release" | "intervene";
+  cmd?: string;
+  payload?: unknown;
+}
+interface ControlResult {
+  ok: boolean;
+  role?: "controller" | "viewer";
+  error?: string;
+}
+
+export function useControl(sessionId: string) {
+  return useMutation({
+    mutationFn: (body: ControlBody) =>
+      api.post<ControlResult>(`/sessions/${sessionId}/control`, body),
+    onError: (e: Error) => toast.error(e.message || "Control failed"),
+  });
+}
+
+// Convenience wrappers built on one control mutation.
+export function useSessionControls(sessionId: string) {
+  const ctrl = useControl(sessionId);
+  return {
+    acquire: () => ctrl.mutate({ action: "acquire" }),
+    release: () => ctrl.mutate({ action: "release" }),
+    cmd: (cmd: "pause" | "resume" | "cancel") => ctrl.mutate({ action: "intervene", cmd }),
+    inject: (message: string) =>
+      ctrl.mutate({ action: "intervene", cmd: "inject_message", payload: { message } }),
+    approve: (request_id: number) =>
+      ctrl.mutate({ action: "intervene", cmd: "approve_tool", payload: { request_id } }),
+    reject: (request_id: number) =>
+      ctrl.mutate({
+        action: "intervene",
+        cmd: "reject_tool",
+        payload: { request_id, mode: "feedback", feedback: "Rejected by operator." },
+      }),
+    answer: (request_id: number, selected: string[], comment: string) =>
+      ctrl.mutate({ action: "intervene", cmd: "answer", payload: { request_id, selected, comment } }),
+    pending: ctrl.isPending,
+  };
+}
