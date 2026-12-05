@@ -30,3 +30,6 @@ apps/worker/certs/
 
 # Vite build cache
 apps/api/web/cockpit/.vite/
+
+# claude-flow local state
+.claude-flow/
