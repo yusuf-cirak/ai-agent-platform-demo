@@ -90,12 +90,16 @@ Set these on the control plane; unless marked "control plane only", it forwards 
 | `TOOL_OUTPUT_MAX_CHARS` | Tool results longer than this (default 20000) are saved to `.tool-outputs/` in the workspace; the model gets a head excerpt and the path |
 | `TOOL_SEARCH_THRESHOLD` | With more tools than this (default 30), connector tool schemas are not sent every turn; the agent loads them on demand with `tool_search` |
 | `WORKER_WORKSPACE_PVC` | Control plane only. Size (e.g. `1Gi`) of a per-session PVC for `/workspace`, so files survive a pod crash and suspend/resume. Unset = `emptyDir` (lost with the pod). Needs a default StorageClass and PVC create/delete rights; the claim is deleted when the session ends |
+| `WORKSPACE_PVC_TTL` | Control plane only. Workspace claims of sessions that never came back (suspended and not resumed, or crashed with no Job left) are deleted after this long without activity (default `168h`). Claims of ended sessions go at once; only claims the launcher created are touched |
+| `CHAT_AGENT_TTL` | Control plane only. Hidden per-chat agents are deleted this long (default `168h`) after their last session ended; never while a session can still run or resume |
+| `JANITOR_INTERVAL` | Control plane only. How often the two cleanups above run (default `1h`, and once at start) |
+| `GRADE_MAX_PER_SESSION` | Control plane only. Max rubric-grading (judge LLM) calls one session may make (default 20) |
 
 Without `TAVILY_API_KEY` or `SEARXNG_URL`, `search` is not offered. `search` is auto-allowed in `ask`/`readonly` mode (queries are capped at 400 characters). `web_fetch` (page reading) is always available and SSRF-guarded, but a GET to an arbitrary URL can carry data out, so it is gated like `http_request`: it asks for approval in `ask` and `readonly` mode. Under the worker NetworkPolicy, public web egress is opt-in: apply `infra/deploy/worker-networkpolicy-web.yaml`.
 
-The `browser` tool (headless Chromium, for JavaScript-heavy pages) is optional and off by default: it is offered only when the worker image has `playwright` and Chromium installed (`pip install playwright && playwright install chromium`); every request it makes passes the same SSRF guard.
+The `browser` tool (headless Chromium, for JavaScript-heavy pages) is optional and off by default: it is offered only when the worker image has `playwright` and Chromium installed (`pip install playwright && playwright install chromium`); every request it makes passes the same SSRF guard and leaves through a local proxy that connects only to the address the guard checked.
 
-Chat messages can carry up to 4 images (PNG, JPEG, GIF, WebP) or PDFs, 5 MB in total; they need a model that accepts that input.
+Chat messages — the first one included — can carry up to 4 images (PNG, JPEG, GIF, WebP) or PDFs, 5 MB in total; they need a model that accepts that input.
 
 `task eval-gate` logs in with `EVAL_EMAIL` / `EVAL_PASSWORD` when set (not needed with `AUTH_DISABLED=1`).
 
