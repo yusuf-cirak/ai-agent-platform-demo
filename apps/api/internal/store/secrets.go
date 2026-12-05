@@ -98,10 +98,13 @@ func (s *Store) DeleteOrgSecretByName(ctx context.Context, orgID, name string) e
 	return err
 }
 
+// "byok:" names are reserved for AI-provider keys (Providers API, org-scoped). The vault
+// never lists or deletes them — that also hides workspace-scoped leftovers of the old
+// per-workspace BYOK flow.
 func (s *Store) ListSecrets(ctx context.Context, orgID string) ([]Secret, error) {
 	rows, err := s.pool.Query(ctx,
 		`SELECT id, name, kind, to_char(created_at,'YYYY-MM-DD HH24:MI'), to_char(updated_at,'YYYY-MM-DD HH24:MI')
-		   FROM secrets WHERE workspace_id=$1 ORDER BY name`, orgID)
+		   FROM secrets WHERE workspace_id=$1 AND name NOT LIKE 'byok:%' ORDER BY name`, orgID)
 	if err != nil {
 		return nil, err
 	}
@@ -121,7 +124,7 @@ func (s *Store) ListSecrets(ctx context.Context, orgID string) ([]Secret, error)
 // (false, nil) if the id doesn't exist or belongs to another workspace — handler
 // treats that as 404 rather than revealing existence.
 func (s *Store) DeleteSecret(ctx context.Context, id, workspaceID string) (bool, error) {
-	ct, err := s.pool.Exec(ctx, `DELETE FROM secrets WHERE id=$1 AND workspace_id=$2`, id, workspaceID)
+	ct, err := s.pool.Exec(ctx, `DELETE FROM secrets WHERE id=$1 AND workspace_id=$2 AND name NOT LIKE 'byok:%'`, id, workspaceID)
 	return ct.RowsAffected() > 0, err
 }
 

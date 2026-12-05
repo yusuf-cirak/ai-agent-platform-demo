@@ -27,7 +27,7 @@ def test_rebuild_completed_tool_turn():
     ]
     rs = rebuild_agentic(events, "be helpful", "what is 6*7?")
     assert rs.last_seq == 5
-    assert rs.pending_tool is None
+    assert rs.pending_tools == [] and rs.last_request_id == 1
     assert not rs.terminal
     roles = [m["role"] for m in rs.messages]
     assert roles == ["system", "user", "assistant", "tool", "assistant"]
@@ -43,9 +43,60 @@ def test_rebuild_pending_tool():
         # crashed before ToolExecuted
     ]
     rs = rebuild_agentic(events, None, "q")
-    assert rs.pending_tool == (7, "search_kb", {"query": "x"})
+    assert rs.pending_tools == [(7, "search_kb", {"query": "x"})]
     assert rs.last_seq == 2
     assert not rs.terminal
+
+
+def test_rebuild_keeps_every_unfinished_call_of_a_parallel_batch():
+    events = [
+        ev(1, "TaskStarted", {"task": "q"}),
+        ev(2, "ToolRequested", {"request_id": 4, "tool": "calc", "args": {"expr": "1+1"}}),
+        ev(3, "ToolRequested", {"request_id": 5, "tool": "calc", "args": {"expr": "2+2"}}),
+        ev(4, "ToolRequested", {"request_id": 6, "tool": "calc", "args": {"expr": "3+3"}}),
+        ev(5, "ToolExecuted", {"request_id": 4, "tool": "calc", "result": {"value": 2}}),
+        # crashed with 5 and 6 still running
+    ]
+    rs = rebuild_agentic(events, None, "q")
+    assert rs.pending_tools == [(5, "calc", {"expr": "2+2"}), (6, "calc", {"expr": "3+3"})]
+    assert rs.last_request_id == 6
+
+
+def test_resume_reruns_all_pending_calls_under_their_original_ids(monkeypatch):
+    from worker import loop, tools
+    from worker.events import CallbackSink
+
+    events = [
+        ev(1, "TaskStarted", {"task": "q"}),
+        ev(2, "ToolRequested", {"request_id": 4, "tool": "calc", "args": {"expr": "1+1"}}),
+        ev(3, "ToolRequested", {"request_id": 5, "tool": "calc", "args": {"expr": "2+2"}}),
+        ev(4, "ToolRequested", {"request_id": 6, "tool": "calc", "args": {"expr": "3+3"}}),
+        ev(5, "ToolExecuted", {"request_id": 4, "tool": "calc", "result": {"value": 2}}),
+    ]
+    rs = rebuild_agentic(events, None, "q")
+    turns = []
+
+    def fake_complete(client, model, messages, schemas, *, on_delta=None, **_):
+        turns.append(list(messages))
+        if len(turns) == 1:  # one NEW call after the resume: its id must not reuse 1..6
+            return {"content": "", "usage": {}, "tool_calls": [
+                {"id": "c", "name": "calc", "arguments": '{"expr": "4+4"}'}]}
+        return {"content": "done", "tool_calls": [], "usage": {}}
+
+    monkeypatch.setattr(loop, "complete", fake_complete)
+    evs = []
+    assert loop.run("q", session_id="s", work_id="w", sink=CallbackSink(evs.append),
+                    model="m", tool_names=["calc"], client=object(), resume=rs) == "completed"
+    executed = {e.payload["request_id"]: e.payload["result"]["value"]
+                for e in evs if e.type.value == "ToolExecuted"}
+    assert executed == {5: 4, 6: 6, 7: 8}  # both unfinished calls re-ran; the new call got id 7
+    tool_msgs = [m["tool_call_id"] for m in turns[0] if m.get("role") == "tool"]
+    assert tool_msgs == ["call_4", "call_5", "call_6"]  # the model sees all three results
+    assert evs[0].seq == 6  # numbering continues after the recorded history
+    # a second crash + rebuild over old + new events finds nothing left to re-run
+    again = [*events, *({"seq": e.seq, "type": e.type.value, "payload": e.payload} for e in evs)]
+    assert rebuild_agentic(again, None, "q").pending_tools == []
+    tools.seed_ids(0)
 
 
 def test_rebuild_terminal():

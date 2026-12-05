@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useRef, useState, type RefObject } from "react";
 import { toast } from "sonner";
 import { useNavigate, useParams } from "react-router-dom";
 import { Hand, Paperclip, Pause, Play, Plus, Send, Square, X } from "lucide-react";
@@ -85,16 +85,8 @@ function ChatPane({ id }: { id: string }) {
   const isController = (override ?? role) === "controller";
   const controls = useSessionControls(id, setOverride);
   const [msg, setMsg] = useState("");
-  const [files, setFiles] = useState<File[]>([]);
+  const { files, setFiles, addFiles } = useFiles();
   const fileInput = useRef<HTMLInputElement>(null);
-
-  const addFiles = (picked: FileList | null) => {
-    const next = [...files, ...Array.from(picked ?? [])];
-    if (next.some((f) => !ATTACHMENT_TYPES.includes(f.type))) return toast.error("Only images (PNG, JPEG, GIF, WebP) and PDFs can be attached.");
-    if (next.length > ATTACHMENT_MAX_FILES) return toast.error(`At most ${ATTACHMENT_MAX_FILES} files per message.`);
-    if (next.reduce((n, f) => n + f.size, 0) > ATTACHMENT_MAX_BYTES) return toast.error("Attachments are limited to 5 MB per message.");
-    setFiles(next);
-  };
 
   const send = async () => {
     const m = msg.trim();
@@ -134,35 +126,9 @@ function ChatPane({ id }: { id: string }) {
       <ChatThread frames={frames} controls={{ isController, approve: controls.approve, reject: controls.reject, answer: controls.answer }} />
 
       {/* composer */}
-      {files.length > 0 && (
-        <ul className="flex flex-wrap gap-1.5 border-t px-3 pt-2" aria-label="Attached files">
-          {files.map((f, i) => (
-            <li key={i} className="inline-flex items-center gap-1 rounded-md border bg-muted/50 px-2 py-0.5 text-xs">
-              <span className="max-w-40 truncate">{f.name}</span>
-              <button
-                type="button"
-                aria-label={`Remove ${f.name}`}
-                onClick={() => setFiles(files.filter((_, j) => j !== i))}
-                className="rounded text-muted-foreground hover:text-foreground"
-              >
-                <X className="size-3" />
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
+      <FileChips files={files} setFiles={setFiles} className="border-t px-3 pt-2" />
       <div className={cn("flex items-center gap-2 p-3", files.length === 0 && "border-t")}>
-        <input
-          ref={fileInput}
-          type="file"
-          multiple
-          accept={ATTACHMENT_TYPES.join(",")}
-          className="hidden"
-          onChange={(e) => {
-            addFiles(e.target.files);
-            e.target.value = ""; // allow re-picking the same file
-          }}
-        />
+        <FileInput inputRef={fileInput} onPick={addFiles} />
         <Button
           variant="outline"
           aria-label="Attach image or PDF"
@@ -183,6 +149,56 @@ function ChatPane({ id }: { id: string }) {
         <Button aria-label="Send" onClick={send} disabled={!isController || (!msg.trim() && files.length === 0)}><Send className="size-4" /></Button>
       </div>
     </div>
+  );
+}
+
+// Files picked for one message, checked against the limits the server enforces.
+function useFiles() {
+  const [files, setFiles] = useState<File[]>([]);
+  const addFiles = (picked: FileList | null) => {
+    const next = [...files, ...Array.from(picked ?? [])];
+    if (next.some((f) => !ATTACHMENT_TYPES.includes(f.type))) return toast.error("Only images (PNG, JPEG, GIF, WebP) and PDFs can be attached.");
+    if (next.length > ATTACHMENT_MAX_FILES) return toast.error(`At most ${ATTACHMENT_MAX_FILES} files per message.`);
+    if (next.reduce((n, f) => n + f.size, 0) > ATTACHMENT_MAX_BYTES) return toast.error("Attachments are limited to 5 MB per message.");
+    setFiles(next);
+  };
+  return { files, setFiles, addFiles };
+}
+
+function FileInput({ inputRef, onPick }: { inputRef: RefObject<HTMLInputElement | null>; onPick: (f: FileList | null) => void }) {
+  return (
+    <input
+      ref={inputRef}
+      type="file"
+      multiple
+      accept={ATTACHMENT_TYPES.join(",")}
+      className="hidden"
+      onChange={(e) => {
+        onPick(e.target.files);
+        e.target.value = ""; // allow re-picking the same file
+      }}
+    />
+  );
+}
+
+function FileChips({ files, setFiles, className }: { files: File[]; setFiles: (f: File[]) => void; className?: string }) {
+  if (files.length === 0) return null;
+  return (
+    <ul className={cn("flex flex-wrap gap-1.5", className)} aria-label="Attached files">
+      {files.map((f, i) => (
+        <li key={i} className="inline-flex items-center gap-1 rounded-md border bg-muted/50 px-2 py-0.5 text-xs">
+          <span className="max-w-40 truncate">{f.name}</span>
+          <button
+            type="button"
+            aria-label={`Remove ${f.name}`}
+            onClick={() => setFiles(files.filter((_, j) => j !== i))}
+            className="rounded text-muted-foreground hover:text-foreground"
+          >
+            <X className="size-3" />
+          </button>
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -211,6 +227,8 @@ function NewChatPane({
   const [model, setModel] = useState("");
   const [skills, setSkills] = useState<string[]>([]);
   const [knowledge, setKnowledge] = useState<string[]>([]);
+  const { files, setFiles, addFiles } = useFiles();
+  const fileInput = useRef<HTMLInputElement>(null);
 
   const agents = useAgents().data ?? [];
   const modelGroups = useModels().data ?? [];
@@ -222,12 +240,18 @@ function NewChatPane({
 
   const attachCount = skills.length + knowledge.length + (model ? 1 : 0);
 
-  const go = () => {
+  const go = async () => {
     const m = msg.trim();
     if (!m) return;
+    let attachments: Attachment[] | undefined;
+    try {
+      if (files.length) attachments = await Promise.all(files.map(toAttachment));
+    } catch {
+      return toast.error("Could not read the attached file.");
+    }
     // A chosen preset agent wins; otherwise the ephemeral chat agent carries the attachments.
-    if (agentId) onStart({ task: m, agent_id: agentId });
-    else onStart({ task: m, model: model || undefined, skills, knowledge });
+    if (agentId) onStart({ task: m, agent_id: agentId, attachments });
+    else onStart({ task: m, model: model || undefined, skills, knowledge, attachments });
   };
 
   return (
@@ -242,8 +266,19 @@ function NewChatPane({
           placeholder="What should the agent do?"
           className="h-11"
         />
-        <Button onClick={go} disabled={pending || !msg.trim()}><Send className="size-4" /></Button>
+        <FileInput inputRef={fileInput} onPick={addFiles} />
+        <Button
+          variant="outline"
+          className="h-11"
+          aria-label="Attach image or PDF"
+          title="Attach image or PDF"
+          onClick={() => fileInput.current?.click()}
+        >
+          <Paperclip className="size-4" />
+        </Button>
+        <Button aria-label="Send" onClick={go} disabled={pending || !msg.trim()}><Send className="size-4" /></Button>
       </div>
+      <FileChips files={files} setFiles={setFiles} className="w-full" />
 
       <div className="w-full">
         <button

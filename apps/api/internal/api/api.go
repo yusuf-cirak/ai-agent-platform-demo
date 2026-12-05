@@ -16,6 +16,7 @@ import (
 	"aapcp/internal/planner"
 	"aapcp/internal/provider"
 	"aapcp/internal/store"
+	"aapcp/internal/ws"
 
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/propagation"
@@ -40,7 +41,8 @@ type Store interface {
 	RemoveMember(ctx context.Context, workspaceID, userID string) error
 
 	CreateSession(ctx context.Context, workID, task, agentID string) (string, error)
-	CreateChildSession(ctx context.Context, parentID, task string, maxDepth, maxChildren int) (string, error)
+	CreateChildSession(ctx context.Context, parentID, task, key string, maxDepth, maxChildren int) (string, error)
+	ChildByDelegateKey(ctx context.Context, parentID, key string) (string, bool)
 	IssueWorkerToken(ctx context.Context, loopID, podID, sessionID string) (string, error)
 	SetSessionTrace(ctx context.Context, sessionID, traceID string) error
 	GetSessionMeta(ctx context.Context, id string) (workID, agentID, task, status string, err error)
@@ -175,12 +177,19 @@ type Pool interface {
 	Assign(a *pb.Assignment) bool
 }
 
+// Commands delivers a command to a session's worker, holding it until the worker connects.
+// nil = files cannot be attached to the first message of a session.
+type Commands interface {
+	SendWhenReady(sessionID string, cmd *pb.Command)
+}
+
 type API struct {
 	store     Store
 	launcher  Launcher
 	embedder  Embedder
 	scheduler Scheduler
 	pool      Pool
+	commands  Commands
 	planChat  planner.ChatFn        // planner LLM seam; nil -> built from LITELLM_URL per request
 	secretGet provider.SecretGetter // BYOK secret lookup seam; nil -> a.store.GetSecretValue
 }
@@ -201,6 +210,7 @@ func (a *API) WithLauncher(l Launcher) *API   { a.launcher = l; return a }
 func (a *API) WithEmbedder(e Embedder) *API   { a.embedder = e; return a }
 func (a *API) WithScheduler(s Scheduler) *API { a.scheduler = s; return a }
 func (a *API) WithPool(p Pool) *API           { a.pool = p; return a }
+func (a *API) WithCommands(c Commands) *API   { a.commands = c; return a }
 
 // WithPlanChat overrides the planner LLM seam (tests inject a fake).
 func (a *API) WithPlanChat(fn planner.ChatFn) *API { a.planChat = fn; return a }
@@ -329,6 +339,8 @@ func (a *API) createSession(w http.ResponseWriter, r *http.Request) {
 		Knowledge []string `json:"knowledge"` // chat attach: kb ids to bind
 		Rubric    string   `json:"rubric"`         // outcome mode: iterate until this rubric is met
 		MaxIter   int      `json:"max_iterations"` // outcome mode cap (default 3)
+		// images / PDFs sent with the first message: [{name, mime, data(base64)}]
+		Attachments json.RawMessage `json:"attachments"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.Task == "" {
 		http.Error(w, "task required", http.StatusBadRequest)
@@ -339,9 +351,25 @@ func (a *API) createSession(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "guardrail_blocked", "reason": reason})
 		return
 	}
+	// Files on the first message travel like a follow-up message's files: as an inject_message
+	// command (never through the Job spec / env). Validate them before anything is created.
+	firstFiles := ""
+	if len(body.Attachments) > 0 && string(body.Attachments) != "null" && string(body.Attachments) != "[]" {
+		if a.commands == nil {
+			http.Error(w, "attachments are not available on this server", http.StatusBadRequest)
+			return
+		}
+		p, _ := json.Marshal(map[string]any{"message": "", "attachments": body.Attachments})
+		if _, err := ws.CheckAttachments(string(p)); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		firstFiles = string(p)
+	}
 	// Agent-optional chat: no explicit agent but skills/knowledge/model attached -> create a
 	// hidden per-chat agent carrying them, so the worker's GetAgent path applies them unchanged.
-	if body.AgentID == "" && (len(body.Skills) > 0 || len(body.Knowledge) > 0 || body.Model != "") {
+	// (Files count too: an agentless session runs the keyless demo plan, which reads no files.)
+	if body.AgentID == "" && (len(body.Skills) > 0 || len(body.Knowledge) > 0 || body.Model != "" || firstFiles != "") {
 		if err := a.validateAgent(r.Context(), agentBody{Model: body.Model, Skills: body.Skills, Knowledge: body.Knowledge}); err != nil {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
@@ -401,10 +429,13 @@ func (a *API) createSession(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	id, err := a.launchSession(r.Context(), body.WorkID, body.Task, body.AgentID, body.Chat, settings, body.Rubric, body.MaxIter)
+	id, err := a.launchSession(r.Context(), body.WorkID, body.Task, body.AgentID, body.Chat, settings, body.Rubric, body.MaxIter, firstFiles != "")
 	if err != nil {
 		writeLaunchErr(w, err)
 		return
+	}
+	if firstFiles != "" { // the worker waits for this before its first turn (await_attachments)
+		a.commands.SendWhenReady(id, &pb.Command{Type: "inject_message", Payload: firstFiles})
 	}
 	writeJSON(w, http.StatusCreated, map[string]string{"session_id": id, "work_id": body.WorkID})
 }
@@ -412,10 +443,13 @@ func (a *API) createSession(w http.ResponseWriter, r *http.Request) {
 // launchSession creates a session + launches a worker for it (warm pool, else a fresh Job),
 // wiring the trace context + per-pod token. Shared by createSession and eval runs.
 func (a *API) launchSession(ctx context.Context, workID, task, agentID string, chat bool, settings store.Settings, outcome ...any) (string, error) {
-	rubric, maxIter := "", 0
-	if len(outcome) == 2 { // optional (rubric string, maxIter int) for outcome-mode sessions
+	rubric, maxIter, awaitFiles := "", 0, false
+	if len(outcome) >= 2 { // optional (rubric string, maxIter int) for outcome-mode sessions
 		rubric, _ = outcome[0].(string)
 		maxIter, _ = outcome[1].(int)
+	}
+	if len(outcome) == 3 { // optional: the first message has files, delivered after launch
+		awaitFiles, _ = outcome[2].(bool)
 	}
 	model := ""
 	if agentID != "" {
@@ -438,12 +472,12 @@ func (a *API) launchSession(ctx context.Context, workID, task, agentID string, c
 	if err != nil {
 		return "", err
 	}
-	return id, a.startWorker(ctx, id, workID, task, agentID, chat, settings, rubric, maxIter, cred)
+	return id, a.startWorker(ctx, id, workID, task, agentID, chat, settings, rubric, maxIter, cred, awaitFiles)
 }
 
 // startWorker hands an already-created session to a worker (warm pool, else a fresh Job),
 // wiring the trace context + per-pod token. Shared by launchSession and Delegate.
-func (a *API) startWorker(ctx context.Context, id, workID, task, agentID string, chat bool, settings store.Settings, rubric string, maxIter int, cred provider.ModelCredential) error {
+func (a *API) startWorker(ctx context.Context, id, workID, task, agentID string, chat bool, settings store.Settings, rubric string, maxIter int, cred provider.ModelCredential, awaitFiles bool) error {
 	carrier := propagation.MapCarrier{}
 	otel.GetTextMapPropagator().Inject(ctx, carrier)
 	traceparent := carrier["traceparent"]
@@ -453,7 +487,7 @@ func (a *API) startWorker(ctx context.Context, id, workID, task, agentID string,
 	token, _ := a.store.IssueWorkerToken(ctx, workID, id, id)
 	asg := &pb.Assignment{SessionId: id, Task: task, AgentId: agentID,
 		Chat: chat, Gate: settings.GateAll, LoopPrompt: settings.EffectiveLoopPrompt(), Token: token, Traceparent: traceparent,
-		Rubric: rubric, MaxIter: int32(maxIter),
+		Rubric: rubric, MaxIter: int32(maxIter), AwaitAttachments: awaitFiles,
 		ModelCred: &pb.ModelCredential{Model: cred.Model, ApiKey: cred.APIKey, ApiBase: cred.APIBase}}
 	switch {
 	case a.pool != nil && a.pool.Assign(asg):
@@ -461,7 +495,7 @@ func (a *API) startWorker(ctx context.Context, id, workID, task, agentID string,
 		spec := k8s.LaunchSpec{
 			SessionID: id, WorkID: workID, Task: task, AgentID: agentID,
 			Chat: chat, Gate: settings.GateAll, LoopPrompt: settings.EffectiveLoopPrompt(), Token: token, Traceparent: traceparent,
-			Rubric: rubric, MaxIter: maxIter, SecretEnv: map[string]string{}}
+			Rubric: rubric, MaxIter: maxIter, AwaitAttachments: awaitFiles, SecretEnv: map[string]string{}}
 		credJSON, _ := json.Marshal(cred)
 		spec.SecretEnv["MODEL_CRED"] = string(credJSON)
 		if _, err := a.launcher.LaunchWorker(ctx, spec); err != nil {

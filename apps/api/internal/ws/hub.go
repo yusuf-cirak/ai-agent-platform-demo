@@ -125,7 +125,7 @@ func (h *Hub) handleClientMsg(sessionID string, connID int64, m clientMsg, canCo
 		if payload == "" {
 			payload = "{}"
 		}
-		audit, err := checkAttachments(payload)
+		audit, err := CheckAttachments(payload)
 		if err != nil {
 			send(map[string]any{"type": "control", "action": "intervene", "ok": false, "error": err.Error()})
 			return
@@ -314,7 +314,7 @@ func (h *Hub) Control(w http.ResponseWriter, r *http.Request) {
 		if payload == "" {
 			payload = "{}"
 		}
-		audit, err := checkAttachments(payload)
+		audit, err := CheckAttachments(payload)
 		if err != nil {
 			w.WriteHeader(http.StatusBadRequest)
 			writeJSON(map[string]any{"ok": false, "error": err.Error()})

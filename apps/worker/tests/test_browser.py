@@ -117,6 +117,75 @@ def test_every_page_request_goes_through_the_egress_guard(monkeypatch):
     assert kw == {"service_workers": "block", "accept_downloads": False}
 
 
+def _serve_http():
+    import threading
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+
+    class H(BaseHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+        def do_GET(self):
+            body = f"hi {self.path} via={self.headers.get('Connection')}".encode()
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+    srv = HTTPServer(("127.0.0.1", 0), H)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    return srv
+
+
+def _via_proxy(proxy, request: bytes) -> bytes:
+    import socket
+    with socket.create_connection(("127.0.0.1", proxy.server_address[1]), 5) as s:
+        s.sendall(request)
+        s.settimeout(5)
+        out, sent = b"", b""
+        while chunk := s.recv(65536):
+            out += chunk
+            if out.startswith(b"HTTP/1.1 200 Connection established\r\n\r\n") and b"GET" not in sent:
+                sent = b"GET /tunnel"
+                s.sendall(b"GET /tunnel HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n")
+        return out
+
+
+def test_egress_proxy_checks_every_connection(monkeypatch):
+    """The browser's proxy: internal targets get 403 (plain http AND CONNECT); allowed ones are
+    relayed, with the connection opened by guard.connect_checked."""
+    origin = _serve_http()
+    port = origin.server_address[1]
+    proxy = browser._EgressProxy()
+    try:
+        monkeypatch.delenv("HTTP_ALLOW_PRIVATE", raising=False)
+        plain = f"GET http://127.0.0.1:{port}/p?q=1 HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nProxy-Connection: keep-alive\r\n\r\n".encode()
+        tunnel = f"CONNECT 127.0.0.1:{port} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n\r\n".encode()
+        assert _via_proxy(proxy, plain).startswith(b"HTTP/1.1 403")
+        assert _via_proxy(proxy, tunnel).startswith(b"HTTP/1.1 403")
+        assert _via_proxy(proxy, b"GET file:///etc/passwd HTTP/1.1\r\n\r\n").startswith(b"HTTP/1.1 403")
+        monkeypatch.setenv("HTTP_ALLOW_PRIVATE", "1")  # operator opt-in -> relayed
+        out = _via_proxy(proxy, plain)
+        assert b"200" in out.split(b"\r\n")[0] and b"hi /p?q=1 via=close" in out
+        out = _via_proxy(proxy, tunnel)
+        assert out.startswith(b"HTTP/1.1 200 Connection established") and b"hi /tunnel" in out
+    finally:
+        proxy.stop()
+        origin.shutdown()
+        origin.server_close()
+
+
+def test_browser_is_launched_behind_the_egress_proxy(monkeypatch):
+    log, kw = [], {}
+    _install(monkeypatch, log, kw)
+    launch = {}
+    mod = sys.modules["playwright.sync_api"]
+    pw = mod.sync_playwright()
+    real = type(pw).chromium.launch
+    type(pw).chromium.launch = lambda **k: launch.update(k) or real(**k)
+    browser._tool_browser({"url": PUBLIC})
+    assert launch["proxy"]["server"].startswith("http://127.0.0.1:") and launch["proxy"]["bypass"] == "<-loopback>"
+
+
 def test_unknown_step_and_tool_class(monkeypatch):
     log, kw = [], {}
     _install(monkeypatch, log, kw)

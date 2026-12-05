@@ -30,7 +30,14 @@ func envInt(k string, def int) int {
 //     child's spend counts against the same budgets while it runs,
 //   - depth / fan-out: DELEGATE_MAX_DEPTH (default 2) and DELEGATE_MAX_CHILDREN per parent
 //     (default 8), enforced atomically in the insert.
-func (a *API) Delegate(ctx context.Context, parentID, task string) (string, error) {
+//
+// key is the parent's idempotency key for this call ("" = none). A parent that crashed and
+// resumed re-runs its unfinished delegate call with the same key: it gets the child that call
+// already started — no second child, no second launch, and no new budget/limit check.
+func (a *API) Delegate(ctx context.Context, parentID, task, key string) (string, error) {
+	if id, ok := a.store.ChildByDelegateKey(ctx, parentID, key); ok {
+		return id, nil
+	}
 	workID, agentID, _, _, err := a.store.GetSessionMeta(ctx, parentID)
 	if err != nil {
 		return "", fmt.Errorf("parent session: %w", err)
@@ -67,12 +74,15 @@ func (a *API) Delegate(ctx context.Context, parentID, task string) (string, erro
 	if err := a.admitWorker(ctx, orgID); err != nil {
 		return "", err
 	}
-	id, err := a.store.CreateChildSession(ctx, parentID, task,
+	id, err := a.store.CreateChildSession(ctx, parentID, task, key,
 		envInt("DELEGATE_MAX_DEPTH", 2), envInt("DELEGATE_MAX_CHILDREN", 8))
 	if err != nil {
+		if existing, ok := a.store.ChildByDelegateKey(ctx, parentID, key); ok {
+			return existing, nil // lost a race with the same call: its child is ours
+		}
 		return "", err
 	}
-	if err := a.startWorker(ctx, id, workID, task, agentID, false, settings, "", 0, cred); err != nil {
+	if err := a.startWorker(ctx, id, workID, task, agentID, false, settings, "", 0, cred, false); err != nil {
 		_ = a.store.SetStatus(ctx, id, "failed") // don't leave a pending child holding a worker slot
 		return "", err
 	}

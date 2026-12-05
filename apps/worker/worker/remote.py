@@ -25,7 +25,8 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
-_opener = urllib.request.build_opener(_NoRedirect())
+# connects to the IP the egress guard checked (no DNS-rebinding window)
+_opener = guard.pinned_opener(_NoRedirect(), allow_env="CONNECTOR_ALLOW_PRIVATE")
 
 
 def _parse(body: str, ctype: str) -> dict:

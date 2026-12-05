@@ -37,12 +37,12 @@ func (f *fakeDelStore) SessionResult(_ context.Context, _ string) (string, error
 }
 
 type fakeDelegator struct {
-	parent, task string
-	err          error
+	parent, task, key string
+	err               error
 }
 
-func (f *fakeDelegator) Delegate(_ context.Context, parent, task string) (string, error) {
-	f.parent, f.task = parent, task
+func (f *fakeDelegator) Delegate(_ context.Context, parent, task, key string) (string, error) {
+	f.parent, f.task, f.key = parent, task, key
 	return "child-1", f.err
 }
 
@@ -66,12 +66,12 @@ func TestDelegate(t *testing.T) {
 	}
 
 	// valid token: parent comes from the token; blocks until the child is terminal
-	resp, err := s.Delegate(withToken("tok-parent"), &pb.DelegateRequest{Task: " research X "})
+	resp, err := s.Delegate(withToken("tok-parent"), &pb.DelegateRequest{Task: " research X ", IdempotencyKey: "parent-1:7"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if d.parent != "parent-1" || d.task != "research X" {
-		t.Fatalf("delegator got parent=%q task=%q", d.parent, d.task)
+	if d.parent != "parent-1" || d.task != "research X" || d.key != "parent-1:7" {
+		t.Fatalf("delegator got parent=%q task=%q key=%q", d.parent, d.task, d.key)
 	}
 	if resp.SessionId != "child-1" || resp.Status != "completed" || resp.Result != "child answer" {
 		t.Fatalf("unexpected response %+v", resp)

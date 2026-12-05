@@ -2,6 +2,8 @@ package api
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
 	"net/http"
 
 	"aapcp/internal/auth"
@@ -23,6 +25,20 @@ func (a *API) launchResume(ctx context.Context, id string) (string, error) {
 	if orgID == "" {
 		orgID = store.DefaultOrgID
 	}
+	// Same credential a first launch carries (startWorker): without it a resumed BYOK session
+	// would run on the platform key — or not at all. Fails closed like launchSession.
+	model := ""
+	if agentID != "" {
+		ag, err := a.store.GetAgent(ctx, agentID)
+		if err != nil || ag == nil {
+			return "", fmt.Errorf("resolve agent %s for model credential: %w", agentID, err)
+		}
+		model = ag.Model
+	}
+	cred, err := a.resolveModelCred(ctx, model, orgID)
+	if err != nil {
+		return "", err
+	}
 	if err := a.admitWorker(ctx, orgID); err != nil {
 		return "", err // a resumed session still occupies a worker slot
 	}
@@ -34,9 +50,11 @@ func (a *API) launchResume(ctx context.Context, id string) (string, error) {
 	if a.launcher == nil {
 		return "", nil // host-only dev: nothing to launch
 	}
+	credJSON, _ := json.Marshal(cred)
 	return a.launcher.LaunchWorker(ctx, k8s.LaunchSpec{
-		SessionID: id, WorkID: workID, Task: task, AgentID: agentID,
-		LoopPrompt: settings.EffectiveLoopPrompt(), Token: token, Traceparent: carrier["traceparent"]})
+		SessionID: id, WorkID: workID, Task: task, AgentID: agentID, Gate: settings.GateAll,
+		LoopPrompt: settings.EffectiveLoopPrompt(), Token: token, Traceparent: carrier["traceparent"],
+		SecretEnv: map[string]string{"MODEL_CRED": string(credJSON)}})
 }
 
 // resumeSession: POST /sessions/{id}/resume — resume a suspended session (if not over budget).

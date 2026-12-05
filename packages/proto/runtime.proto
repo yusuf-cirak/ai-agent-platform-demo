@@ -33,7 +33,10 @@ message WebSearchResponse { repeated WebHit hits = 1; }
 
 // Delegate: the parent is derived from the caller's worker token (never from the request),
 // so the child always lands in the parent's org/workspace with the parent's agent.
-message DelegateRequest { string task = 1; }
+message DelegateRequest {
+  string task            = 1;
+  string idempotency_key = 2;  // same key from the same parent -> the child it already started (crash + resume re-run)
+}
 message DelegateResponse {
   string session_id = 1;  // the child session
   string status     = 2;  // completed | failed | cancelled | suspended
@@ -53,6 +56,7 @@ message Assignment {
   string rubric      = 9;  // outcome mode: grade the answer against this rubric + iterate
   int32  max_iter    = 10; // outcome mode: max iterate-until-satisfied rounds
   ModelCredential model_cred = 11; // BYOK: model + workspace provider key, applied to every LLM call
+  bool   await_attachments = 12; // the first message has files: wait for them (an inject_message) before the first turn
 }
 
 // ModelCredential travels CP -> worker as one unit: the model and (for BYOK free

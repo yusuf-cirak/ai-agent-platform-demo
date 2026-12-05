@@ -3,6 +3,7 @@ package api
 import (
 	"encoding/json"
 	"net/http"
+	"strings"
 
 	"aapcp/internal/auth"
 )
@@ -24,6 +25,12 @@ func (a *API) createSecret(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := json.NewDecoder(r.Body).Decode(&b); err != nil || b.Name == "" || b.Value == "" {
 		http.Error(w, "name and value required", http.StatusBadRequest)
+		return
+	}
+	// "byok:" is the AI-provider key namespace (Providers API, admin-only, org-scoped): a vault
+	// write must never create or shadow one.
+	if strings.HasPrefix(strings.ToLower(strings.TrimSpace(b.Name)), "byok:") {
+		http.Error(w, `secret names starting with "byok:" are reserved for AI provider keys (manage them under Providers)`, http.StatusBadRequest)
 		return
 	}
 	id, err := a.store.CreateSecret(r.Context(), auth.Scope(r.Context()), b.Name, b.Kind, b.Value)

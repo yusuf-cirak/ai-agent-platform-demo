@@ -26,13 +26,50 @@ import (
 
 var gradeScoreRe = regexp.MustCompile(`(?i)"?score"?\s*[:=]\s*(\d{1,3})`)
 
+// maxGradeInput caps each text a worker can push through the judge (runes).
+const maxGradeInput = 100_000
+
+func clip(s string, n int) string {
+	if r := []rune(s); len(r) > n {
+		return string(r[:n])
+	}
+	return s
+}
+
+// gradeAllowed counts one judge call against the session: GRADE_MAX_PER_SESSION (default 20;
+// an outcome loop needs max_iterations, usually 3).
+// shortcut: in-memory like searchAllowed — per replica, reset by a control-plane restart.
+func (s *Server) gradeAllowed(sessionID string) bool {
+	s.searchMu.Lock()
+	defer s.searchMu.Unlock()
+	if s.gradeUse == nil {
+		s.gradeUse = map[string]int{}
+	}
+	if s.gradeUse[sessionID] >= envInt("GRADE_MAX_PER_SESSION", 20) {
+		return false
+	}
+	s.gradeUse[sessionID]++
+	return true
+}
+
 // GradeOutcome scores a worker's answer against a rubric via an LLM judge (LiteLLM). Fails
 // OPEN — when no judge is reachable (keyless dev) it returns satisfied so the loop never hangs.
+// The judge is an LLM call the platform (or the tenant's ops key) pays for, and the worker
+// token is readable inside the pod: so the call is bound to the caller's own session (fail
+// closed without a session-bound token) and each session gets a bounded number of calls.
 func (s *Server) GradeOutcome(ctx context.Context, req *pb.GradeRequest) (*pb.GradeResponse, error) {
+	sid := s.tokenSession(ctx)
+	if sid == "" {
+		return nil, status.Error(codes.Unauthenticated, "grading requires a session-bound worker token")
+	}
 	url := os.Getenv("LITELLM_URL")
 	if url == "" || strings.TrimSpace(req.Rubric) == "" || strings.TrimSpace(req.Answer) == "" {
 		return &pb.GradeResponse{Satisfied: true, Score: 100, Feedback: ""}, nil
 	}
+	if !s.gradeAllowed(sid) { // counted before the judge call: a failed call may still be billed
+		return nil, status.Error(codes.ResourceExhausted, "grading limit reached for this session")
+	}
+	task, rubric, answer := clip(req.Task, maxGradeInput), clip(req.Rubric, maxGradeInput), clip(req.Answer, maxGradeInput)
 	// tenant ops model (replaces the hardcoded "claude"): resolve org from the worker token.
 	orgID := store.DefaultOrgID
 	if _, org, err := s.store.AgentForWorkerToken(ctx, workerToken(ctx)); err == nil && org != "" {
@@ -48,7 +85,7 @@ func (s *Server) GradeOutcome(ctx context.Context, req *pb.GradeRequest) (*pb.Gr
 			{"role": "system", "content": "You are a strict grader for an autonomous agent. Score the ANSWER 0-100 " +
 				"against the RUBRIC and TASK. It is SATISFIED only if it fully meets the rubric. Reply ONLY as JSON: " +
 				`{"score": <0-100>, "satisfied": <true|false>, "feedback": "<specific gaps to fix, empty if satisfied>"}.`},
-			{"role": "user", "content": "TASK:\n" + req.Task + "\n\nRUBRIC:\n" + req.Rubric + "\n\nANSWER:\n" + req.Answer},
+			{"role": "user", "content": "TASK:\n" + task + "\n\nRUBRIC:\n" + rubric + "\n\nANSWER:\n" + answer},
 		},
 	}
 	if opsCred.APIKey != "" {
@@ -187,23 +224,25 @@ type Pool interface {
 }
 
 // Delegator starts a subagent (child session) for a parent session. nil = delegation off.
+// idempotencyKey ("" = none): the same key from the same parent returns the child it already started.
 type Delegator interface {
-	Delegate(ctx context.Context, parentSessionID, task string) (childSessionID string, err error)
+	Delegate(ctx context.Context, parentSessionID, task, idempotencyKey string) (childSessionID string, err error)
 }
 
 type Server struct {
 	pb.UnimplementedRuntimeServer
 	delegator Delegator
-	store    Store
-	router   *CommandRouter
-	sink     EventSink
-	reaper   Reaper
-	embedder Embedder
-	advancer Advancer
-	pool     Pool
+	store     Store
+	router    *CommandRouter
+	sink      EventSink
+	reaper    Reaper
+	embedder  Embedder
+	advancer  Advancer
+	pool      Pool
 
 	searchMu  sync.Mutex
 	searchUse map[string]*searchUsage // per-session Search budget (websearch.go)
+	gradeUse  map[string]int          // per-session GradeOutcome calls (guarded by searchMu)
 }
 
 // SetDelegator wires subagent launching (optional).
@@ -213,6 +252,9 @@ func (s *Server) SetDelegator(d Delegator) { s.delegator = d }
 // the session the caller's worker token is bound to (fail closed without one) — a worker can
 // only ever spawn children of itself. If the parent goes away or the wait times out, the
 // child is cancelled so it can't keep spending unattended.
+// Idempotent on req.IdempotencyKey: a parent that crashed and resumed repeats its unfinished
+// call with the same key and waits on the SAME child (by then usually ended by the cancel
+// above — the parent sees that status and decides what to do), never on a second one.
 func (s *Server) Delegate(ctx context.Context, req *pb.DelegateRequest) (*pb.DelegateResponse, error) {
 	if s.delegator == nil {
 		return nil, status.Error(codes.FailedPrecondition, "delegation not enabled")
@@ -225,7 +267,7 @@ func (s *Server) Delegate(ctx context.Context, req *pb.DelegateRequest) (*pb.Del
 	if task == "" {
 		return nil, status.Error(codes.InvalidArgument, "task required")
 	}
-	child, err := s.delegator.Delegate(ctx, parent, task)
+	child, err := s.delegator.Delegate(ctx, parent, task, req.IdempotencyKey)
 	if err != nil {
 		return nil, status.Error(codes.FailedPrecondition, err.Error())
 	}
@@ -329,7 +371,7 @@ func (s *Server) GetAgent(ctx context.Context, req *pb.GetAgentRequest) (*pb.Age
 	}
 	for _, m := range a.Connectors {
 		headers, env, _ := s.store.ConnectorAuth(ctx, m.ID) // decrypt CP-side; travels the secure gRPC channel
-		for k, v := range headers {                   // resolve {{secret:name}} refs + audit each use
+		for k, v := range headers {                         // resolve {{secret:name}} refs + audit each use
 			headers[k] = s.store.ResolveSecretsAudited(ctx, scope, a.ID, sessionID, v)
 		}
 		for k, v := range env { // stdio env: same resolution + audit
@@ -670,6 +712,7 @@ func (s *Server) onTerminal(sessionID, status string) {
 	}
 	s.searchMu.Lock()
 	delete(s.searchUse, sessionID) // token is revoked: no more Search calls can arrive
+	delete(s.gradeUse, sessionID)
 	s.searchMu.Unlock()
 	if s.advancer != nil {
 		go s.advancer.OnSessionTerminal(context.Background(), sessionID, status)

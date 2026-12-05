@@ -15,6 +15,14 @@ import sys
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 
+def _text(content) -> str:
+    """Message content as plain text: the worker sends strings or a list of content parts
+    (prompt-cache markers on the system message, image/PDF attachments on user messages)."""
+    if isinstance(content, list):
+        return " ".join(p.get("text", "") for p in content if isinstance(p, dict))
+    return content or ""
+
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
@@ -35,8 +43,8 @@ class Handler(BaseHTTPRequestHandler):
 
         msgs = req.get("messages", [])
         tools = req.get("tools", [])
-        user = next((m["content"] for m in reversed(msgs) if m.get("role") == "user"), "")
-        system = next((m["content"] for m in msgs if m.get("role") == "system"), "")
+        user = next((_text(m["content"]) for m in reversed(msgs) if m.get("role") == "user"), "")
+        system = next((_text(m["content"]) for m in msgs if m.get("role") == "system"), "")
         tool_results = [m for m in msgs if m.get("role") == "tool"]
         if "project planner" in (system or "").lower():
             # Loop planner (no tools; expects {"tasks":[...]}). Parse the AGENTS/GOAL user
@@ -49,14 +57,11 @@ class Handler(BaseHTTPRequestHandler):
                     break
             goal = user.split("GOAL:", 1)[-1].strip() or "Complete the task"
             plan = {"tasks": [{"key": "t1", "title": goal[:120], "agent": agent, "depends_on": []}]}
-            msg = {"role": "assistant", "content": json.dumps(plan)}
-            self._json({"id": "x", "object": "chat.completion", "created": 0, "model": req.get("model"),
-                        "choices": [{"index": 0, "message": msg, "finish_reason": "stop"}],
-                        "usage": {"prompt_tokens": 20, "completion_tokens": 8, "total_tokens": 28}})
+            self._reply(req, {"role": "assistant", "content": json.dumps(plan)})
             return
         if tool_results or not tools:
             # answer using the latest tool result (if any)
-            ctx = tool_results[-1].get("content", "")[:200] if tool_results else ""
+            ctx = _text(tool_results[-1].get("content", ""))[:200] if tool_results else ""
             msg = {"role": "assistant", "content": (("Based on tool output: " + ctx) if ctx else f"Answer to: {user[:80]}")}
         else:
             names = [t["function"]["name"] for t in tools]
@@ -81,9 +86,33 @@ class Handler(BaseHTTPRequestHandler):
                         args[k] = "test" if spec.get("type") == "string" else 1
             msg = {"role": "assistant", "content": None, "tool_calls": [
                 {"id": "call_1", "type": "function", "function": {"name": fn_name, "arguments": json.dumps(args)}}]}
-        self._json({"id": "x", "object": "chat.completion", "created": 0, "model": req.get("model"),
-                    "choices": [{"index": 0, "message": msg, "finish_reason": "stop"}],
-                    "usage": {"prompt_tokens": 20, "completion_tokens": 8, "total_tokens": 28}})
+        self._reply(req, msg)
+
+    def _reply(self, req, msg):
+        """One assistant message, as a plain completion or (stream=true) as SSE chunks."""
+        base = {"id": "x", "created": 0, "model": req.get("model")}
+        usage = {"prompt_tokens": 20, "completion_tokens": 8, "total_tokens": 28}
+        if not req.get("stream"):
+            self._json({**base, "object": "chat.completion", "usage": usage,
+                        "choices": [{"index": 0, "message": msg, "finish_reason": "stop"}]})
+            return
+        delta = dict(msg)
+        if delta.get("tool_calls"):  # streamed tool calls carry their position
+            delta["tool_calls"] = [{**tc, "index": i} for i, tc in enumerate(delta["tool_calls"])]
+        finish = "tool_calls" if msg.get("tool_calls") else "stop"
+        chunks = [
+            {**base, "object": "chat.completion.chunk", "choices": [{"index": 0, "delta": delta, "finish_reason": None}]},
+            {**base, "object": "chat.completion.chunk", "choices": [{"index": 0, "delta": {}, "finish_reason": finish}]},
+            {**base, "object": "chat.completion.chunk", "choices": [], "usage": usage},
+        ]
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream")
+        self.send_header("Connection", "close")  # no Content-Length: the body ends with the connection
+        self.end_headers()
+        for c in chunks:
+            self.wfile.write(b"data: " + json.dumps(c).encode() + b"\n\n")
+        self.wfile.write(b"data: [DONE]\n\n")
+        self.close_connection = True
 
     def _json(self, body):
         data = json.dumps(body).encode()

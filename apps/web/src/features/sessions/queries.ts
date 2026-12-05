@@ -18,6 +18,8 @@ export interface CreateSessionBody {
   knowledge?: string[]; // chat attach: kb ids
   rubric?: string;
   max_iterations?: number;
+  /** images / PDFs sent with the first message (base64; validated server-side) */
+  attachments?: { name: string; mime: string; data: string }[];
 }
 
 // Session list == dashboard.sessions. Same queryKey+queryFn as the Dashboard, so the

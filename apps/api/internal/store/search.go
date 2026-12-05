@@ -23,7 +23,7 @@ func (s *Store) Search(ctx context.Context, workspaceID, q string) ([]SearchHit,
 	}
 	rows, err := s.pool.Query(ctx, `
 		(SELECT 'agent' AS type, id::text AS id, name AS label, coalesce(model,'') AS sublabel
-		   FROM agents           WHERE workspace_id=$1 AND name ILIKE '%'||$2||'%' LIMIT 8)
+		   FROM agents           WHERE workspace_id=$1 AND kind='user' AND name ILIKE '%'||$2||'%' LIMIT 8)
 		UNION ALL
 		(SELECT 'loop', id::text, goal, status
 		   FROM loops            WHERE workspace_id=$1 AND goal ILIKE '%'||$2||'%' LIMIT 8)

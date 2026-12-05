@@ -40,6 +40,8 @@ def _await_assignment() -> None:
         os.environ["GATE"] = "1"
     if a.loop_prompt:
         os.environ["LOOP_PROMPT"] = a.loop_prompt
+    if a.await_attachments:
+        os.environ["AWAIT_ATTACHMENTS"] = "1"
     if a.token:  # per-pod auth token for all subsequent session calls
         os.environ["WORKER_TOKEN"] = a.token
     if a.traceparent:  # join the control-plane trace
@@ -53,9 +55,15 @@ def _await_assignment() -> None:
 
 
 def main() -> int:
+    pool_resume = 0  # >0: a warm-pool worker restarted mid-session (the attempt number)
     if os.environ.get("WAIT_FOR_ASSIGNMENT", "").lower() in ("1", "true", "yes"):
-        exectools.reset_scratch()
-        _await_assignment()  # blocks until the pool hands us a session
+        pool_resume = exectools.restore_assignment()
+        # fresh local event log either way (a new pod has one too); the workspace is wiped
+        # between sessions but kept for the same session
+        exectools.reset_scratch(keep_workspace=pool_resume > 0)
+        if not pool_resume:
+            _await_assignment()  # blocks until the pool hands us a session
+            exectools.save_assignment()
     session_id = os.environ.get("SESSION_ID", "local-session")
     work_id = os.environ.get("WORK_ID", "local-work")
     store = LocalStore(os.environ.get("LOCAL_DB", f"/tmp/{session_id}.db"))
@@ -201,6 +209,15 @@ def main() -> int:
                 rs = rebuild_agentic(hist, system_prompt, os.environ.get("TASK", ""))
                 if rs.terminal:
                     print("session already complete; nothing to resume", file=sys.stderr)
+                    exectools.clear_assignment()
+                    session.close()
+                    store.close()
+                    return 0
+                if pool_resume > exectools.MAX_POOL_RESUMES:  # crash loop: end the session instead of retrying forever
+                    from .events import Emitter, EventType
+                    Emitter(session_id, work_id, sink, seq_start=rs.last_seq).emit(
+                        EventType.TASK_FAILED, {"error": "worker crashed repeatedly; giving up", "step": "resume"})
+                    exectools.clear_assignment()
                     session.close()
                     store.close()
                     return 0
@@ -208,6 +225,23 @@ def main() -> int:
                 print(f"resuming from seq {rs.last_seq}", file=sys.stderr)
         except Exception as exc:  # noqa: BLE001
             print(f"history fetch failed: {exc}", file=sys.stderr)
+            if pool_resume:
+                # Never re-run a taken-back session blind (it would redo finished work). A revoked
+                # token means the session already ended or was suspended -> drop it; anything else
+                # (control plane unreachable) -> exit non-zero and retry on the next restart.
+                import grpc
+                ended = getattr(exc, "code", lambda: None)() == grpc.StatusCode.UNAUTHENTICATED
+                if ended or pool_resume > exectools.MAX_POOL_RESUMES:
+                    exectools.clear_assignment()
+                session.close()
+                store.close()
+                return 0 if ended else 1
+    elif pool_resume:  # mock-plan sessions keep no resumable state: back to the pool
+        exectools.clear_assignment()
+        if session:
+            session.close()
+        store.close()
+        return 0
 
     from .context import context_budget
     task_str = os.environ.get("TASK", "demo task")
@@ -232,6 +266,7 @@ def main() -> int:
             client=client,
             chat=os.environ.get("CHAT", "").lower() in ("1", "true", "yes"),
             idle_timeout=float(os.environ.get("IDLE_TIMEOUT", "60") or "60"),
+            first_attachments=os.environ.get("AWAIT_ATTACHMENTS") == "1",
             max_turns=None if os.environ.get("CHAT", "").lower() in ("1", "true", "yes")
             else int(os.environ.get("MAX_TURNS") or 50),
             stuck_repeat=int(os.environ.get("STUCK_REPEAT") or 4),
@@ -248,6 +283,7 @@ def main() -> int:
         if session:
             session.close()
         store.close()
+    exectools.clear_assignment()  # the session ended in an event (not a crash): the next start takes a new one
     # Graceful terminals (completed/failed/cancelled) all emitted a terminal event ->
     # return 0 so the k8s Job's backoffLimit only retries on a TRUE crash (non-zero exit).
     _ = status

@@ -372,3 +372,7 @@ ALTER TABLE agents ADD COLUMN IF NOT EXISTS reasoning_effort TEXT NOT NULL DEFAU
 ALTER TABLE sessions ADD COLUMN IF NOT EXISTS parent_session_id UUID REFERENCES sessions(id);
 ALTER TABLE sessions ADD COLUMN IF NOT EXISTS depth INT NOT NULL DEFAULT 0;
 CREATE INDEX IF NOT EXISTS sessions_parent_idx ON sessions (parent_session_id) WHERE parent_session_id IS NOT NULL;
+-- Delegate idempotency: a parent that re-runs the same delegate call (crash + resume) must get
+-- the child it already started, never a second one.
+ALTER TABLE sessions ADD COLUMN IF NOT EXISTS delegate_key TEXT NOT NULL DEFAULT '';
+CREATE UNIQUE INDEX IF NOT EXISTS sessions_delegate_key_uq ON sessions (parent_session_id, delegate_key) WHERE delegate_key <> '';

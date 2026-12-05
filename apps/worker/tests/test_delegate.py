@@ -21,18 +21,28 @@ def _emitter():
 
 
 def test_delegate_returns_child_result():
-    tools.set_delegate(lambda task: {"session_id": "c1", "status": "completed", "result": f"did {task}"})
+    keys = []
+
+    def child(task, key):
+        keys.append(key)
+        return {"session_id": "c1", "status": "completed", "result": f"did {task}"}
+    tools.set_delegate(child)
     try:
         out = tools.dispatch(_emitter(), NullChannel(), "delegate", {"task": "X"})
+        # a crash-resume re-run of the same request carries the same key -> the control plane
+        # re-attaches to the first child instead of starting a second one
+        tools.dispatch(_emitter(), NullChannel(), "delegate", {"task": "X"}, request_id=41)
+        tools.dispatch(_emitter(), NullChannel(), "delegate", {"task": "X"}, request_id=41)
     finally:
         tools.set_delegate(None)
     assert out["result"] == "did X" and "_idempotency_key" not in out
+    assert keys[0].startswith("s:") and keys[1] == keys[2] == "s:41" and keys[0] != keys[1]
 
 
 def test_delegate_refusal_and_unwired_are_errors():
     assert "error" in tools._tool_delegate({"task": "x"})  # not wired
 
-    def refuse(task):
+    def refuse(task, key):
         raise RuntimeError("delegation refused: depth or child limit reached")
     tools.set_delegate(refuse)
     try:

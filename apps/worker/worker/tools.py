@@ -96,7 +96,7 @@ def _tool_web_fetch(args: dict[str, Any]) -> Any:
         return {"error": "blocked: target resolves to an internal/private address (set HTTP_ALLOW_PRIVATE=1 to permit)"}
     req = urllib.request.Request(url, headers={"User-Agent": "aap-agent/1.0", "Accept": "text/html,text/plain,*/*"})
     try:
-        with urllib.request.build_opener(_GuardedRedirect()).open(req, timeout=20) as resp:  # noqa: S310
+        with guard.pinned_opener(_GuardedRedirect()).open(req, timeout=20) as resp:  # noqa: S310
             ctype = resp.headers.get("Content-Type", "")
             raw = resp.read(2_000_000).decode(resp.headers.get_content_charset() or "utf-8", "replace")
             final = resp.geturl()
@@ -212,10 +212,10 @@ def _tool_update_task(args: dict[str, Any]) -> Any:
 
 # delegate hands a self-contained sub-task to a child agent with its own fresh context.
 # Wired to the gRPC session by __main__; all limits are enforced control-plane-side.
-_delegate: Callable[[str], dict] | None = None
+_delegate: Callable[[str, str], dict] | None = None
 
 
-def set_delegate(fn: Callable[[str], dict] | None) -> None:
+def set_delegate(fn: Callable[[str, str], dict] | None) -> None:
     global _delegate
     _delegate = fn
 
@@ -224,7 +224,8 @@ def _tool_delegate(args: dict[str, Any]) -> Any:
     if _delegate is None:
         return {"error": "delegation not available in this session"}
     try:
-        return _delegate(str(args.get("task", "")))
+        # the call's idempotency key: a re-run after a crash re-attaches to the SAME child
+        return _delegate(str(args.get("task", "")), str(args.get("_idempotency_key", "")))
     except Exception as e:  # noqa: BLE001 — refused (depth/budget/caps) or child failed to start
         return {"error": f"delegate failed: {getattr(e, 'details', lambda: str(e))()}"}
 
@@ -270,7 +271,7 @@ def _tool_http_request(args: dict) -> dict:
     req = urllib.request.Request(url, data=data, method=method)
     for k, v in (args.get("headers") or {}).items():
         req.add_header(str(k), str(v))
-    opener = urllib.request.build_opener(_NoRedirect())
+    opener = guard.pinned_opener(_NoRedirect())  # connects to the IP the guard checked
     try:
         with opener.open(req, timeout=20) as resp:  # noqa: S310 (egress guarded above + redirects blocked)
             return {"status": resp.status, "body": resp.read(65536).decode("utf-8", "replace")}
@@ -502,6 +503,14 @@ def _next_id() -> int:
         return next(_ids)
 
 
+def seed_ids(last: int) -> None:
+    """Resume: continue request ids after the ones already in the event log. A new process
+    would restart at 1 and reuse ids — and with them idempotency keys (session:request_id)."""
+    global _ids
+    with _ids_lock:
+        _ids = itertools.count(last + 1)
+
+
 def _effective_perm(perm, gate: bool) -> "permission.PermissionConfig":
     if perm is not None:
         return perm
@@ -555,7 +564,7 @@ def dispatch(
     perm: "permission.PermissionConfig | None" = None,
     poll_interval: float = 0.05,
     session_allow: set[str] | None = None,
-    idem_key: str | None = None,
+    request_id: int | None = None,
 ) -> Any:
     # session_allow is the per-session "approve & don't ask again" set, owned by the
     # caller (run/_run_agentic). Per-session by construction -> no cross-session leak.
@@ -563,7 +572,10 @@ def dispatch(
         session_allow = set()
     perm = _effective_perm(perm, gate)
 
-    request_id = _next_id()
+    # Resume passes the ORIGINAL request id of a call that never finished: the re-run closes
+    # that request in the event log and carries the same idempotency key.
+    if request_id is None:
+        request_id = _next_id()
 
     # Validate the model's args against the tool schema first. On malformed args, don't
     # execute or prompt the human — return a structured error so the model self-repairs.
@@ -601,7 +613,7 @@ def dispatch(
 
     # Deterministic idempotency key: a re-run after a crash carries the same key so
     # side-effecting tools / MCP servers can dedupe (at-least-once delivery).
-    call_args = {**args, "_idempotency_key": idem_key or f"{emitter.session_id}:{request_id}"}
+    call_args = {**args, "_idempotency_key": f"{emitter.session_id}:{request_id}"}
     with otel.span(f"tool.{tool}", **{"tool.name": tool, "tool.request_id": request_id, "tool.gated": gate}):
         result = fn(call_args)
     emitter.emit(EventType.TOOL_EXECUTED, {"request_id": request_id, "tool": tool, "result": result})

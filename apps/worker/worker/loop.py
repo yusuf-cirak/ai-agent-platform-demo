@@ -80,6 +80,7 @@ def run(
     stuck_repeat: int = 4,         # stop after this many identical consecutive tool-call turns (0 = off)
     token_budget: int = 0,         # stop once the session has used this many tokens (0 = unlimited)
     tool_search_threshold: int = 30,  # more offered tools than this -> connector tools load via tool_search
+    first_attachments: bool = False,  # the first message has files: wait for them before turn 1
 ) -> str:
     """Execute one session. Returns final status: completed | cancelled | failed.
 
@@ -112,7 +113,7 @@ def run(
                 client=client, gate=gate, poll_interval=poll_interval, step_delay=step_delay,
                 chat=chat, idle_timeout=idle_timeout, max_turns=max_turns or (100 if chat else 50),
                 stuck_repeat=stuck_repeat, token_budget=token_budget,
-                tool_search_threshold=tool_search_threshold,
+                tool_search_threshold=tool_search_threshold, first_attachments=first_attachments,
                 context_tokens=context_tokens, session_allow=session_allow, perm=perm, resume=resume,
                 outcome_grade=outcome_grade, outcome_rubric=outcome_rubric, max_iterations=max_iterations)
         with otel.span("llm.make_plan"):
@@ -269,7 +270,7 @@ def _run_agentic(task, emitter, control, injected, *, system_prompt, model, tool
                  client, gate, poll_interval, step_delay, chat=False, idle_timeout=60.0,
                  max_turns=10, context_tokens=ctxmgr.DEFAULT_BUDGET, session_allow=None, perm=None, resume=None,
                  outcome_grade=None, outcome_rubric="", max_iterations=1,
-                 stuck_repeat=4, token_budget=0, tool_search_threshold=30) -> str:
+                 stuck_repeat=4, token_budget=0, tool_search_threshold=30, first_attachments=False) -> str:
     """Real OpenAI/LiteLLM tool-calling loop. Same events as the mock path, so the
     UI / event store / intervention are unchanged. Tools run through the gated
     dispatch, so approval + audit + search_kb/MCP all apply."""
@@ -277,12 +278,14 @@ def _run_agentic(task, emitter, control, injected, *, system_prompt, model, tool
         session_allow = set()
     if resume and resume.messages:
         messages = resume.messages
-        if resume.pending_tool:  # a tool was requested but never finished -> re-run (same idem key)
-            rid, ptool, pargs = resume.pending_tool
+        tools.seed_ids(resume.last_request_id)
+        # tools that were requested but never finished -> re-run each under its original request
+        # id (same idempotency key, and the request is closed in the log)
+        for rid, ptool, pargs in resume.pending_tools:
             try:
                 result = tools.dispatch(emitter, control, ptool, pargs, gate=gate, perm=perm,
                                         poll_interval=poll_interval, session_allow=session_allow,
-                                        idem_key=f"{emitter.session_id}:{rid}")
+                                        request_id=rid)
             except tools.ToolRejected as e:
                 result = {"rejected_by_human": True, "feedback": str(e)}
             cid = f"call_{rid}"
@@ -294,6 +297,13 @@ def _run_agentic(task, emitter, control, injected, *, system_prompt, model, tool
             {"role": "system", "content": system_prompt or "You are a helpful agent. Use tools when useful."},
             {"role": "user", "content": task},
         ]
+        if first_attachments:
+            # Files sent with the first message arrive as an inject_message right after we
+            # connect (too big for the Job spec). Logged as a user_message event, so a resume
+            # rebuilds the same two user messages.
+            files = _await_user(control, emitter, injected, 30.0, poll_interval)
+            if files is not None:
+                messages.append({"role": "user", "content": files})
     # always offer the human-interaction + task-outcome primitives
     offered = tool_names + [t for t in ("ask_user", "update_task", "todo_write") if t not in tool_names]
     # Many tools -> send only the core schemas + tool_search; connector tools load on demand.

@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"encoding/json"
+	"time"
 
 	"github.com/google/uuid"
 )
@@ -64,6 +65,24 @@ func (s *Store) CreateChatAgent(ctx context.Context, scope, model string) (strin
 		 VALUES ($1,(SELECT org_id FROM workspaces WHERE id=$2),$2,'Chat',$3,'chat')`,
 		id, scope, model)
 	return id, err
+}
+
+// DeleteStaleChatAgents removes hidden per-chat agents (kind='chat') nothing needs any more:
+// older than ttl, and without a session that is still live (pending / running / suspended —
+// a resume loads the agent) or that ended within ttl. Rows that reference an agent without
+// ON DELETE CASCADE (loop tasks, eval cases, triggers) also keep it. Bindings cascade; the
+// sessions, their events and any knowledge base the agent wrote stay.
+func (s *Store) DeleteStaleChatAgents(ctx context.Context, ttl time.Duration) (int64, error) {
+	ct, err := s.pool.Exec(ctx,
+		`DELETE FROM agents a
+		  WHERE a.kind = 'chat' AND a.created_at < now() - make_interval(secs => $1)
+		    AND NOT EXISTS (SELECT 1 FROM sessions s WHERE s.agent_id = a.id
+		                     AND (s.status NOT IN ('completed','failed','cancelled')
+		                          OR COALESCE(s.ended_at, now()) > now() - make_interval(secs => $1)))
+		    AND NOT EXISTS (SELECT 1 FROM loop_tasks t WHERE t.agent_id = a.id)
+		    AND NOT EXISTS (SELECT 1 FROM eval_cases c WHERE c.agent_id = a.id)
+		    AND NOT EXISTS (SELECT 1 FROM triggers  g WHERE g.agent_id = a.id)`, ttl.Seconds())
+	return ct.RowsAffected(), err
 }
 
 // nullUUID returns nil for "" so an empty group_id stores as SQL NULL (ungrouped).

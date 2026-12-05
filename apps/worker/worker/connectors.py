@@ -18,6 +18,8 @@ import urllib.parse
 import urllib.request
 from typing import Any, Callable
 
+from . import guard
+
 # Manifest lookup: an explicit dir (prod image sets CONNECTOR_MANIFESTS_DIR), a bundled copy next
 # to this package, then the repo's packages/connectors/manifests as a dev fallback. Single source
 # of truth is packages/connectors/manifests/*.json; the worker image COPYs them in.
@@ -167,7 +169,8 @@ def _default_http(req: dict) -> dict:
     if data is not None and "Content-Type" not in (req.get("headers") or {}):
         r.add_header("Content-Type", "application/json")
     try:
-        with urllib.request.urlopen(r, timeout=20) as resp:  # noqa: S310 (egress-guarded by caller)
+        # redirects refused + the socket goes to the IP the egress guard checked (no DNS rebinding)
+        with guard.pinned_opener(guard.NoRedirect()).open(r, timeout=20) as resp:  # noqa: S310
             return {"status": resp.status, "body": resp.read(65536).decode("utf-8", "replace")}
     except urllib.error.HTTPError as e:
         return {"status": e.code, "body": e.read(8192).decode("utf-8", "replace")}

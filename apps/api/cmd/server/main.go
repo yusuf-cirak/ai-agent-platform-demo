@@ -96,6 +96,50 @@ func env(k, def string) string {
 	return def
 }
 
+func envDuration(k string, def time.Duration) time.Duration {
+	if d, err := time.ParseDuration(os.Getenv(k)); err == nil && d > 0 {
+		return d
+	}
+	return def
+}
+
+// janitor periodically removes what ended sessions leave behind:
+//   - workspace PVCs of sessions that will not run again (terminal; or suspended / crashed and
+//     idle for WORKSPACE_PVC_TTL, default 7 days) — only claims the launcher created,
+//   - hidden per-chat agents no session needs any more (CHAT_AGENT_TTL, default 7 days).
+func janitor(ctx context.Context, st *store.Store, launcher *k8s.Launcher) {
+	pvcTTL := envDuration("WORKSPACE_PVC_TTL", 7*24*time.Hour)
+	chatTTL := envDuration("CHAT_AGENT_TTL", 7*24*time.Hour)
+	sweep := func() {
+		if launcher != nil {
+			gone, err := launcher.GCWorkspaces(ctx, pvcTTL, time.Now(), func(ctx context.Context, prefix string) (k8s.SessionState, error) {
+				found, status, last, err := st.WorkspaceSessionState(ctx, prefix)
+				return k8s.SessionState{Found: found, Status: status, LastActive: last}, err
+			})
+			if err != nil {
+				log.Printf("janitor: workspace gc: %v", err)
+			} else if len(gone) > 0 {
+				log.Printf("janitor: deleted %d unused workspace claim(s): %v", len(gone), gone)
+			}
+		}
+		if n, err := st.DeleteStaleChatAgents(ctx, chatTTL); err != nil {
+			log.Printf("janitor: chat agents: %v", err)
+		} else if n > 0 {
+			log.Printf("janitor: deleted %d stale chat agent(s)", n)
+		}
+	}
+	t := time.NewTicker(envDuration("JANITOR_INTERVAL", time.Hour))
+	defer t.Stop()
+	for {
+		sweep() // first sweep at startup
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+	}
+}
+
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -118,6 +162,7 @@ func main() {
 	// and the Reaper (runtime svc reaps the pod after data is persisted).
 	var reaper runtimesvc.Reaper
 	var apiLauncher api.Launcher
+	var k8sLauncher *k8s.Launcher // nil without LAUNCH_K8S
 	var sched *scheduler.Scheduler
 	if os.Getenv("LAUNCH_K8S") != "" {
 		launcher, err := k8s.NewLauncher(k8s.Config{
@@ -135,6 +180,7 @@ func main() {
 		}
 		reaper = launcher
 		apiLauncher = launcher
+		k8sLauncher = launcher
 		sched = scheduler.New(st, launcher)
 		sched.StartReadvance(ctx) // re-advance running loops so worker-cap-deferred tasks resume
 		log.Printf("k8s worker launch enabled (image=%s)", env("WORKER_IMAGE", "aap-worker:latest"))
@@ -182,7 +228,8 @@ func main() {
 
 	// HTTP server: REST + WebSocket viewer hub
 	httpAddr := env("HTTP_ADDR", ":8080")
-	apiSrv := api.New(st).WithEmbedder(embed.Default()).WithPool(warmPool)
+	apiSrv := api.New(st).WithEmbedder(embed.Default()).WithPool(warmPool).WithCommands(router)
+	go janitor(ctx, st, k8sLauncher)
 	if apiLauncher != nil {
 		apiSrv = apiSrv.WithLauncher(apiLauncher)
 	}

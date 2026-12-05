@@ -106,10 +106,11 @@ class GrpcSession:
         r = self._stub.UpsertKBFile(rpb.KBWriteRequest(agent_id=agent_id, path=path, content=content))
         return {"kb_id": r.kb_id, "chunks": r.chunks}
 
-    def delegate(self, task: str) -> dict:
+    def delegate(self, task: str, idempotency_key: str = "") -> dict:
         """Run a subagent (child session) and block for its result. The CP derives the parent
-        from this worker's token and enforces depth / tenant / budget / permissions."""
-        r = self._stub.Delegate(rpb.DelegateRequest(task=task))
+        from this worker's token and enforces depth / tenant / budget / permissions. A repeat
+        of the same idempotency key (crash + resume) re-attaches to the child it already made."""
+        r = self._stub.Delegate(rpb.DelegateRequest(task=task, idempotency_key=idempotency_key))
         return {"session_id": r.session_id, "status": r.status, "result": r.result}
 
     def get_permissions(self) -> dict:

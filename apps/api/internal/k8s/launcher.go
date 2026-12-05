@@ -7,7 +7,9 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
+	"time"
 
 	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
@@ -40,7 +42,7 @@ func runtimeClassPtr(name string) *string {
 }
 
 type Launcher struct {
-	cs  *kubernetes.Clientset
+	cs  kubernetes.Interface
 	cfg Config
 }
 
@@ -143,6 +145,86 @@ func (l *Launcher) ReapWorkspace(ctx context.Context, sessionID string) error {
 	return nil
 }
 
+// SessionState is what the workspace GC needs to know about the session behind a claim.
+type SessionState struct {
+	Found      bool      // false: this control plane's database has no such session
+	Status     string    // sessions.status
+	LastActive time.Time // last event (or creation / end) of the session
+}
+
+// workspaceExpired decides whether a session's workspace claim may be deleted.
+//   - terminal session: yes — it is never resumed (the reap at the terminal event missed it),
+//   - a Job that is running or will still retry (crash-resume): no,
+//   - otherwise (suspended and never resumed; "running" but the Job gave up or is gone; a claim
+//     whose session this database does not know): only once BOTH the claim and the session's
+//     last activity are older than ttl — inside the ttl it may still be resumed.
+func workspaceExpired(st SessionState, jobActive bool, created, now time.Time, ttl time.Duration) bool {
+	if st.Found {
+		switch st.Status {
+		case "completed", "failed", "cancelled":
+			return true
+		}
+	}
+	if jobActive || now.Sub(created) <= ttl {
+		return false
+	}
+	return !st.Found || now.Sub(st.LastActive) > ttl
+}
+
+// sessionLabelRe: the "session" label this launcher writes, jobName(sessionID).
+var sessionLabelRe = regexp.MustCompile(`^worker-([0-9a-f]{12})$`)
+
+// GCWorkspaces deletes workspace claims that no session will use again (see workspaceExpired)
+// and returns their names. Only claims this platform created are considered: label
+// app=agent-worker, a well-formed session label, and the claim name derived from it. lookup
+// resolves that label's 12-hex session-id prefix; a claim whose lookup fails is kept.
+func (l *Launcher) GCWorkspaces(ctx context.Context, ttl time.Duration, now time.Time,
+	lookup func(ctx context.Context, sessionPrefix string) (SessionState, error)) ([]string, error) {
+	pvcs, err := l.cs.CoreV1().PersistentVolumeClaims(l.cfg.Namespace).List(ctx, metav1.ListOptions{LabelSelector: "app=agent-worker"})
+	if err != nil {
+		return nil, fmt.Errorf("list workspace pvcs: %w", err)
+	}
+	var deleted []string
+	for _, p := range pvcs.Items {
+		m := sessionLabelRe.FindStringSubmatch(p.Labels["session"])
+		if m == nil || p.Name != p.Labels["session"]+"-ws" || p.DeletionTimestamp != nil {
+			continue
+		}
+		st, err := lookup(ctx, m[1])
+		if err != nil {
+			continue
+		}
+		if !workspaceExpired(st, l.jobActive(ctx, p.Labels["session"]), p.CreationTimestamp.Time, now, ttl) {
+			continue
+		}
+		uid := p.UID // delete exactly the claim we inspected, not a same-named successor
+		err = l.cs.CoreV1().PersistentVolumeClaims(l.cfg.Namespace).Delete(ctx, p.Name,
+			metav1.DeleteOptions{Preconditions: &metav1.Preconditions{UID: &uid}})
+		if err == nil {
+			deleted = append(deleted, p.Name)
+		}
+	}
+	return deleted, nil
+}
+
+// jobActive reports whether the session's Job may still run a pod. Unknown (API error) counts
+// as active, so the claim is kept.
+func (l *Launcher) jobActive(ctx context.Context, name string) bool {
+	job, err := l.cs.BatchV1().Jobs(l.cfg.Namespace).Get(ctx, name, metav1.GetOptions{})
+	if apierrors.IsNotFound(err) {
+		return false
+	}
+	if err != nil {
+		return true
+	}
+	for _, c := range job.Status.Conditions {
+		if (c.Type == batchv1.JobComplete || c.Type == batchv1.JobFailed) && c.Status == corev1.ConditionTrue {
+			return false
+		}
+	}
+	return true
+}
+
 // LaunchWorker creates the Job. backoffLimit 0 = no retries (one shot).
 // NO ttlSecondsAfterFinished: the pod is NOT auto-cleaned. It lingers in
 // Completed state until ReapWorker deletes it — and the control plane only
@@ -162,6 +244,7 @@ type LaunchSpec struct {
 	SecretEnv  map[string]string // extra sensitive env (already CP-resolved) -> the JIT Secret
 	Rubric     string // outcome mode: grade the answer against this rubric + iterate
 	MaxIter    int    // outcome mode: max iterate-until-satisfied rounds
+	AwaitAttachments bool // the first message has files: the worker waits for them before turn 1
 }
 
 func (l *Launcher) LaunchWorker(ctx context.Context, spec LaunchSpec) (string, error) {
@@ -199,6 +282,9 @@ func (l *Launcher) LaunchWorker(ctx context.Context, spec LaunchSpec) (string, e
 	}
 	if spec.LoopPrompt != "" {
 		env = append(env, corev1.EnvVar{Name: "LOOP_PROMPT", Value: spec.LoopPrompt})
+	}
+	if spec.AwaitAttachments {
+		env = append(env, corev1.EnvVar{Name: "AWAIT_ATTACHMENTS", Value: "1"})
 	}
 	// JIT k8s Secret: sensitive env (the per-pod auth token + any CP-resolved agent secrets)
 	// never sits as plaintext in the Job spec — it goes into a per-session Secret referenced by

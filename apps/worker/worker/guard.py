@@ -13,38 +13,112 @@ but closes the common leaks/injection vectors cheaply.
 
 from __future__ import annotations
 
+import http.client
 import ipaddress
 import os
 import re
 import socket
 import urllib.parse
+import urllib.request
+
+_CGNAT = ipaddress.ip_network("100.64.0.0/10")
 
 
-def egress_allowed(url: str, allow_env: str = "HTTP_ALLOW_PRIVATE") -> bool:
-    """SSRF guard: resolve the host and reject internal targets (loopback, link-local incl.
-    cloud metadata 169.254.169.254, RFC1918 private, CGNAT 100.64/10, multicast, reserved).
-    Set the `allow_env` env var to "1" to permit private ranges (e.g. an SRE agent polling an
-    internal endpoint, or an internal MCP server). Shared by http_request + the MCP client.
-    ponytail: small DNS-rebinding TOCTOU window remains; a per-org allowlist is the full fix."""
-    if os.environ.get(allow_env) == "1":
-        return True
-    host = (urllib.parse.urlparse(url).hostname or "").lower().rstrip(".")
+def _public_ips(host: str) -> list[str]:
+    """Resolve `host` and return its addresses — or [] when it does not resolve or ANY address
+    is internal (loopback, link-local incl. cloud metadata 169.254.169.254, RFC1918 private,
+    CGNAT 100.64/10, multicast, reserved)."""
+    host = (host or "").lower().rstrip(".")
     if not host:
-        return False
+        return []
     try:
-        infos = socket.getaddrinfo(host, None)
+        infos = socket.getaddrinfo(host, None, type=socket.SOCK_STREAM)
     except Exception:  # noqa: BLE001
-        return False
-    cgnat = ipaddress.ip_network("100.64.0.0/10")
+        return []
+    ips: list[str] = []
     for info in infos:
         try:
             ip = ipaddress.ip_address(info[4][0])
         except ValueError:
-            return False
+            return []
+        ip = getattr(ip, "ipv4_mapped", None) or ip  # ::ffff:10.0.0.1 is 10.0.0.1
         if (ip.is_loopback or ip.is_link_local or ip.is_private or ip.is_multicast
-                or ip.is_reserved or ip.is_unspecified or (ip.version == 4 and ip in cgnat)):
-            return False
-    return True
+                or ip.is_reserved or ip.is_unspecified or (ip.version == 4 and ip in _CGNAT)):
+            return []
+        if info[4][0] not in ips:
+            ips.append(info[4][0])
+    return ips
+
+
+def egress_allowed(url: str, allow_env: str = "HTTP_ALLOW_PRIVATE") -> bool:
+    """SSRF guard: resolve the host and reject internal targets (see _public_ips).
+    Set the `allow_env` env var to "1" to permit private ranges (e.g. an SRE agent polling an
+    internal endpoint, or an internal MCP server). Shared by http_request + the MCP client.
+    This is only the early, friendly check: a hostname can resolve differently a moment later
+    (DNS rebinding), so the request itself must go out through connect_checked / pinned_opener."""
+    if os.environ.get(allow_env) == "1":
+        return True
+    return bool(_public_ips(urllib.parse.urlparse(url).hostname or ""))
+
+
+def connect_checked(host: str, port: int, timeout: float | None = None,
+                    allow_env: str = "HTTP_ALLOW_PRIVATE") -> socket.socket:
+    """Open a TCP connection to `host` without a DNS-rebinding window: resolve ONCE, check every
+    address, then connect to a checked IP literal — the address that passed the guard is the
+    address we talk to. TLS (if any) is layered on by the caller with the hostname, so
+    certificate + hostname verification are unchanged."""
+    if os.environ.get(allow_env) == "1":
+        return socket.create_connection((host, port), timeout)
+    ips = _public_ips(host)
+    if not ips:
+        raise OSError(f"blocked: {host} resolves to an internal/private address (or does not resolve)")
+    err: OSError | None = None
+    for ip in ips:
+        try:
+            return socket.create_connection((ip, port), timeout)
+        except OSError as e:
+            err = e
+    raise err  # type: ignore[misc]
+
+
+class _PinnedHTTPConnection(http.client.HTTPConnection):
+    allow_env = "HTTP_ALLOW_PRIVATE"
+
+    def connect(self) -> None:
+        self.sock = connect_checked(self.host, self.port, self.timeout, self.allow_env)
+
+
+class _PinnedHTTPSConnection(http.client.HTTPSConnection):
+    allow_env = "HTTP_ALLOW_PRIVATE"
+
+    def connect(self) -> None:
+        sock = connect_checked(self.host, self.port, self.timeout, self.allow_env)
+        self.sock = self._context.wrap_socket(sock, server_hostname=self.host)  # SNI + cert check on the NAME
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    """Refuse every redirect: a 3xx Location could point at an internal host."""
+
+    def redirect_request(self, *a, **k):  # noqa: D102
+        return None
+
+
+def pinned_opener(*handlers, allow_env: str = "HTTP_ALLOW_PRIVATE") -> urllib.request.OpenerDirector:
+    """urllib opener whose connections (first hop and every redirect hop) go through
+    connect_checked. A request sent via a configured proxy is left to the proxy, which does
+    its own name resolution."""
+    http_conn = type("PinnedHTTP", (_PinnedHTTPConnection,), {"allow_env": allow_env})
+    https_conn = type("PinnedHTTPS", (_PinnedHTTPSConnection,), {"allow_env": allow_env})
+
+    class _HTTP(urllib.request.HTTPHandler):
+        def http_open(self, req):
+            return self.do_open(http.client.HTTPConnection if req.has_proxy() else http_conn, req)
+
+    class _HTTPS(urllib.request.HTTPSHandler):
+        def https_open(self, req):
+            return self.do_open(http.client.HTTPSConnection if req.has_proxy() else https_conn, req)
+
+    return urllib.request.build_opener(_HTTP(), _HTTPS(), *handlers)
 
 _EMAIL = re.compile(r"\b[\w.+-]+@[\w-]+\.[\w.-]+\b")
 _SSN = re.compile(r"\b\d{3}-\d{2}-\d{4}\b")

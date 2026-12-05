@@ -10,12 +10,12 @@ func TestCheckAttachments(t *testing.T) {
 	b64 := func(n int) string { return base64.StdEncoding.EncodeToString(make([]byte, n)) }
 
 	// no attachments -> untouched
-	if got, err := checkAttachments(`{"message":"hi"}`); err != nil || got != `{"message":"hi"}` {
+	if got, err := CheckAttachments(`{"message":"hi"}`); err != nil || got != `{"message":"hi"}` {
 		t.Fatalf("plain message changed: %q %v", got, err)
 	}
 	// valid: audit copy keeps metadata, drops the bytes
 	data := b64(1000)
-	audit, err := checkAttachments(`{"message":"see","attachments":[{"name":"a.png","mime":"image/png","data":"` + data + `"}]}`)
+	audit, err := CheckAttachments(`{"message":"see","attachments":[{"name":"a.png","mime":"image/png","data":"` + data + `"}]}`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -33,7 +33,7 @@ func TestCheckAttachments(t *testing.T) {
 			`{"name":"x.png","mime":"image/png","data":"` + b64(4) + `"}]}`,
 	}
 	for name, p := range bad {
-		if _, err := checkAttachments(p); err == nil {
+		if _, err := CheckAttachments(p); err == nil {
 			t.Errorf("%s: expected rejection", name)
 		}
 	}

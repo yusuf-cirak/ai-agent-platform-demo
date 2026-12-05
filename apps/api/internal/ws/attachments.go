@@ -18,9 +18,9 @@ var attachmentMimes = map[string]bool{
 	"image/png": true, "image/jpeg": true, "image/gif": true, "image/webp": true, "application/pdf": true,
 }
 
-// checkAttachments validates an inject_message payload's attachments and returns the payload
+// CheckAttachments validates an inject_message payload's attachments and returns the payload
 // to AUDIT: identical, minus the file bytes (the interventions table must not store uploads).
-func checkAttachments(payload string) (audit string, err error) {
+func CheckAttachments(payload string) (audit string, err error) {
 	var p map[string]json.RawMessage
 	if json.Unmarshal([]byte(payload), &p) != nil || p["attachments"] == nil {
 		return payload, nil // no attachments -> unchanged

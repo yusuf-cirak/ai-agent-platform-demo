@@ -182,10 +182,11 @@ func (x *WebSearchResponse) GetHits() []*WebHit {
 // Delegate: the parent is derived from the caller's worker token (never from the request),
 // so the child always lands in the parent's org/workspace with the parent's agent.
 type DelegateRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Task          string                 `protobuf:"bytes,1,opt,name=task,proto3" json:"task,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	Task           string                 `protobuf:"bytes,1,opt,name=task,proto3" json:"task,omitempty"`
+	IdempotencyKey string                 `protobuf:"bytes,2,opt,name=idempotency_key,json=idempotencyKey,proto3" json:"idempotency_key,omitempty"` // same key from the same parent -> the child it already started (crash + resume re-run)
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *DelegateRequest) Reset() {
@@ -221,6 +222,13 @@ func (*DelegateRequest) Descriptor() ([]byte, []int) {
 func (x *DelegateRequest) GetTask() string {
 	if x != nil {
 		return x.Task
+	}
+	return ""
+}
+
+func (x *DelegateRequest) GetIdempotencyKey() string {
+	if x != nil {
+		return x.IdempotencyKey
 	}
 	return ""
 }
@@ -330,20 +338,21 @@ func (x *RegisterRequest) GetWorkerId() string {
 }
 
 type Assignment struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	SessionId     string                 `protobuf:"bytes,1,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
-	Task          string                 `protobuf:"bytes,2,opt,name=task,proto3" json:"task,omitempty"`
-	AgentId       string                 `protobuf:"bytes,3,opt,name=agent_id,json=agentId,proto3" json:"agent_id,omitempty"`
-	Chat          bool                   `protobuf:"varint,4,opt,name=chat,proto3" json:"chat,omitempty"`
-	Gate          bool                   `protobuf:"varint,5,opt,name=gate,proto3" json:"gate,omitempty"`
-	LoopPrompt    string                 `protobuf:"bytes,6,opt,name=loop_prompt,json=loopPrompt,proto3" json:"loop_prompt,omitempty"`
-	Token         string                 `protobuf:"bytes,7,opt,name=token,proto3" json:"token,omitempty"`                           // per-pod auth token the worker sends on every request
-	Traceparent   string                 `protobuf:"bytes,8,opt,name=traceparent,proto3" json:"traceparent,omitempty"`               // W3C trace context so the worker joins the CP trace
-	Rubric        string                 `protobuf:"bytes,9,opt,name=rubric,proto3" json:"rubric,omitempty"`                         // outcome mode: grade the answer against this rubric + iterate
-	MaxIter       int32                  `protobuf:"varint,10,opt,name=max_iter,json=maxIter,proto3" json:"max_iter,omitempty"`      // outcome mode: max iterate-until-satisfied rounds
-	ModelCred     *ModelCredential       `protobuf:"bytes,11,opt,name=model_cred,json=modelCred,proto3" json:"model_cred,omitempty"` // BYOK: model + workspace provider key, applied to every LLM call
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state            protoimpl.MessageState `protogen:"open.v1"`
+	SessionId        string                 `protobuf:"bytes,1,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
+	Task             string                 `protobuf:"bytes,2,opt,name=task,proto3" json:"task,omitempty"`
+	AgentId          string                 `protobuf:"bytes,3,opt,name=agent_id,json=agentId,proto3" json:"agent_id,omitempty"`
+	Chat             bool                   `protobuf:"varint,4,opt,name=chat,proto3" json:"chat,omitempty"`
+	Gate             bool                   `protobuf:"varint,5,opt,name=gate,proto3" json:"gate,omitempty"`
+	LoopPrompt       string                 `protobuf:"bytes,6,opt,name=loop_prompt,json=loopPrompt,proto3" json:"loop_prompt,omitempty"`
+	Token            string                 `protobuf:"bytes,7,opt,name=token,proto3" json:"token,omitempty"`                                                 // per-pod auth token the worker sends on every request
+	Traceparent      string                 `protobuf:"bytes,8,opt,name=traceparent,proto3" json:"traceparent,omitempty"`                                     // W3C trace context so the worker joins the CP trace
+	Rubric           string                 `protobuf:"bytes,9,opt,name=rubric,proto3" json:"rubric,omitempty"`                                               // outcome mode: grade the answer against this rubric + iterate
+	MaxIter          int32                  `protobuf:"varint,10,opt,name=max_iter,json=maxIter,proto3" json:"max_iter,omitempty"`                            // outcome mode: max iterate-until-satisfied rounds
+	ModelCred        *ModelCredential       `protobuf:"bytes,11,opt,name=model_cred,json=modelCred,proto3" json:"model_cred,omitempty"`                       // BYOK: model + workspace provider key, applied to every LLM call
+	AwaitAttachments bool                   `protobuf:"varint,12,opt,name=await_attachments,json=awaitAttachments,proto3" json:"await_attachments,omitempty"` // the first message has files: wait for them (an inject_message) before the first turn
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *Assignment) Reset() {
@@ -451,6 +460,13 @@ func (x *Assignment) GetModelCred() *ModelCredential {
 		return x.ModelCred
 	}
 	return nil
+}
+
+func (x *Assignment) GetAwaitAttachments() bool {
+	if x != nil {
+		return x.AwaitAttachments
+	}
+	return false
 }
 
 // ModelCredential travels CP -> worker as one unit: the model and (for BYOK free
@@ -2135,16 +2151,17 @@ const file_runtime_proto_rawDesc = "" +
 	"\x03url\x18\x02 \x01(\tR\x03url\x12\x18\n" +
 	"\asnippet\x18\x03 \x01(\tR\asnippet\"8\n" +
 	"\x11WebSearchResponse\x12#\n" +
-	"\x04hits\x18\x01 \x03(\v2\x0f.runtime.WebHitR\x04hits\"%\n" +
+	"\x04hits\x18\x01 \x03(\v2\x0f.runtime.WebHitR\x04hits\"N\n" +
 	"\x0fDelegateRequest\x12\x12\n" +
-	"\x04task\x18\x01 \x01(\tR\x04task\"a\n" +
+	"\x04task\x18\x01 \x01(\tR\x04task\x12'\n" +
+	"\x0fidempotency_key\x18\x02 \x01(\tR\x0eidempotencyKey\"a\n" +
 	"\x10DelegateResponse\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x12\x16\n" +
 	"\x06status\x18\x02 \x01(\tR\x06status\x12\x16\n" +
 	"\x06result\x18\x03 \x01(\tR\x06result\".\n" +
 	"\x0fRegisterRequest\x12\x1b\n" +
-	"\tworker_id\x18\x01 \x01(\tR\bworkerId\"\xc7\x02\n" +
+	"\tworker_id\x18\x01 \x01(\tR\bworkerId\"\xf4\x02\n" +
 	"\n" +
 	"Assignment\x12\x1d\n" +
 	"\n" +
@@ -2161,7 +2178,8 @@ const file_runtime_proto_rawDesc = "" +
 	"\bmax_iter\x18\n" +
 	" \x01(\x05R\amaxIter\x127\n" +
 	"\n" +
-	"model_cred\x18\v \x01(\v2\x18.runtime.ModelCredentialR\tmodelCred\"[\n" +
+	"model_cred\x18\v \x01(\v2\x18.runtime.ModelCredentialR\tmodelCred\x12+\n" +
+	"\x11await_attachments\x18\f \x01(\bR\x10awaitAttachments\"[\n" +
 	"\x0fModelCredential\x12\x14\n" +
 	"\x05model\x18\x01 \x01(\tR\x05model\x12\x17\n" +
 	"\aapi_key\x18\x02 \x01(\tR\x06apiKey\x12\x19\n" +

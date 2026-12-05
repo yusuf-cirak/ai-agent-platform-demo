@@ -8,6 +8,7 @@ Offered only when the agent binds them (not always-on).
 
 from __future__ import annotations
 
+import json
 import os
 import subprocess
 from typing import Any
@@ -54,14 +55,60 @@ def materialize_file(rel: str, content: str) -> str:
     return p
 
 
-def reset_scratch() -> None:
+# Warm-pool crash-resume. A pool worker gets its session over the Register RPC, i.e. only in
+# memory: if the process crashed, the restarted container would ask for a NEW session and the
+# old one would stay "running" forever. So the assignment is written to the pod's /tmp
+# emptyDir (it survives a container restart, not a pod replacement) and a restarted worker
+# takes the same session back and resumes it from the control plane's event log.
+# shortcut: a deleted/evicted pod loses the file with the pod — that session is not resumed;
+# covering it needs a control-plane sweep that relaunches orphaned running sessions as Jobs.
+_ASSIGNMENT_ENV = ("SESSION_ID", "TASK", "AGENT_ID", "CHAT", "GATE", "LOOP_PROMPT", "WORKER_TOKEN",
+                   "TRACEPARENT", "OUTCOME_RUBRIC", "OUTCOME_MAX_ITER", "MODEL_CRED")
+MAX_POOL_RESUMES = 3  # like the Job's backoffLimit
+
+
+def _assignment_file() -> str:
+    return os.environ.get("ASSIGNMENT_FILE", "/tmp/assignment.json")
+
+
+def save_assignment(attempts: int = 0) -> None:
+    data = {"env": {k: os.environ[k] for k in _ASSIGNMENT_ENV if k in os.environ}, "attempts": attempts}
+    fd = os.open(_assignment_file(), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)  # holds the session token
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        json.dump(data, f)
+
+
+def restore_assignment() -> int:
+    """Take back the session this pod was running when it crashed. Returns the number of the
+    resume attempt (1, 2, ...) or 0 when there is nothing to take back."""
+    try:
+        with open(_assignment_file(), encoding="utf-8") as f:
+            data = json.load(f)
+        env, attempts = data["env"], int(data["attempts"]) + 1
+        if not env.get("SESSION_ID"):
+            return 0
+    except (OSError, ValueError, KeyError, TypeError):
+        return 0
+    os.environ.update(env)
+    save_assignment(attempts)
+    return attempts
+
+
+def clear_assignment() -> None:
+    try:
+        os.remove(_assignment_file())
+    except OSError:
+        pass
+
+
+def reset_scratch(keep_workspace: bool = False) -> None:
     """Warm-pool pods are reused: a container restart keeps the pod's emptyDirs, so the previous
     session's workspace + local event log would leak into the next session (maybe another
     tenant). Wipe both before taking an assignment. Only explicitly configured paths are
     touched (an unset WORKSPACE means the cwd in local dev — never wipe that)."""
     import shutil
     ws = os.environ.get("WORKSPACE")
-    if ws and os.path.isdir(ws):
+    if ws and os.path.isdir(ws) and not keep_workspace:  # kept when the SAME session resumes here
         for name in os.listdir(ws):
             p = os.path.join(ws, name)
             if os.path.isdir(p) and not os.path.islink(p):
