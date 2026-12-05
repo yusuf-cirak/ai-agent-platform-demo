@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import sys
+import threading
 import time
 from dataclasses import dataclass, field
 from enum import Enum
@@ -86,16 +87,20 @@ class Emitter:
         self._sink = sink
         self._clock = clock
         self._seq = seq_start  # on resume, continue numbering past the recorded history
+        self._lock = threading.Lock()
 
     def emit(self, type: EventType, payload: dict[str, Any] | None = None) -> Event:
-        self._seq += 1
-        ev = Event(
-            session_id=self.session_id,
-            work_id=self.work_id,
-            seq=self._seq,
-            type=type,
-            payload=payload or {},
-            ts=self._clock(),
-        )
-        self._sink.emit(ev)
+        # seq assignment + sink write are one critical section: events reach the sink in seq
+        # order even if a tool thread emits concurrently.
+        with self._lock:
+            self._seq += 1
+            ev = Event(
+                session_id=self.session_id,
+                work_id=self.work_id,
+                seq=self._seq,
+                type=type,
+                payload=payload or {},
+                ts=self._clock(),
+            )
+            self._sink.emit(ev)
         return ev

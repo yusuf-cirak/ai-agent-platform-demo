@@ -25,6 +25,7 @@ type Agent struct {
 	Name         string   `json:"name"`
 	SystemPrompt string   `json:"system_prompt"`
 	Model        string   `json:"model"`
+	ReasoningEffort string `json:"reasoning_effort"` // "" (provider default) | minimal | low | medium | high
 	Color        string   `json:"color"`        // avatar bg (hex)
 	Icon         string   `json:"icon"`         // optional emoji
 	Soul         string   `json:"soul"`         // optional personality, folded into the prompt
@@ -39,16 +40,16 @@ type Agent struct {
 
 // AgentInput carries the editable fields for create/update.
 type AgentInput struct {
-	Name, SystemPrompt, Model, Color, Icon, Soul, GroupID string
+	Name, SystemPrompt, Model, Color, Icon, Soul, GroupID, ReasoningEffort string
 }
 
 func (s *Store) CreateAgent(ctx context.Context, orgID string, in AgentInput) (string, error) {
 	// model is optional; empty -> the runtime fills the platform default (GetAgent).
 	id := uuid.NewString()
 	_, err := s.pool.Exec(ctx,
-		`INSERT INTO agents (id, org_id, workspace_id, name, system_prompt, model, color, icon, soul, group_id)
-		 VALUES ($1,(SELECT org_id FROM workspaces WHERE id=$2),$2,$3,$4,$5,$6,$7,$8,$9)`,
-		id, orgID, in.Name, in.SystemPrompt, in.Model, in.Color, in.Icon, in.Soul, nullUUID(in.GroupID))
+		`INSERT INTO agents (id, org_id, workspace_id, name, system_prompt, model, color, icon, soul, group_id, reasoning_effort)
+		 VALUES ($1,(SELECT org_id FROM workspaces WHERE id=$2),$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+		id, orgID, in.Name, in.SystemPrompt, in.Model, in.Color, in.Icon, in.Soul, nullUUID(in.GroupID), in.ReasoningEffort)
 	return id, err
 }
 
@@ -76,7 +77,7 @@ func nullUUID(s string) any {
 func (s *Store) ListAgents(ctx context.Context, orgID string) ([]Agent, error) {
 	rows, err := s.pool.Query(ctx,
 		`SELECT a.id, a.org_id, a.name, a.system_prompt, a.model, a.color, a.icon, a.soul,
-		        COALESCE(a.group_id::text,''), COALESCE(g.name,''), COALESCE(g.color,'')
+		        COALESCE(a.group_id::text,''), COALESCE(g.name,''), COALESCE(g.color,''), a.reasoning_effort
 		   FROM agents a LEFT JOIN agent_groups g ON g.id = a.group_id
 		  WHERE a.workspace_id=$1 AND COALESCE(a.kind,'user')='user' ORDER BY a.created_at DESC`, orgID)
 	if err != nil {
@@ -87,7 +88,7 @@ func (s *Store) ListAgents(ctx context.Context, orgID string) ([]Agent, error) {
 	for rows.Next() {
 		var a Agent
 		if err := rows.Scan(&a.ID, &a.OrgID, &a.Name, &a.SystemPrompt, &a.Model,
-			&a.Color, &a.Icon, &a.Soul, &a.GroupID, &a.GroupName, &a.GroupColor); err != nil {
+			&a.Color, &a.Icon, &a.Soul, &a.GroupID, &a.GroupName, &a.GroupColor, &a.ReasoningEffort); err != nil {
 			return nil, err
 		}
 		out = append(out, a)
@@ -100,10 +101,10 @@ func (s *Store) GetAgent(ctx context.Context, id string) (*Agent, error) {
 	a := &Agent{}
 	err := s.pool.QueryRow(ctx,
 		`SELECT a.id, a.org_id, COALESCE(a.workspace_id::text,''), a.name, a.system_prompt, a.model, a.color, a.icon, a.soul,
-		        COALESCE(a.group_id::text,''), COALESCE(g.name,''), COALESCE(g.color,'')
+		        COALESCE(a.group_id::text,''), COALESCE(g.name,''), COALESCE(g.color,''), a.reasoning_effort
 		   FROM agents a LEFT JOIN agent_groups g ON g.id = a.group_id WHERE a.id=$1`, id).
 		Scan(&a.ID, &a.OrgID, &a.WorkspaceID, &a.Name, &a.SystemPrompt, &a.Model,
-			&a.Color, &a.Icon, &a.Soul, &a.GroupID, &a.GroupName, &a.GroupColor)
+			&a.Color, &a.Icon, &a.Soul, &a.GroupID, &a.GroupName, &a.GroupColor, &a.ReasoningEffort)
 	if err != nil {
 		return nil, err
 	}
@@ -141,8 +142,8 @@ func (s *Store) GetAgent(ctx context.Context, id string) (*Agent, error) {
 
 func (s *Store) UpdateAgent(ctx context.Context, id string, in AgentInput) error {
 	_, err := s.pool.Exec(ctx,
-		`UPDATE agents SET name=$2, system_prompt=$3, model=$4, color=$5, icon=$6, soul=$7, group_id=$8 WHERE id=$1`,
-		id, in.Name, in.SystemPrompt, in.Model, in.Color, in.Icon, in.Soul, nullUUID(in.GroupID))
+		`UPDATE agents SET name=$2, system_prompt=$3, model=$4, color=$5, icon=$6, soul=$7, group_id=$8, reasoning_effort=$9 WHERE id=$1`,
+		id, in.Name, in.SystemPrompt, in.Model, in.Color, in.Icon, in.Soul, nullUUID(in.GroupID), in.ReasoningEffort)
 	return err
 }
 

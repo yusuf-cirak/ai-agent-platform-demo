@@ -43,6 +43,7 @@ export interface AgentBody {
   name: string;
   system_prompt: string;
   model: string;
+  reasoning_effort: string;
   color: string;
   icon: string;
   soul: string;

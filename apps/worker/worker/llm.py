@@ -41,6 +41,15 @@ def set_model_cred(cred: "ModelCredential") -> None:
     _MODEL_CRED = cred
 
 
+# Per-agent reasoning effort ("" = provider default), applied to every LLM call of the session.
+_REASONING_EFFORT = ""
+
+
+def set_reasoning_effort(effort: str) -> None:
+    global _REASONING_EFFORT
+    _REASONING_EFFORT = effort or ""
+
+
 def cred_extra_body(cred: "ModelCredential") -> dict:
     """Per-request overrides LiteLLM reads from the body: provider api_key / api_base.
     Empty when platform-default (worker keeps today's behavior)."""
@@ -231,6 +240,8 @@ def complete(client, model: str, messages: list[dict], tools, *, on_delta=None) 
         # a different (platform-keyed) provider — never transmit the workspace's provider key
         # to it (would leak e.g. a Groq key to Gemini).
         eb = cred_extra_body(_MODEL_CRED) if m == models[0] else {}
+        if _REASONING_EFFORT:  # sent in the body so it works with any OpenAI SDK version
+            eb["reasoning_effort"] = _REASONING_EFFORT
         for attempt in range(max_retries + 1):
             try:
                 return _stream_once(client, m, msgs, tools or None, on_delta, extra_body=eb)

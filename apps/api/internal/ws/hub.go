@@ -125,8 +125,13 @@ func (h *Hub) handleClientMsg(sessionID string, connID int64, m clientMsg, canCo
 		if payload == "" {
 			payload = "{}"
 		}
+		audit, err := checkAttachments(payload)
+		if err != nil {
+			send(map[string]any{"type": "control", "action": "intervene", "ok": false, "error": err.Error()})
+			return
+		}
 		delivered := h.router.Send(sessionID, &pb.Command{Type: m.Cmd, Payload: payload})
-		_ = h.store.RecordIntervention(context.Background(), sessionID, m.Cmd, payload)
+		_ = h.store.RecordIntervention(context.Background(), sessionID, m.Cmd, audit)
 		send(map[string]any{"type": "control", "action": "intervene", "ok": delivered, "cmd": m.Cmd})
 	}
 }
@@ -309,8 +314,14 @@ func (h *Hub) Control(w http.ResponseWriter, r *http.Request) {
 		if payload == "" {
 			payload = "{}"
 		}
+		audit, err := checkAttachments(payload)
+		if err != nil {
+			w.WriteHeader(http.StatusBadRequest)
+			writeJSON(map[string]any{"ok": false, "error": err.Error()})
+			return
+		}
 		delivered := h.router.Send(sessionID, &pb.Command{Type: m.Cmd, Payload: payload})
-		_ = h.store.RecordIntervention(context.Background(), sessionID, m.Cmd, payload)
+		_ = h.store.RecordIntervention(context.Background(), sessionID, m.Cmd, audit)
 		writeJSON(map[string]any{"ok": delivered, "cmd": m.Cmd})
 	default:
 		http.Error(w, "unknown action", http.StatusBadRequest)

@@ -21,6 +21,23 @@ service Runtime {
   rpc UpsertKBFile(KBWriteRequest) returns (KBWriteResponse); // agent kb_write: save a note into its AI KB
   rpc Recall(RecallRequest) returns (RecallResponse);    // cross-session memory recall at start
   rpc GradeOutcome(GradeRequest) returns (GradeResponse); // rubric-graded outcome loop (judge)
+  rpc Delegate(DelegateRequest) returns (DelegateResponse); // subagent: run a child session, block for its result
+  rpc Search(WebSearchRequest) returns (WebSearchResponse); // web search runs CP-side: the provider key never enters a pod
+}
+
+// Web search. The caller must hold a session-bound worker token; the backend (Tavily key /
+// SearXNG URL) lives only on the control plane.
+message WebSearchRequest { string query = 1; int32 max_results = 2; }  // query <= 400 chars, 1-10 results
+message WebHit { string title = 1; string url = 2; string snippet = 3; }
+message WebSearchResponse { repeated WebHit hits = 1; }
+
+// Delegate: the parent is derived from the caller's worker token (never from the request),
+// so the child always lands in the parent's org/workspace with the parent's agent.
+message DelegateRequest { string task = 1; }
+message DelegateResponse {
+  string session_id = 1;  // the child session
+  string status     = 2;  // completed | failed | cancelled | suspended
+  string result     = 3;  // child's final answer (or failure reason)
 }
 
 message RegisterRequest { string worker_id = 1; }
@@ -84,6 +101,8 @@ message AgentConfig {
   repeated string knowledge    = 6;  // bound knowledge_base ids
   repeated Connector connectors = 7;  // bound connectors -> their tools become agent tools
   repeated Skill skills = 8;           // bound skills -> prompt + scripts materialized in workspace
+  string reasoning_effort = 9;         // "" (provider default) | minimal | low | medium | high
+  bool   web_search = 10;              // CP has a search backend -> worker may offer the search tool (Search RPC)
 }
 
 message Skill {

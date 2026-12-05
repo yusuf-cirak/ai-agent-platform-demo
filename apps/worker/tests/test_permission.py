@@ -49,6 +49,15 @@ def test_rules_precedence():
     assert resolve("calc", p, EMPTY) == "ask"             # only matches ask:* rule
 
 
+def test_deny_rule_wins_in_every_mode():
+    rules = [Rule("deny", "send_email"), Rule("allow", "*")]
+    for mode in ("auto", "ask", "readonly", "plan"):
+        assert resolve("send_email", PermissionConfig(mode=mode, rules=rules), EMPTY) == "deny", mode
+    # ...and over the session "don't ask again" allow-list
+    assert resolve("send_email", PermissionConfig(mode="auto", rules=rules), {"send_email"}) == "deny"
+    assert resolve("calc", PermissionConfig(mode="auto", rules=rules), EMPTY) == "allow"
+
+
 def test_ask_star_gates_everything():
     p = PermissionConfig(mode="ask", rules=[Rule("ask", "*")])
     assert resolve("calc", p, EMPTY) == "ask"             # even read-only, rule forces ask

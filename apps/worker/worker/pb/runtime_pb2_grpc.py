@@ -5,7 +5,7 @@ import warnings
 
 from . import runtime_pb2 as runtime__pb2
 
-GRPC_GENERATED_VERSION = '1.82.1'
+GRPC_GENERATED_VERSION = '1.81.1'
 GRPC_VERSION = grpc.__version__
 _version_not_supported = False
 
@@ -97,6 +97,16 @@ class RuntimeStub:
                 request_serializer=runtime__pb2.GradeRequest.SerializeToString,
                 response_deserializer=runtime__pb2.GradeResponse.FromString,
                 _registered_method=True)
+        self.Delegate = channel.unary_unary(
+                '/runtime.Runtime/Delegate',
+                request_serializer=runtime__pb2.DelegateRequest.SerializeToString,
+                response_deserializer=runtime__pb2.DelegateResponse.FromString,
+                _registered_method=True)
+        self.Search = channel.unary_unary(
+                '/runtime.Runtime/Search',
+                request_serializer=runtime__pb2.WebSearchRequest.SerializeToString,
+                response_deserializer=runtime__pb2.WebSearchResponse.FromString,
+                _registered_method=True)
 
 
 class RuntimeServicer:
@@ -187,6 +197,20 @@ class RuntimeServicer:
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
+    def Delegate(self, request, context):
+        """subagent: run a child session, block for its result
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def Search(self, request, context):
+        """web search runs CP-side: the provider key never enters a pod
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
 
 def add_RuntimeServicer_to_server(servicer, server):
     rpc_method_handlers = {
@@ -249,6 +273,16 @@ def add_RuntimeServicer_to_server(servicer, server):
                     servicer.GradeOutcome,
                     request_deserializer=runtime__pb2.GradeRequest.FromString,
                     response_serializer=runtime__pb2.GradeResponse.SerializeToString,
+            ),
+            'Delegate': grpc.unary_unary_rpc_method_handler(
+                    servicer.Delegate,
+                    request_deserializer=runtime__pb2.DelegateRequest.FromString,
+                    response_serializer=runtime__pb2.DelegateResponse.SerializeToString,
+            ),
+            'Search': grpc.unary_unary_rpc_method_handler(
+                    servicer.Search,
+                    request_deserializer=runtime__pb2.WebSearchRequest.FromString,
+                    response_serializer=runtime__pb2.WebSearchResponse.SerializeToString,
             ),
     }
     generic_handler = grpc.method_handlers_generic_handler(
@@ -578,6 +612,60 @@ class Runtime:
             '/runtime.Runtime/GradeOutcome',
             runtime__pb2.GradeRequest.SerializeToString,
             runtime__pb2.GradeResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def Delegate(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/runtime.Runtime/Delegate',
+            runtime__pb2.DelegateRequest.SerializeToString,
+            runtime__pb2.DelegateResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def Search(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/runtime.Runtime/Search',
+            runtime__pb2.WebSearchRequest.SerializeToString,
+            runtime__pb2.WebSearchResponse.FromString,
             options,
             channel_credentials,
             insecure,

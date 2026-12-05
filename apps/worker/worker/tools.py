@@ -12,9 +12,12 @@ import itertools
 import json
 import operator
 import os
+import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 import urllib.error
 import urllib.request
+from html.parser import HTMLParser
 from typing import Any, Callable
 
 from . import guard, otel, permission
@@ -24,8 +27,89 @@ from .events import Emitter, EventType
 ToolFn = Callable[[dict[str, Any]], Any]
 
 
+# Web search runs on the control plane (it holds the Tavily key / SearXNG URL; a pod runs
+# untrusted bash, so no search credential may live here). __main__ injects the gRPC call only
+# when the control plane reports a search backend.
+_web_search: Callable[[str, int], list[dict]] | None = None
+
+
+def set_web_search(fn: Callable[[str, int], list[dict]] | None) -> None:
+    global _web_search
+    _web_search = fn
+
+
 def _tool_search(args: dict[str, Any]) -> Any:
-    return {"query": args.get("query"), "hits": [f"result for {args.get('query')!r}"]}
+    """Real web search via the control plane. Never invents hits."""
+    if _web_search is None:
+        return {"error": "web search is not available"}
+    query = str(args.get("query", "")).strip()
+    if not query or len(query) > 400:  # same limit the control plane enforces
+        return {"error": "query must be 1-400 characters"}
+    n = max(1, min(int(args.get("max_results") or 5), 10))
+    try:
+        return {"query": query, "hits": _web_search(query, n)}
+    except Exception as e:  # noqa: BLE001
+        return {"error": f"web search failed: {e}"}
+
+
+class _TextExtractor(HTMLParser):
+    """Visible text of an HTML page (drops script/style/noscript)."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.parts: list[str] = []
+        self.title = ""
+        self._skip = 0
+        self._in_title = False
+
+    def handle_starttag(self, tag, attrs):
+        if tag in ("script", "style", "noscript"):
+            self._skip += 1
+        self._in_title = tag == "title"
+
+    def handle_endtag(self, tag):
+        if tag in ("script", "style", "noscript") and self._skip:
+            self._skip -= 1
+        self._in_title = False
+
+    def handle_data(self, data):
+        if self._in_title:
+            self.title += data
+        elif not self._skip and data.strip():
+            self.parts.append(data.strip())
+
+
+class _GuardedRedirect(urllib.request.HTTPRedirectHandler):
+    # Follow redirects (pages move), but re-check every hop against the SSRF guard.
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if not newurl.startswith(("http://", "https://")) or not _egress_allowed(newurl):
+            raise urllib.error.URLError("blocked: redirect to an internal/private address")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def _tool_web_fetch(args: dict[str, Any]) -> Any:
+    """Read a web page as text (GET only). Egress-guarded on the URL and on every redirect."""
+    url = str(args.get("url", ""))
+    if not url.startswith(("http://", "https://")):
+        return {"error": "url must be http(s)"}
+    if not _egress_allowed(url):
+        return {"error": "blocked: target resolves to an internal/private address (set HTTP_ALLOW_PRIVATE=1 to permit)"}
+    req = urllib.request.Request(url, headers={"User-Agent": "aap-agent/1.0", "Accept": "text/html,text/plain,*/*"})
+    try:
+        with urllib.request.build_opener(_GuardedRedirect()).open(req, timeout=20) as resp:  # noqa: S310
+            ctype = resp.headers.get("Content-Type", "")
+            raw = resp.read(2_000_000).decode(resp.headers.get_content_charset() or "utf-8", "replace")
+            final = resp.geturl()
+    except urllib.error.HTTPError as e:
+        return {"error": f"HTTP {e.code}", "url": url}
+    except Exception as e:  # noqa: BLE001
+        return {"error": str(e), "url": url}
+    title = ""
+    if "html" in ctype or raw.lstrip()[:1] == "<":
+        px = _TextExtractor()
+        px.feed(raw)
+        title, raw = px.title.strip(), "\n".join(px.parts)
+    return {"url": final, "title": title, "text": raw[:100_000]}
 
 
 _BINOPS = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul, ast.Div: operator.truediv}
@@ -126,6 +210,40 @@ def _tool_update_task(args: dict[str, Any]) -> Any:
     return {"ok": _task_updater(args.get("status", "completed"), args.get("result", ""))}
 
 
+# delegate hands a self-contained sub-task to a child agent with its own fresh context.
+# Wired to the gRPC session by __main__; all limits are enforced control-plane-side.
+_delegate: Callable[[str], dict] | None = None
+
+
+def set_delegate(fn: Callable[[str], dict] | None) -> None:
+    global _delegate
+    _delegate = fn
+
+
+def _tool_delegate(args: dict[str, Any]) -> Any:
+    if _delegate is None:
+        return {"error": "delegation not available in this session"}
+    try:
+        return _delegate(str(args.get("task", "")))
+    except Exception as e:  # noqa: BLE001 — refused (depth/budget/caps) or child failed to start
+        return {"error": f"delegate failed: {getattr(e, 'details', lambda: str(e))()}"}
+
+
+_TODO_STATES = ("pending", "in_progress", "completed")
+
+
+def _tool_todo_write(args: dict[str, Any]) -> Any:
+    """Plan / progress list. The list itself lives in the event log (the UI renders the latest
+    todo_write call) and in the model's context — the tool only validates and counts."""
+    todos = args.get("todos") or []
+    bad = [t for t in todos if not isinstance(t, dict) or not str(t.get("content", "")).strip()
+           or t.get("status") not in _TODO_STATES]
+    if bad:
+        return {"ok": False, "error": "each todo needs content and status pending|in_progress|completed"}
+    counts = {s: sum(1 for t in todos if t["status"] == s) for s in _TODO_STATES}
+    return {"ok": True, "total": len(todos), **counts}
+
+
 def _egress_allowed(url: str) -> bool:
     """SSRF guard for http_request (HTTP_ALLOW_PRIVATE opt-in). Shared impl in guard.py."""
     return guard.egress_allowed(url, "HTTP_ALLOW_PRIVATE")
@@ -186,17 +304,22 @@ def _tool_send_email(args: dict) -> dict:
         return {"ok": False, "error": str(e)}
 
 
-REGISTRY: dict[str, ToolFn] = {"search": _tool_search, "calc": _tool_calc,
+REGISTRY: dict[str, ToolFn] = {"search": _tool_search, "web_fetch": _tool_web_fetch, "calc": _tool_calc,
                                "search_kb": _tool_search_kb, "update_task": _tool_update_task,
                                "kb_list": _tool_kb_list, "kb_read": _tool_kb_read, "kb_index": _tool_kb_index,
-                               "kb_write": _tool_kb_write,
+                               "kb_write": _tool_kb_write, "delegate": _tool_delegate, "todo_write": _tool_todo_write,
                                "http_request": _tool_http_request, "send_email": _tool_send_email}
 
 # OpenAI function-calling schemas, exposed to the LLM per the agent's bound tools.
 SCHEMAS: dict[str, dict] = {
     "search": {"type": "function", "function": {
-        "name": "search", "description": "Search notes/web for a query.",
-        "parameters": {"type": "object", "properties": {"query": {"type": "string"}}, "required": ["query"]}}},
+        "name": "search", "description": "Search the web. Returns titles, URLs and snippets; read a hit with web_fetch.",
+        "parameters": {"type": "object", "properties": {
+            "query": {"type": "string"}, "max_results": {"type": "integer", "description": "1-10, default 5"}},
+            "required": ["query"]}}},
+    "web_fetch": {"type": "function", "function": {
+        "name": "web_fetch", "description": "Fetch a public web page (GET) and return its readable text.",
+        "parameters": {"type": "object", "properties": {"url": {"type": "string"}}, "required": ["url"]}}},
     "calc": {"type": "function", "function": {
         "name": "calc", "description": "Evaluate a basic arithmetic expression (+,-,*,/).",
         "parameters": {"type": "object", "properties": {"expr": {"type": "string"}}, "required": ["expr"]}}},
@@ -220,6 +343,22 @@ SCHEMAS: dict[str, dict] = {
         "parameters": {"type": "object", "properties": {
             "to": {"type": "string"}, "subject": {"type": "string"}, "body": {"type": "string"}},
             "required": ["to", "subject", "body"]}}},
+    "todo_write": {"type": "function", "function": {
+        "name": "todo_write",
+        "description": "Create or update your task plan. Send the FULL list every time. Use it for multi-step "
+                       "work: plan first, keep exactly one item in_progress, mark items completed as you go.",
+        "parameters": {"type": "object", "properties": {"todos": {"type": "array", "items": {
+            "type": "object", "properties": {
+                "content": {"type": "string"},
+                "status": {"type": "string", "enum": ["pending", "in_progress", "completed"]}},
+            "required": ["content", "status"]}}},
+            "required": ["todos"]}}},
+    "delegate": {"type": "function", "function": {
+        "name": "delegate",
+        "description": "Hand a self-contained sub-task to a subagent that works in its own fresh context "
+                       "and returns only its final answer. It sees nothing of this conversation, so put "
+                       "everything it needs in the task. Use for large independent pieces of work.",
+        "parameters": {"type": "object", "properties": {"task": {"type": "string"}}, "required": ["task"]}}},
     "update_task": {"type": "function", "function": {
         "name": "update_task",
         "description": "Record the outcome of your task: set its status and a result summary.",
@@ -265,12 +404,20 @@ def validate_args(tool: str, args: dict[str, Any]) -> str | None:
     return None
 
 
+# Optional headless browser (side-effecting, untrusted output). Offered only when installed.
+from . import browser  # noqa: E402
+REGISTRY["browser"] = browser._tool_browser
+SCHEMAS["browser"] = browser.SCHEMA
+
 # Sandbox terminal tools (bash + file ops). Read-only ones auto-allow under ask mode.
 from . import exectools  # noqa: E402
 REGISTRY.update(exectools.TOOLS)
 SCHEMAS.update(exectools.SCHEMAS)
 permission.READ_ONLY.update(exectools.READ_ONLY)
 permission.READ_ONLY.update({"kb_list", "kb_read", "kb_index"})  # wiki navigation is read-only
+# web_fetch is NOT read-only: a GET to an arbitrary URL can carry data out -> gated like http_request.
+permission.READ_ONLY.add("tool_search")  # only reveals tool schemas
+permission.READ_ONLY.add("todo_write")  # no effect outside the session's own plan -> never prompts
 
 SCHEMAS.update({
     "kb_list": {"type": "function", "function": {
@@ -304,7 +451,94 @@ def register_connector_tool(key: str, client, remote_name: str, input_schema: di
     SCHEMAS[key] = {"type": "function", "function": {
         "name": key, "description": description or f"MCP tool {remote_name}", "parameters": params}}
 
+class ToolSearch:
+    """Deferred tool schemas. Sending every schema every turn gets expensive once an agent has
+    many connector tools, so above `threshold` offered tools the connector tools (conn_*) are
+    held back: the model sees the core tools plus `tool_search`, and a search (or a direct call)
+    activates the matching tools for the rest of the session."""
+
+    def __init__(self, offered: list[str], threshold: int) -> None:
+        self.deferred = [n for n in offered if n.startswith("conn_")] if len(offered) > threshold else []
+        self.active = [n for n in offered if n not in self.deferred]
+        if self.deferred:
+            groups = sorted({n.split("_")[1] for n in self.deferred if n.count("_") >= 2})
+            self.active.append("tool_search")
+            REGISTRY["tool_search"] = self.search
+            SCHEMAS["tool_search"] = {"type": "function", "function": {
+                "name": "tool_search",
+                "description": f"{len(self.deferred)} more tools exist but are not listed (integrations: "
+                               f"{', '.join(groups[:30])}). Search them by keyword; the matches become callable.",
+                "parameters": {"type": "object", "properties": {"query": {"type": "string"}},
+                               "required": ["query"]}}}
+
+    def activate(self, name: str) -> None:
+        if name in self.deferred and name not in self.active:
+            self.active.append(name)
+
+    def search(self, args: dict[str, Any]) -> Any:
+        words = [w for w in str(args.get("query", "")).lower().replace("_", " ").split() if w]
+        scored = []
+        for name in self.deferred:
+            fn = SCHEMAS.get(name, {}).get("function", {})
+            hay = (name.replace("_", " ") + " " + str(fn.get("description", ""))).lower()
+            score = sum(1 for w in words if w in hay)
+            if score:
+                scored.append((score, name, str(fn.get("description", ""))[:200]))
+        hits = sorted(scored, key=lambda s: (-s[0], s[1]))[:8]
+        for _, name, _ in hits:
+            self.activate(name)
+        if not hits:
+            return {"tools": [], "note": "no tool matched; try other keywords"}
+        return {"tools": [{"name": n, "description": d} for _, n, d in hits],
+                "note": "these tools are now available to call"}
+
+
 _ids = itertools.count(1)
+_ids_lock = threading.Lock()
+
+
+def _next_id() -> int:
+    with _ids_lock:
+        return next(_ids)
+
+
+def _effective_perm(perm, gate: bool) -> "permission.PermissionConfig":
+    if perm is not None:
+        return perm
+    # back-compat: gate=True means "ask for everything"
+    return (permission.PermissionConfig(mode="ask", rules=[permission.Rule("ask", "*")])
+            if gate else permission.PermissionConfig(mode="auto"))
+
+
+def parallel_safe(tool: str, args: dict[str, Any], perm, session_allow: set[str], gate: bool = False) -> bool:
+    """True when a call may run concurrently with its neighbours: a known read-only tool with
+    valid args that the policy allows outright. Anything side-effecting, gated (ask), denied,
+    invalid or interactive stays on the sequential path."""
+    return (tool in REGISTRY and permission.is_read_only(tool) and validate_args(tool, args) is None
+            and permission.resolve(tool, _effective_perm(perm, gate), session_allow) == "allow")
+
+
+def dispatch_parallel(emitter: Emitter, calls: list[tuple[str, dict[str, Any]]]) -> list[Any]:
+    """Run parallel_safe() calls concurrently. Events are emitted from the calling thread only
+    — every ToolRequested (in call order), then every ToolExecuted (in call order) — so seq and
+    request ids stay deterministic; only the tool functions themselves run in threads."""
+    rids = [_next_id() for _ in calls]
+    for rid, (tool, args) in zip(rids, calls):
+        emitter.emit(EventType.TOOL_REQUESTED, {"request_id": rid, "tool": tool, "args": args,
+                                                "gated": False, "decision": "allow", "read_only": True})
+
+    def run(rid: int, tool: str, args: dict[str, Any]) -> Any:
+        with otel.span(f"tool.{tool}", **{"tool.name": tool, "tool.request_id": rid, "tool.gated": False}):
+            return REGISTRY[tool]({**args, "_idempotency_key": f"{emitter.session_id}:{rid}"})
+
+    with ThreadPoolExecutor(max_workers=min(8, len(calls))) as pool:
+        futures = [pool.submit(run, rid, tool, args) for rid, (tool, args) in zip(rids, calls)]
+    results = []
+    for rid, (tool, _), fut in zip(rids, calls, futures):
+        result = fut.result()  # a tool exception propagates, as on the sequential path
+        emitter.emit(EventType.TOOL_EXECUTED, {"request_id": rid, "tool": tool, "result": result})
+        results.append(result)
+    return results
 
 
 class ToolRejected(Exception):
@@ -327,11 +561,9 @@ def dispatch(
     # caller (run/_run_agentic). Per-session by construction -> no cross-session leak.
     if session_allow is None:
         session_allow = set()
-    if perm is None:  # back-compat: gate=True means "ask for everything"
-        perm = (permission.PermissionConfig(mode="ask", rules=[permission.Rule("ask", "*")])
-                if gate else permission.PermissionConfig(mode="auto"))
+    perm = _effective_perm(perm, gate)
 
-    request_id = next(_ids)
+    request_id = _next_id()
 
     # Validate the model's args against the tool schema first. On malformed args, don't
     # execute or prompt the human — return a structured error so the model self-repairs.

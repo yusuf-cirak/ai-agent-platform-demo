@@ -43,13 +43,18 @@ func (s *Store) WorkerTokenSession(ctx context.Context, token string) (string, b
 	return sid, err == nil
 }
 
+// liveTokenSession selects the session id of live token $1. worker_tokens.session_id is text
+// and sessions.id is uuid: joining them directly fails ("operator does not exist: uuid = text"),
+// which made every token->session lookup below fail on a real database.
+const liveTokenSession = `SELECT wt.session_id::uuid FROM worker_tokens wt
+	WHERE wt.token=$1 AND wt.revoked_at IS NULL AND (wt.expires_at IS NULL OR wt.expires_at > now())`
+
 // AgentForWorkerToken resolves a live worker token to its bound session's agent + org, so
 // RPCs can derive the caller's identity server-side instead of trusting client-supplied ids.
 func (s *Store) AgentForWorkerToken(ctx context.Context, token string) (agentID, orgID string, err error) {
 	err = s.pool.QueryRow(ctx,
-		`SELECT coalesce(se.agent_id::text,''), se.org_id::text
-		   FROM worker_tokens wt JOIN sessions se ON se.id = wt.session_id
-		  WHERE wt.token=$1 AND wt.revoked_at IS NULL AND (wt.expires_at IS NULL OR wt.expires_at > now())`,
+		`SELECT coalesce(se.agent_id::text,''), se.org_id::text FROM sessions se
+		  WHERE se.id = (`+liveTokenSession+`)`,
 		token).Scan(&agentID, &orgID)
 	return
 }
@@ -59,9 +64,8 @@ func (s *Store) AgentForWorkerToken(ctx context.Context, token string) (agentID,
 func (s *Store) WorkspaceForWorkerToken(ctx context.Context, token string) (string, bool) {
 	var ws string
 	err := s.pool.QueryRow(ctx,
-		`SELECT coalesce(se.workspace_id::text,'')
-		   FROM worker_tokens wt JOIN sessions se ON se.id = wt.session_id
-		  WHERE wt.token=$1 AND wt.revoked_at IS NULL AND (wt.expires_at IS NULL OR wt.expires_at > now())`,
+		`SELECT coalesce(se.workspace_id::text,'') FROM sessions se
+		  WHERE se.id = (`+liveTokenSession+`)`,
 		token).Scan(&ws)
 	if err != nil || ws == "" {
 		return "", false

@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { toast } from "sonner";
 import { useNavigate, useParams } from "react-router-dom";
-import { Hand, Paperclip, Pause, Play, Plus, Send, Square } from "lucide-react";
+import { Hand, Paperclip, Pause, Play, Plus, Send, Square, X } from "lucide-react";
 import { AgentAvatar } from "@/components/primitives/AgentAvatar";
 import { StatusBadge } from "@/components/primitives/StatusBadge";
 import { Button } from "@/components/ui/button";
@@ -18,7 +19,13 @@ import { isRunning } from "@/types/api";
 import { useSessionStream } from "@/lib/sse";
 import { useSessions, useCreateSession, useSession, type CreateSessionBody } from "@/features/sessions/queries";
 import { useAgents, useModels, useKBs, useSkillsList } from "@/features/agents/queries";
-import { useSessionControls } from "./queries";
+import {
+  ATTACHMENT_MAX_BYTES,
+  ATTACHMENT_MAX_FILES,
+  ATTACHMENT_TYPES,
+  useSessionControls,
+  type Attachment,
+} from "./queries";
 import { ChatThread } from "./ChatThread";
 
 export function ChatScreen() {
@@ -78,12 +85,29 @@ function ChatPane({ id }: { id: string }) {
   const isController = (override ?? role) === "controller";
   const controls = useSessionControls(id, setOverride);
   const [msg, setMsg] = useState("");
+  const [files, setFiles] = useState<File[]>([]);
+  const fileInput = useRef<HTMLInputElement>(null);
 
-  const send = () => {
+  const addFiles = (picked: FileList | null) => {
+    const next = [...files, ...Array.from(picked ?? [])];
+    if (next.some((f) => !ATTACHMENT_TYPES.includes(f.type))) return toast.error("Only images (PNG, JPEG, GIF, WebP) and PDFs can be attached.");
+    if (next.length > ATTACHMENT_MAX_FILES) return toast.error(`At most ${ATTACHMENT_MAX_FILES} files per message.`);
+    if (next.reduce((n, f) => n + f.size, 0) > ATTACHMENT_MAX_BYTES) return toast.error("Attachments are limited to 5 MB per message.");
+    setFiles(next);
+  };
+
+  const send = async () => {
     const m = msg.trim();
-    if (!m) return;
-    controls.inject(m);
+    if (!m && files.length === 0) return;
+    let attachments: Attachment[];
+    try {
+      attachments = await Promise.all(files.map(toAttachment));
+    } catch {
+      return toast.error("Could not read the attached file.");
+    }
+    controls.inject(m, attachments);
     setMsg("");
+    setFiles([]);
   };
 
   return (
@@ -110,7 +134,44 @@ function ChatPane({ id }: { id: string }) {
       <ChatThread frames={frames} controls={{ isController, approve: controls.approve, reject: controls.reject, answer: controls.answer }} />
 
       {/* composer */}
-      <div className="flex items-center gap-2 border-t p-3">
+      {files.length > 0 && (
+        <ul className="flex flex-wrap gap-1.5 border-t px-3 pt-2" aria-label="Attached files">
+          {files.map((f, i) => (
+            <li key={i} className="inline-flex items-center gap-1 rounded-md border bg-muted/50 px-2 py-0.5 text-xs">
+              <span className="max-w-40 truncate">{f.name}</span>
+              <button
+                type="button"
+                aria-label={`Remove ${f.name}`}
+                onClick={() => setFiles(files.filter((_, j) => j !== i))}
+                className="rounded text-muted-foreground hover:text-foreground"
+              >
+                <X className="size-3" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className={cn("flex items-center gap-2 p-3", files.length === 0 && "border-t")}>
+        <input
+          ref={fileInput}
+          type="file"
+          multiple
+          accept={ATTACHMENT_TYPES.join(",")}
+          className="hidden"
+          onChange={(e) => {
+            addFiles(e.target.files);
+            e.target.value = ""; // allow re-picking the same file
+          }}
+        />
+        <Button
+          variant="outline"
+          aria-label="Attach image or PDF"
+          title="Attach image or PDF"
+          disabled={!isController}
+          onClick={() => fileInput.current?.click()}
+        >
+          <Paperclip className="size-4" />
+        </Button>
         <Input
           value={msg}
           onChange={(e) => setMsg(e.target.value)}
@@ -119,10 +180,20 @@ function ChatPane({ id }: { id: string }) {
           disabled={!isController}
           className="h-10"
         />
-        <Button onClick={send} disabled={!isController || !msg.trim()}><Send className="size-4" /></Button>
+        <Button aria-label="Send" onClick={send} disabled={!isController || (!msg.trim() && files.length === 0)}><Send className="size-4" /></Button>
       </div>
     </div>
   );
+}
+
+// File -> {name, mime, base64} (FileReader data URL minus its "data:...;base64," prefix).
+function toAttachment(file: File): Promise<Attachment> {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onerror = () => reject(r.error);
+    r.onload = () => resolve({ name: file.name, mime: file.type, data: String(r.result).split(",", 2)[1] ?? "" });
+    r.readAsDataURL(file);
+  });
 }
 
 const DEFAULT_MODEL = "__default";

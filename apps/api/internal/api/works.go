@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"log"
@@ -46,6 +47,13 @@ func (a *API) rollbackTask(w http.ResponseWriter, r *http.Request) {
 		for _, sid := range cancelled {
 			if err := a.launcher.ReapWorker(ctx, sid); err != nil {
 				log.Printf("rollback: reap %s: %v", sid, err)
+			}
+			if wr, ok := a.launcher.(interface {
+				ReapWorkspace(context.Context, string) error
+			}); ok { // cancelled for good -> drop its persistent workspace too
+				if err := wr.ReapWorkspace(ctx, sid); err != nil {
+					log.Printf("rollback: reap workspace %s: %v", sid, err)
+				}
 			}
 		}
 	}

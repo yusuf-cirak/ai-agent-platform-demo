@@ -2,12 +2,14 @@ import { useEffect, useMemo, useRef } from "react";
 import {
   buildTranscript,
   isAwaitingApproval,
+  latestTodos,
   type ToolItem,
   type TranscriptItem,
 } from "@/features/sessions/transcript";
 import type { Frame } from "@/lib/ws";
 import { Button } from "@/components/ui/button";
 import { Questionnaire } from "./Questionnaire";
+import { TodoProgress } from "./TodoProgress";
 
 interface Controls {
   isController: boolean;
@@ -18,6 +20,7 @@ interface Controls {
 
 export function ChatThread({ frames, controls }: { frames: Frame[]; controls: Controls }) {
   const items = useMemo(() => buildTranscript(frames), [frames]);
+  const todos = useMemo(() => latestTodos(frames), [frames]);
   const bottomRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
@@ -25,6 +28,7 @@ export function ChatThread({ frames, controls }: { frames: Frame[]; controls: Co
 
   return (
     <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-4">
+      <TodoProgress todos={todos} />
       {items.length === 0 ? (
         <div className="grid h-full place-items-center text-sm text-muted-foreground">
           No messages yet — say something below.

@@ -18,6 +18,12 @@ tasks:
       - cd {{.API_DIR}} && go test ./...
       - cd {{.WORKER_DIR}} && python -m pytest tests/ -q --ignore=tests/test_store.py
 
+  eval-gate:
+    desc: "Eval regression gate (CI): run eval cases, fail on a score drop vs evals/baseline.json. Needs the stack up; costs tokens"
+    cmds:
+      - python scripts/eval_gate.py --self-test
+      - python scripts/eval_gate.py {{.CLI_ARGS}}
+
   api:
     desc: Build the api server binary to ./bin
     cmds:
@@ -37,6 +43,10 @@ tasks:
   proto:
     desc: Regenerate proto stubs (Go + Python) from packages/proto/
     cmds:
+      # grpcio-tools decides the Python gencode version; a newer one emits stubs that the
+      # protobuf/grpcio pinned in apps/worker/requirements.txt refuse to import inside the pod.
+      - |
+        python -c "import importlib.metadata as m; v = m.version('grpcio-tools'); assert v == '1.81.1', 'pip install grpcio-tools==1.81.1 (must match apps/worker/requirements.txt), found ' + v"
       - 'protoc -I packages/proto --go_out=apps/api --go_opt=module=aapcp --go-grpc_out=apps/api --go-grpc_opt=module=aapcp packages/proto/runtime.proto'
       - 'python -m grpc_tools.protoc -I packages/proto --python_out=apps/worker/worker/pb --grpc_python_out=apps/worker/worker/pb packages/proto/runtime.proto'
       - "sed -i 's/^import runtime_pb2 as runtime__pb2/from . import runtime_pb2 as runtime__pb2/' apps/worker/worker/pb/runtime_pb2_grpc.py"

@@ -73,6 +73,11 @@ class GrpcSession:
         return [{"content": h.content, "distance": h.distance, "path": h.path, "heading": h.heading}
                 for h in resp.hits]
 
+    def web_search(self, query: str, max_results: int = 5) -> list[dict]:
+        """Web search, run by the control plane (it holds the backend key; this pod never does)."""
+        r = self._stub.Search(rpb.WebSearchRequest(query=query, max_results=max_results))
+        return [{"title": h.title, "url": h.url, "snippet": h.snippet} for h in r.hits]
+
     def recall(self, agent_id: str, query: str, k: int = 5) -> list[str]:
         """Cross-session memory: this agent's nearest past memories (best-effort)."""
         try:
@@ -100,6 +105,12 @@ class GrpcSession:
     def upsert_kb_file(self, agent_id: str, path: str, content: str) -> dict:
         r = self._stub.UpsertKBFile(rpb.KBWriteRequest(agent_id=agent_id, path=path, content=content))
         return {"kb_id": r.kb_id, "chunks": r.chunks}
+
+    def delegate(self, task: str) -> dict:
+        """Run a subagent (child session) and block for its result. The CP derives the parent
+        from this worker's token and enforces depth / tenant / budget / permissions."""
+        r = self._stub.Delegate(rpb.DelegateRequest(task=task))
+        return {"session_id": r.session_id, "status": r.status, "result": r.result}
 
     def get_permissions(self) -> dict:
         pc = self._stub.GetPermissions(rpb.PermRequest(session_id=self._session_id))

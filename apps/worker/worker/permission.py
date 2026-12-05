@@ -7,8 +7,9 @@ A tool call resolves to allow | ask | deny based on:
   - tool RISK (read-only tools auto-allow under ask/readonly),
   - the session allow-list ("approve & don't ask again").
 
-Decision precedence: session-allow → auto/plan short-circuit → deny rule → allow
-rule → ask rule → mode+risk default.
+Decision precedence: deny rule (always wins, in every mode and over the session
+allow-list) → session-allow → auto/plan short-circuit → allow rule → ask rule →
+mode+risk default.
 """
 
 from __future__ import annotations
@@ -44,15 +45,14 @@ class PermissionConfig:
 
 def resolve(tool: str, perm: PermissionConfig, session_allow: set[str]) -> str:
     """Return 'allow' | 'ask' | 'deny' for this tool."""
+    matched = [r.effect for r in perm.rules if fnmatch(tool, r.pattern)]
+    if "deny" in matched:  # a deny rule is absolute: no mode or prior approval overrides it
+        return "deny"
     if tool in session_allow:
         return "allow"
     if perm.mode == "auto":
         return "allow"
     if perm.mode == "plan":
-        return "deny"
-
-    matched = [r.effect for r in perm.rules if fnmatch(tool, r.pattern)]
-    if "deny" in matched:
         return "deny"
     if "allow" in matched:
         return "allow"

@@ -62,7 +62,7 @@ _INJECT = re.compile(
 # trusted tools: results are our own data → not wrapped. Everything else (bash, conn_*,
 # http_request, web fetches) is untrusted external content.
 _TRUSTED = {"search_kb", "kb_index", "kb_read", "kb_list", "calc", "ask_user",
-            "update_task", "read_file", "write_file", "edit_file"}
+            "update_task", "read_file", "write_file", "edit_file", "todo_write"}
 
 
 def redact(text: str | None) -> str:

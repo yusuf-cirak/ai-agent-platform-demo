@@ -1,0 +1,25 @@
+# OPT-IN web egress for worker pods: needed by the web_fetch / http_request / browser tools.
+# (Web search needs none of this: it runs on the control plane, which holds the backend key.)
+#
+# NetworkPolicies are additive, so apply this NEXT TO worker-networkpolicy.yaml only when
+# agents should reach the public internet. It widens the exfiltration surface (any public
+# host on 80/443), so leave it out for tenants that must stay air-gapped. Internal ranges
+# (RFC1918, loopback, link-local incl. cloud metadata, CGNAT) stay blocked here; the worker's
+# own SSRF guard (guard.egress_allowed) is the second layer.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: agent-worker-egress-web
+spec:
+  podSelector:
+    matchExpressions:
+      - { key: app, operator: In, values: [agent-worker, agent-worker-pool] }
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 127.0.0.0/8, 169.254.0.0/16, 100.64.0.0/10]
+      ports:
+        - { protocol: TCP, port: 443 }
+        - { protocol: TCP, port: 80 }

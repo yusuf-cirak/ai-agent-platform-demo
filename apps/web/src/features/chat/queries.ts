@@ -9,6 +9,17 @@ interface ControlBody {
   cmd?: string;
   payload?: unknown;
 }
+/** An image or PDF sent with a chat message (base64, validated server-side). */
+export interface Attachment {
+  name: string;
+  mime: string;
+  data: string;
+}
+
+export const ATTACHMENT_TYPES = ["image/png", "image/jpeg", "image/gif", "image/webp", "application/pdf"];
+export const ATTACHMENT_MAX_FILES = 4;
+export const ATTACHMENT_MAX_BYTES = 5 * 1024 * 1024; // all files of one message together
+
 interface ControlResult {
   ok: boolean;
   role?: "controller" | "viewer";
@@ -36,8 +47,12 @@ export function useSessionControls(
       ctrl.mutate({ action: "acquire" }, { onSuccess: (r) => r.ok && onRole?.(r.role ?? "controller") }),
     release: () => ctrl.mutate({ action: "release" }, { onSuccess: () => onRole?.("viewer") }),
     cmd: (cmd: "pause" | "resume" | "cancel") => ctrl.mutate({ action: "intervene", cmd }),
-    inject: (message: string) =>
-      ctrl.mutate({ action: "intervene", cmd: "inject_message", payload: { message } }),
+    inject: (message: string, attachments: Attachment[] = []) =>
+      ctrl.mutate({
+        action: "intervene",
+        cmd: "inject_message",
+        payload: attachments.length ? { message, attachments } : { message },
+      }),
     approve: (request_id: number) =>
       ctrl.mutate({ action: "intervene", cmd: "approve_tool", payload: { request_id } }),
     reject: (request_id: number) =>

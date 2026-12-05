@@ -27,6 +27,7 @@ type Config struct {
 	StepDelay        string
 	Gate             string
 	RuntimeClassName string // empty -> default runtime; set (e.g. "gvisor") to sandbox worker pods
+	WorkspacePVCSize string // e.g. "1Gi": /workspace on a per-session PVC that survives pod crashes; empty -> emptyDir
 }
 
 // runtimeClassPtr returns nil for the default runtime (no RuntimeClass) or a pointer to the
@@ -72,6 +73,11 @@ func loadConfig() (*rest.Config, error) {
 	return clientcmd.BuildConfigFromFlags("", kubeconfig)
 }
 
+// workerPassthroughEnv: operator-set worker config the control plane forwards verbatim to
+// every worker pod (same name on both sides). Secrets do NOT belong here, and neither does the
+// web search backend (TAVILY_API_KEY / SEARXNG_URL): search runs CP-side (runtimesvc.Search).
+var workerPassthroughEnv = []string{"MAX_TURNS", "STUCK_REPEAT", "TOKEN_BUDGET", "TOOL_OUTPUT_MAX_CHARS", "TOOL_SEARCH_THRESHOLD"}
+
 func ptrBool(b bool) *bool    { return &b }
 func ptrInt64(i int64) *int64 { return &i }
 
@@ -84,6 +90,58 @@ func jobName(sessionID string) string {
 }
 
 func secretName(sessionID string) string { return jobName(sessionID) + "-env" }
+func pvcName(sessionID string) string    { return jobName(sessionID) + "-ws" }
+
+// workspaceVolume is the pod's /workspace: a per-session PVC when persistence is on (a Job
+// retry or a resume gets a NEW pod but the SAME claim), else a pod-lifetime emptyDir. The claim
+// is named after the session and mounted only by that session's pod -> no cross-session/tenant
+// sharing.
+func workspaceVolume(pvcSize, sessionID string) corev1.Volume {
+	v := corev1.Volume{Name: "workspace"}
+	if pvcSize == "" {
+		v.VolumeSource = corev1.VolumeSource{EmptyDir: &corev1.EmptyDirVolumeSource{}}
+	} else {
+		v.VolumeSource = corev1.VolumeSource{PersistentVolumeClaim: &corev1.PersistentVolumeClaimVolumeSource{ClaimName: pvcName(sessionID)}}
+	}
+	return v
+}
+
+// ensureWorkspacePVC creates the session's claim; it already exists on a resume (kept on purpose).
+func (l *Launcher) ensureWorkspacePVC(ctx context.Context, sessionID string) error {
+	size, err := resource.ParseQuantity(l.cfg.WorkspacePVCSize)
+	if err != nil {
+		return fmt.Errorf("WORKER_WORKSPACE_PVC %q: %w", l.cfg.WorkspacePVCSize, err)
+	}
+	pvc := &corev1.PersistentVolumeClaim{
+		ObjectMeta: metav1.ObjectMeta{
+			Name:   pvcName(sessionID),
+			Labels: map[string]string{"app": "agent-worker", "session": jobName(sessionID)},
+		},
+		Spec: corev1.PersistentVolumeClaimSpec{
+			AccessModes: []corev1.PersistentVolumeAccessMode{corev1.ReadWriteOnce},
+			Resources:   corev1.VolumeResourceRequirements{Requests: corev1.ResourceList{corev1.ResourceStorage: size}},
+		},
+	}
+	_, err = l.cs.CoreV1().PersistentVolumeClaims(l.cfg.Namespace).Create(ctx, pvc, metav1.CreateOptions{})
+	if err != nil && !apierrors.IsAlreadyExists(err) {
+		return fmt.Errorf("create workspace pvc: %w", err)
+	}
+	return nil
+}
+
+// ReapWorkspace deletes the session's workspace claim. Called only when the session is
+// terminal (never on suspend: a resumed session must find its files). pvc-protection defers
+// the actual delete until the pod is gone.
+func (l *Launcher) ReapWorkspace(ctx context.Context, sessionID string) error {
+	if l.cfg.WorkspacePVCSize == "" {
+		return nil
+	}
+	err := l.cs.CoreV1().PersistentVolumeClaims(l.cfg.Namespace).Delete(ctx, pvcName(sessionID), metav1.DeleteOptions{})
+	if err != nil && !apierrors.IsNotFound(err) {
+		return fmt.Errorf("delete workspace pvc: %w", err)
+	}
+	return nil
+}
 
 // LaunchWorker creates the Job. backoffLimit 0 = no retries (one shot).
 // NO ttlSecondsAfterFinished: the pod is NOT auto-cleaned. It lingers in
@@ -166,6 +224,11 @@ func (l *Launcher) LaunchWorker(ctx context.Context, spec LaunchSpec) (string, e
 				}}})
 		}
 	}
+	if l.cfg.WorkspacePVCSize != "" {
+		if err := l.ensureWorkspacePVC(ctx, sessionID); err != nil {
+			return "", err
+		}
+	}
 	if spec.Traceparent != "" {
 		env = append(env, corev1.EnvVar{Name: "TRACEPARENT", Value: spec.Traceparent})
 	}
@@ -174,6 +237,11 @@ func (l *Launcher) LaunchWorker(ctx context.Context, spec LaunchSpec) (string, e
 	}
 	if l.cfg.LiteLLMURL != "" {
 		env = append(env, corev1.EnvVar{Name: "LITELLM_URL", Value: l.cfg.LiteLLMURL})
+	}
+	for _, k := range workerPassthroughEnv {
+		if v := os.Getenv(k); v != "" {
+			env = append(env, corev1.EnvVar{Name: k, Value: v})
+		}
 	}
 
 	job := &batchv1.Job{
@@ -196,7 +264,7 @@ func (l *Launcher) LaunchWorker(ctx context.Context, spec LaunchSpec) (string, e
 					},
 					Volumes: []corev1.Volume{
 						{Name: "tmp", VolumeSource: corev1.VolumeSource{EmptyDir: &corev1.EmptyDirVolumeSource{}}},
-						{Name: "workspace", VolumeSource: corev1.VolumeSource{EmptyDir: &corev1.EmptyDirVolumeSource{}}},
+						workspaceVolume(l.cfg.WorkspacePVCSize, sessionID),
 					},
 					Containers: []corev1.Container{{
 						Name:  "worker",

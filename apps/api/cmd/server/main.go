@@ -128,6 +128,7 @@ func main() {
 			StepDelay:        env("WORKER_STEP_DELAY", "0.3"),
 			Gate:             os.Getenv("WORKER_GATE"),
 			RuntimeClassName: os.Getenv("WORKER_RUNTIME_CLASS"), // e.g. "gvisor" to sandbox worker pods (needs runsc on nodes)
+			WorkspacePVCSize: os.Getenv("WORKER_WORKSPACE_PVC"), // e.g. "1Gi": workspace survives pod crash / suspend-resume
 		})
 		if err != nil {
 			log.Fatalf("k8s launcher: %v", err)
@@ -188,6 +189,7 @@ func main() {
 	if sched != nil {
 		apiSrv = apiSrv.WithScheduler(sched)
 	}
+	rtServer.SetDelegator(apiSrv) // delegate tool: subagents launch through the same path as sessions
 	mux := apiSrv.Routes()
 	triggers.Start(ctx, st, apiSrv.LaunchTriggerSession, apiSrv.PollConnectorTrigger) // cron: cron + connector-poll triggers
 	hub := ws.NewHub(st, broker, router)

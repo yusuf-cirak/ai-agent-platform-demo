@@ -54,13 +54,58 @@ def materialize_file(rel: str, content: str) -> str:
     return p
 
 
+def reset_scratch() -> None:
+    """Warm-pool pods are reused: a container restart keeps the pod's emptyDirs, so the previous
+    session's workspace + local event log would leak into the next session (maybe another
+    tenant). Wipe both before taking an assignment. Only explicitly configured paths are
+    touched (an unset WORKSPACE means the cwd in local dev — never wipe that)."""
+    import shutil
+    ws = os.environ.get("WORKSPACE")
+    if ws and os.path.isdir(ws):
+        for name in os.listdir(ws):
+            p = os.path.join(ws, name)
+            if os.path.isdir(p) and not os.path.islink(p):
+                shutil.rmtree(p, ignore_errors=True)
+            else:
+                try:
+                    os.remove(p)
+                except OSError:
+                    pass
+    db = os.environ.get("LOCAL_DB")
+    if db:
+        for p in (db, db + "-wal", db + "-shm"):
+            try:
+                os.remove(p)
+            except OSError:
+                pass
+
+
+def spill(text: str, name: str) -> str | None:
+    """Save a full tool output under WORKSPACE/.tool-outputs/ so the model can get a short
+    excerpt now and read the rest on demand. Returns the workspace-relative path (None if the
+    workspace isn't writable)."""
+    rel = ".tool-outputs/" + re.sub(r"[^A-Za-z0-9_.-]", "_", name)[:80] + ".txt"
+    try:
+        materialize_file(rel, text)
+        return rel
+    except Exception:  # noqa: BLE001
+        return None
+
+
+_BASH_HEAD = 8000
+
+
 def _bash(args: dict[str, Any]) -> Any:
     cmd = str(args.get("command", ""))
     try:
         p = subprocess.run(["bash", "-lc", cmd], cwd=WORKSPACE, capture_output=True,
                             text=True, timeout=_TIMEOUT)  # noqa: S603,S607
         out = p.stdout + (("\n" + p.stderr) if p.stderr else "")
-        return {"exit_code": p.returncode, "output": out[:8000]}
+        res: dict[str, Any] = {"exit_code": p.returncode, "output": out[:_BASH_HEAD]}
+        if len(out) > _BASH_HEAD:  # keep the full output on disk instead of dropping the tail
+            rid = str(args.get("_idempotency_key", "")).rsplit(":", 1)[-1] or "out"
+            res.update(truncated=True, total_chars=len(out), output_file=spill(out, f"bash-{rid}"))
+        return res
     except subprocess.TimeoutExpired:
         return {"error": f"timeout ({_TIMEOUT}s)"}
     except Exception as e:  # noqa: BLE001
@@ -69,8 +114,13 @@ def _bash(args: dict[str, Any]) -> Any:
 
 def _read_file(args: dict[str, Any]) -> Any:
     try:
+        off = max(0, int(args.get("offset") or 0))
         with open(_path(args["path"]), encoding="utf-8", errors="replace") as f:
-            return {"content": f.read()[:20000]}
+            text = f.read()
+        res = {"content": text[off:off + 20000]}
+        if len(text) > off + 20000:
+            res.update(truncated=True, next_offset=off + 20000, total_chars=len(text))
+        return res
     except Exception as e:  # noqa: BLE001
         return {"error": str(e)}
 
@@ -109,8 +159,10 @@ SCHEMAS = {
         "name": "bash", "description": "Run a shell command in the workspace and return its output.",
         "parameters": {"type": "object", "properties": {"command": {"type": "string"}}, "required": ["command"]}}},
     "read_file": {"type": "function", "function": {
-        "name": "read_file", "description": "Read a file from the workspace.",
-        "parameters": {"type": "object", "properties": {"path": {"type": "string"}}, "required": ["path"]}}},
+        "name": "read_file", "description": "Read a file from the workspace (20000 chars per call; pass offset to continue).",
+        "parameters": {"type": "object", "properties": {
+            "path": {"type": "string"}, "offset": {"type": "integer", "description": "start at this character"}},
+            "required": ["path"]}}},
     "write_file": {"type": "function", "function": {
         "name": "write_file", "description": "Write (create/overwrite) a file in the workspace.",
         "parameters": {"type": "object", "properties": {

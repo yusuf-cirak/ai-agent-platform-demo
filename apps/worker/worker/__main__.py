@@ -54,6 +54,7 @@ def _await_assignment() -> None:
 
 def main() -> int:
     if os.environ.get("WAIT_FOR_ASSIGNMENT", "").lower() in ("1", "true", "yes"):
+        exectools.reset_scratch()
         _await_assignment()  # blocks until the pool hands us a session
     session_id = os.environ.get("SESSION_ID", "local-session")
     work_id = os.environ.get("WORK_ID", "local-work")
@@ -82,16 +83,24 @@ def main() -> int:
             cfg = session.get_agent(agent_id)
             system_prompt = cfg.system_prompt or None
             model = cfg.model or os.environ.get("DEFAULT_MODEL") or None
+            from .llm import set_reasoning_effort
+            set_reasoning_effort(cfg.reasoning_effort)
             # Every server agent gets the sandbox terminal automatically (no per-agent tool
             # binding). cfg.tools is ignored; skills + knowledge add capability on top.
-            tool_names = ["bash", "read_file", "write_file", "edit_file", "http_request", "send_email"]
+            tool_names = ["bash", "read_file", "write_file", "edit_file", "http_request", "send_email", "web_fetch"]
+            if cfg.web_search:  # the CP holds the search backend + key; offered only when it has one
+                tools.set_web_search(session.web_search)
+                tool_names.append("search")
+            if tools.browser.available():  # optional dependency (playwright)
+                tool_names.append("browser")
             kb_ids = list(cfg.knowledge)
             tools.set_kb_search(lambda q, k: session.search_knowledge(kb_ids, q, k))
             tools.set_kb_browse(lambda: session.list_kb_files(kb_ids), lambda p: session.get_kb_file(kb_ids, p))
             # kb_write: the agent persists notes into its OWN AI-managed KB (created on first
             # write, CP-side). Always available so it can build memory across sessions.
             tools.set_kb_write(lambda path, content: session.upsert_kb_file(agent_id, path, content))
-            tool_names += ["kb_write"]
+            tools.set_delegate(session.delegate)
+            tool_names += ["kb_write", "delegate"]
             system_prompt = (system_prompt or "") + (
                 "\n\nUse kb_write(path, content) to save markdown notes into your own knowledge "
                 "base — findings worth remembering across sessions. Read them back with search_kb / kb_read.")
@@ -139,6 +148,9 @@ def main() -> int:
                     system_prompt = (system_prompt + "\n\n" if system_prompt else "") + sk.prompt
                 for path, content in sk.files.items():
                     try:
+                        # resumed session on a persistent workspace: keep the agent's edits
+                        if os.path.exists(exectools._path(path)):
+                            continue
                         exectools.materialize_file(path, content)
                     except Exception as exc:  # noqa: BLE001
                         print(f"skill {sk.name}: skip file {path!r}: {exc}", file=sys.stderr)
@@ -197,6 +209,7 @@ def main() -> int:
         except Exception as exc:  # noqa: BLE001
             print(f"history fetch failed: {exc}", file=sys.stderr)
 
+    from .context import context_budget
     task_str = os.environ.get("TASK", "demo task")
     # Outcome mode: grade each final answer against a rubric via the CP judge + iterate.
     rubric = os.environ.get("OUTCOME_RUBRIC", "")
@@ -219,7 +232,12 @@ def main() -> int:
             client=client,
             chat=os.environ.get("CHAT", "").lower() in ("1", "true", "yes"),
             idle_timeout=float(os.environ.get("IDLE_TIMEOUT", "60") or "60"),
-            context_tokens=int(os.environ.get("CONTEXT_TOKENS", "12000") or "12000"),
+            max_turns=None if os.environ.get("CHAT", "").lower() in ("1", "true", "yes")
+            else int(os.environ.get("MAX_TURNS") or 50),
+            stuck_repeat=int(os.environ.get("STUCK_REPEAT") or 4),
+            token_budget=int(os.environ.get("TOKEN_BUDGET") or 2_000_000),
+            tool_search_threshold=int(os.environ.get("TOOL_SEARCH_THRESHOLD") or 30),
+            context_tokens=context_budget(model),
             perm=perm,
             resume=resume,
             outcome_grade=outcome_grade,

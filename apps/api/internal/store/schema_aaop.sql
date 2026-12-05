@@ -364,3 +364,11 @@ CREATE UNIQUE INDEX IF NOT EXISTS org_settings_ws_uq  ON org_settings (workspace
 -- workspace-keyed uniqueness (replaces the old org-keyed constraints for isolation)
 CREATE UNIQUE INDEX IF NOT EXISTS secrets_ws_name_uq  ON secrets (workspace_id, name)      WHERE workspace_id IS NOT NULL;
 CREATE UNIQUE INDEX IF NOT EXISTS oauth_ws_prov_uq    ON oauth_connections (workspace_id, provider) WHERE workspace_id IS NOT NULL;
+
+-- Per-agent reasoning effort ('' = provider default).
+ALTER TABLE agents ADD COLUMN IF NOT EXISTS reasoning_effort TEXT NOT NULL DEFAULT '';
+
+-- Subagents (delegate tool): a child session points at its parent; depth bounds recursion.
+ALTER TABLE sessions ADD COLUMN IF NOT EXISTS parent_session_id UUID REFERENCES sessions(id);
+ALTER TABLE sessions ADD COLUMN IF NOT EXISTS depth INT NOT NULL DEFAULT 0;
+CREATE INDEX IF NOT EXISTS sessions_parent_idx ON sessions (parent_session_id) WHERE parent_session_id IS NOT NULL;

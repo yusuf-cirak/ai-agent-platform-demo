@@ -40,6 +40,7 @@ type Store interface {
 	RemoveMember(ctx context.Context, workspaceID, userID string) error
 
 	CreateSession(ctx context.Context, workID, task, agentID string) (string, error)
+	CreateChildSession(ctx context.Context, parentID, task string, maxDepth, maxChildren int) (string, error)
 	IssueWorkerToken(ctx context.Context, loopID, podID, sessionID string) (string, error)
 	SetSessionTrace(ctx context.Context, sessionID, traceID string) error
 	GetSessionMeta(ctx context.Context, id string) (workID, agentID, task, status string, err error)
@@ -437,6 +438,12 @@ func (a *API) launchSession(ctx context.Context, workID, task, agentID string, c
 	if err != nil {
 		return "", err
 	}
+	return id, a.startWorker(ctx, id, workID, task, agentID, chat, settings, rubric, maxIter, cred)
+}
+
+// startWorker hands an already-created session to a worker (warm pool, else a fresh Job),
+// wiring the trace context + per-pod token. Shared by launchSession and Delegate.
+func (a *API) startWorker(ctx context.Context, id, workID, task, agentID string, chat bool, settings store.Settings, rubric string, maxIter int, cred provider.ModelCredential) error {
 	carrier := propagation.MapCarrier{}
 	otel.GetTextMapPropagator().Inject(ctx, carrier)
 	traceparent := carrier["traceparent"]
@@ -458,10 +465,10 @@ func (a *API) launchSession(ctx context.Context, workID, task, agentID string, c
 		credJSON, _ := json.Marshal(cred)
 		spec.SecretEnv["MODEL_CRED"] = string(credJSON)
 		if _, err := a.launcher.LaunchWorker(ctx, spec); err != nil {
-			return id, fmt.Errorf("launch worker: %w", err)
+			return fmt.Errorf("launch worker: %w", err)
 		}
 	}
-	return id, nil
+	return nil
 }
 
 func (a *API) listEvents(w http.ResponseWriter, r *http.Request) {

@@ -10,7 +10,9 @@ import (
 	"net/http"
 	"os"
 	"regexp"
+	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"aapcp/internal/pb"
@@ -155,6 +157,8 @@ type Store interface {
 	ValidWorkerToken(ctx context.Context, token string) bool
 	RevokeWorkerToken(ctx context.Context, sessionID string) error
 	WorkerTokenSession(ctx context.Context, token string) (string, bool)
+	SessionStatus(ctx context.Context, id string) (string, error)
+	SessionResult(ctx context.Context, id string) (string, error)
 }
 
 // Advancer advances a Work's task DAG when a task session ends (scheduler). nil
@@ -170,14 +174,26 @@ type Reaper interface {
 	ReapWorker(ctx context.Context, sessionID string) error
 }
 
+// workspaceReaper is an optional Reaper capability: drop the session's persistent workspace.
+// Only for terminal sessions — a suspended session keeps its files for the resume.
+type workspaceReaper interface {
+	ReapWorkspace(ctx context.Context, sessionID string) error
+}
+
 // Pool is the warm-worker pool: Register blocks an idle worker here until assigned.
 // nil = no pre-warm (every session launches a fresh Job).
 type Pool interface {
 	Wait(ctx context.Context) (*pb.Assignment, error)
 }
 
+// Delegator starts a subagent (child session) for a parent session. nil = delegation off.
+type Delegator interface {
+	Delegate(ctx context.Context, parentSessionID, task string) (childSessionID string, err error)
+}
+
 type Server struct {
 	pb.UnimplementedRuntimeServer
+	delegator Delegator
 	store    Store
 	router   *CommandRouter
 	sink     EventSink
@@ -185,6 +201,67 @@ type Server struct {
 	embedder Embedder
 	advancer Advancer
 	pool     Pool
+
+	searchMu  sync.Mutex
+	searchUse map[string]*searchUsage // per-session Search budget (websearch.go)
+}
+
+// SetDelegator wires subagent launching (optional).
+func (s *Server) SetDelegator(d Delegator) { s.delegator = d }
+
+// Delegate runs a subagent for the calling session and blocks until it ends. The parent is
+// the session the caller's worker token is bound to (fail closed without one) — a worker can
+// only ever spawn children of itself. If the parent goes away or the wait times out, the
+// child is cancelled so it can't keep spending unattended.
+func (s *Server) Delegate(ctx context.Context, req *pb.DelegateRequest) (*pb.DelegateResponse, error) {
+	if s.delegator == nil {
+		return nil, status.Error(codes.FailedPrecondition, "delegation not enabled")
+	}
+	parent := s.tokenSession(ctx)
+	if parent == "" {
+		return nil, status.Error(codes.Unauthenticated, "delegate requires a session-bound worker token")
+	}
+	task := strings.TrimSpace(req.Task)
+	if task == "" {
+		return nil, status.Error(codes.InvalidArgument, "task required")
+	}
+	child, err := s.delegator.Delegate(ctx, parent, task)
+	if err != nil {
+		return nil, status.Error(codes.FailedPrecondition, err.Error())
+	}
+	timeout := time.NewTimer(delegateTimeout())
+	defer timeout.Stop()
+	tick := time.NewTicker(delegatePoll)
+	defer tick.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			s.router.Send(child, &pb.Command{Type: "cancel"})
+			return nil, status.FromContextError(ctx.Err()).Err()
+		case <-timeout.C:
+			s.router.Send(child, &pb.Command{Type: "cancel"})
+			return nil, status.Error(codes.DeadlineExceeded, "subagent timed out and was cancelled")
+		case <-tick.C:
+			st, err := s.store.SessionStatus(ctx, child)
+			if err != nil {
+				continue
+			}
+			switch st {
+			case "completed", "failed", "cancelled", "suspended":
+				res, _ := s.store.SessionResult(ctx, child)
+				return &pb.DelegateResponse{SessionId: child, Status: st, Result: res}, nil
+			}
+		}
+	}
+}
+
+var delegatePoll = 2 * time.Second
+
+func delegateTimeout() time.Duration {
+	if d, err := time.ParseDuration(os.Getenv("DELEGATE_TIMEOUT")); err == nil && d > 0 {
+		return d
+	}
+	return 15 * time.Minute
 }
 
 // SetPool wires the warm-worker pool (optional).
@@ -207,6 +284,12 @@ func (s *Server) SetAdvancer(a Advancer) { s.advancer = a }
 
 // GetAgent serves the worker's startup config fetch over gRPC (no HTTP from the worker).
 func (s *Server) GetAgent(ctx context.Context, req *pb.GetAgentRequest) (*pb.AgentConfig, error) {
+	// A worker may only load its own session's agent: the config carries decrypted connector secrets.
+	if agent, bound, err := s.callerAgent(ctx); err != nil {
+		return nil, err
+	} else if bound && req.AgentId != agent {
+		return nil, status.Error(codes.PermissionDenied, "agent not bound to this session")
+	}
 	a, err := s.store.GetAgent(ctx, req.AgentId)
 	if err != nil {
 		return nil, err
@@ -225,7 +308,8 @@ func (s *Server) GetAgent(ctx context.Context, req *pb.GetAgentRequest) (*pb.Age
 	}
 	cfg := &pb.AgentConfig{
 		Id: a.ID, Name: a.Name, SystemPrompt: prompt, Model: model,
-		Tools: a.Tools, Knowledge: a.Knowledge,
+		Tools: a.Tools, Knowledge: a.Knowledge, ReasoningEffort: a.ReasoningEffort,
+		WebSearch: webSearchConfigured(),
 	}
 	sessionID := "" // derive the calling session from its worker token (for the secret audit)
 	// Scope secret resolution to the SESSION'S WORKSPACE, derived fail-closed from the worker
@@ -263,7 +347,11 @@ func (s *Server) GetAgent(ctx context.Context, req *pb.GetAgentRequest) (*pb.Age
 // UpdateTask lets an agent record an outcome on its own work_task (resolved from
 // the session). The DAG is advanced by the session's terminal event, not here.
 func (s *Server) UpdateTask(ctx context.Context, req *pb.UpdateTaskRequest) (*pb.UpdateTaskResponse, error) {
-	taskID, _, err := s.store.TaskForSession(ctx, req.SessionId)
+	sid, err := s.callerSession(ctx, req.SessionId)
+	if err != nil {
+		return nil, err
+	}
+	taskID, _, err := s.store.TaskForSession(ctx, sid)
 	if err != nil || taskID == "" {
 		return &pb.UpdateTaskResponse{Ok: false}, nil
 	}
@@ -274,9 +362,14 @@ func (s *Server) UpdateTask(ctx context.Context, req *pb.UpdateTaskRequest) (*pb
 }
 
 // GetHistory returns the session's event log so a restarted worker can rebuild
-// state and resume without re-doing completed work.
+// state and resume without re-doing completed work. The log holds prompts, tool output and
+// answers, so a worker token only ever reads its own session's history.
 func (s *Server) GetHistory(ctx context.Context, req *pb.SessionRef) (*pb.History, error) {
-	events, err := s.store.ListEvents(ctx, req.SessionId, 0)
+	sid, err := s.callerSession(ctx, req.SessionId)
+	if err != nil {
+		return nil, err
+	}
+	events, err := s.store.ListEvents(ctx, sid, 0)
 	if err != nil {
 		return nil, err
 	}
@@ -304,6 +397,9 @@ func (s *Server) GetPermissions(ctx context.Context, _ *pb.PermRequest) (*pb.Per
 func (s *Server) SearchKnowledge(ctx context.Context, req *pb.SearchKnowledgeRequest) (*pb.SearchKnowledgeResponse, error) {
 	if s.embedder == nil {
 		return nil, errors.New("knowledge search disabled (no embedder)")
+	}
+	if err := s.checkKBs(ctx, req.KbIds); err != nil {
+		return nil, err
 	}
 	vec, err := s.embedder.Embed(req.Query)
 	if err != nil {
@@ -363,6 +459,9 @@ func (s *Server) Recall(ctx context.Context, req *pb.RecallRequest) (*pb.RecallR
 // ListKBFiles / GetKBFile serve the knowledge wiki so an agent can browse + read files
 // (agentic RAG) in addition to semantic search.
 func (s *Server) ListKBFiles(ctx context.Context, req *pb.KBRef) (*pb.KBFiles, error) {
+	if err := s.checkKBs(ctx, req.KbIds); err != nil {
+		return nil, err
+	}
 	files, err := s.store.ListFiles(ctx, req.KbIds)
 	if err != nil {
 		return nil, err
@@ -375,6 +474,9 @@ func (s *Server) ListKBFiles(ctx context.Context, req *pb.KBRef) (*pb.KBFiles, e
 }
 
 func (s *Server) GetKBFile(ctx context.Context, req *pb.KBFileRequest) (*pb.KBFileContent, error) {
+	if err := s.checkKBs(ctx, req.KbIds); err != nil {
+		return nil, err
+	}
 	content, err := s.store.GetFile(ctx, req.KbIds, req.Path)
 	if err != nil {
 		// index.md fallback: synthesize a table of contents from the file tree
@@ -404,6 +506,11 @@ func (s *Server) UpsertKBFile(ctx context.Context, req *pb.KBWriteRequest) (*pb.
 	}
 	if req.Path == "" {
 		return nil, status.Error(codes.InvalidArgument, "path required")
+	}
+	if agent, bound, err := s.callerAgent(ctx); err != nil {
+		return nil, err
+	} else if bound && req.AgentId != agent {
+		return nil, status.Error(codes.PermissionDenied, "agent not bound to this session")
 	}
 	a, err := s.store.GetAgent(ctx, req.AgentId)
 	if err != nil {
@@ -550,7 +657,7 @@ func (s *Server) recvLoop(ctx context.Context, stream pb.Runtime_SessionServer, 
 		case "TaskSuspended": // resumable pause: pod exited, reap it, but DON'T advance the DAG as done
 			_ = s.store.SetStatus(ctx, ev.SessionId, "suspended")
 			_ = s.store.RevokeWorkerToken(context.Background(), ev.SessionId)
-			s.reap(ev.SessionId)
+			s.reap(ev.SessionId, false) // keep the workspace: the session resumes later
 		}
 	}
 }
@@ -561,10 +668,13 @@ func (s *Server) onTerminal(sessionID, status string) {
 	if err := s.store.RevokeWorkerToken(context.Background(), sessionID); err != nil {
 		log.Printf("WARN revoke worker token for %s failed: %v (token still expires via expires_at)", sessionID, err)
 	}
+	s.searchMu.Lock()
+	delete(s.searchUse, sessionID) // token is revoked: no more Search calls can arrive
+	s.searchMu.Unlock()
 	if s.advancer != nil {
 		go s.advancer.OnSessionTerminal(context.Background(), sessionID, status)
 	}
-	s.reap(sessionID)
+	s.reap(sessionID, true)
 }
 
 // tokenSession returns the session a request's worker token is bound to (or "" when
@@ -579,6 +689,59 @@ func (s *Server) tokenSession(ctx context.Context) string {
 	return sid
 }
 
+// callerSession binds a request's client-supplied session id to the caller's worker token:
+// with a live token the id must be the token's own session (empty = use it). No live token
+// means insecure dev — in secure mode the Auth interceptor has already rejected the call —
+// so the id is trusted there, as on the Session stream (keyless host workers still resume).
+func (s *Server) callerSession(ctx context.Context, requested string) (string, error) {
+	bound := s.tokenSession(ctx)
+	if bound == "" {
+		return requested, nil
+	}
+	if requested != "" && requested != bound {
+		return "", status.Errorf(codes.PermissionDenied, "token not authorized for session %s", requested)
+	}
+	return bound, nil
+}
+
+// callerAgent returns the agent of the session the caller's worker token is bound to
+// ("" for an agent-less session). bound=false: no live token (insecure dev, see callerSession).
+// A live token whose session cannot be resolved is an error: the callers must fail closed.
+func (s *Server) callerAgent(ctx context.Context) (agentID string, bound bool, err error) {
+	if s.tokenSession(ctx) == "" {
+		return "", false, nil
+	}
+	agentID, _, err = s.store.AgentForWorkerToken(ctx, workerToken(ctx))
+	if err != nil {
+		log.Printf("resolve worker token's agent: %v", err)
+		return "", true, status.Error(codes.Internal, "cannot resolve the session for this worker token")
+	}
+	return agentID, true, nil
+}
+
+// checkKBs refuses knowledge-base ids that are not bound to the caller's own agent, so a
+// worker cannot read another agent's or tenant's knowledge by guessing ids.
+func (s *Server) checkKBs(ctx context.Context, kbIDs []string) error {
+	agentID, bound, err := s.callerAgent(ctx)
+	if err != nil || !bound || len(kbIDs) == 0 {
+		return err
+	}
+	var own []string
+	if agentID != "" {
+		a, err := s.store.GetAgent(ctx, agentID)
+		if err != nil {
+			return status.Error(codes.PermissionDenied, "session agent not found")
+		}
+		own = a.Knowledge
+	}
+	for _, id := range kbIDs {
+		if !slices.Contains(own, id) {
+			return status.Error(codes.PermissionDenied, "knowledge base not bound to this session's agent")
+		}
+	}
+	return nil
+}
+
 // workerToken extracts the raw x-worker-token from a request's metadata ("" if absent).
 func workerToken(ctx context.Context) string {
 	md, _ := metadata.FromIncomingContext(ctx)
@@ -589,11 +752,16 @@ func workerToken(ctx context.Context) string {
 	return t[0]
 }
 
-func (s *Server) reap(sessionID string) {
+func (s *Server) reap(sessionID string, terminal bool) {
 	if s.reaper == nil {
 		return
 	}
 	go func() {
+		if wr, ok := s.reaper.(workspaceReaper); ok && terminal {
+			if err := wr.ReapWorkspace(context.Background(), sessionID); err != nil {
+				log.Printf("reap workspace %s: %v", sessionID, err)
+			}
+		}
 		if err := s.reaper.ReapWorker(context.Background(), sessionID); err != nil {
 			log.Printf("reap %s: %v", sessionID, err)
 		} else {

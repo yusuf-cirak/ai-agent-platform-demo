@@ -31,6 +31,8 @@ const (
 	Runtime_UpsertKBFile_FullMethodName    = "/runtime.Runtime/UpsertKBFile"
 	Runtime_Recall_FullMethodName          = "/runtime.Runtime/Recall"
 	Runtime_GradeOutcome_FullMethodName    = "/runtime.Runtime/GradeOutcome"
+	Runtime_Delegate_FullMethodName        = "/runtime.Runtime/Delegate"
+	Runtime_Search_FullMethodName          = "/runtime.Runtime/Search"
 )
 
 // RuntimeClient is the client API for Runtime service.
@@ -54,6 +56,8 @@ type RuntimeClient interface {
 	UpsertKBFile(ctx context.Context, in *KBWriteRequest, opts ...grpc.CallOption) (*KBWriteResponse, error)
 	Recall(ctx context.Context, in *RecallRequest, opts ...grpc.CallOption) (*RecallResponse, error)
 	GradeOutcome(ctx context.Context, in *GradeRequest, opts ...grpc.CallOption) (*GradeResponse, error)
+	Delegate(ctx context.Context, in *DelegateRequest, opts ...grpc.CallOption) (*DelegateResponse, error)
+	Search(ctx context.Context, in *WebSearchRequest, opts ...grpc.CallOption) (*WebSearchResponse, error)
 }
 
 type runtimeClient struct {
@@ -187,6 +191,26 @@ func (c *runtimeClient) GradeOutcome(ctx context.Context, in *GradeRequest, opts
 	return out, nil
 }
 
+func (c *runtimeClient) Delegate(ctx context.Context, in *DelegateRequest, opts ...grpc.CallOption) (*DelegateResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(DelegateResponse)
+	err := c.cc.Invoke(ctx, Runtime_Delegate_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *runtimeClient) Search(ctx context.Context, in *WebSearchRequest, opts ...grpc.CallOption) (*WebSearchResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(WebSearchResponse)
+	err := c.cc.Invoke(ctx, Runtime_Search_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // RuntimeServer is the server API for Runtime service.
 // All implementations must embed UnimplementedRuntimeServer
 // for forward compatibility.
@@ -208,6 +232,8 @@ type RuntimeServer interface {
 	UpsertKBFile(context.Context, *KBWriteRequest) (*KBWriteResponse, error)
 	Recall(context.Context, *RecallRequest) (*RecallResponse, error)
 	GradeOutcome(context.Context, *GradeRequest) (*GradeResponse, error)
+	Delegate(context.Context, *DelegateRequest) (*DelegateResponse, error)
+	Search(context.Context, *WebSearchRequest) (*WebSearchResponse, error)
 	mustEmbedUnimplementedRuntimeServer()
 }
 
@@ -253,6 +279,12 @@ func (UnimplementedRuntimeServer) Recall(context.Context, *RecallRequest) (*Reca
 }
 func (UnimplementedRuntimeServer) GradeOutcome(context.Context, *GradeRequest) (*GradeResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method GradeOutcome not implemented")
+}
+func (UnimplementedRuntimeServer) Delegate(context.Context, *DelegateRequest) (*DelegateResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method Delegate not implemented")
+}
+func (UnimplementedRuntimeServer) Search(context.Context, *WebSearchRequest) (*WebSearchResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method Search not implemented")
 }
 func (UnimplementedRuntimeServer) mustEmbedUnimplementedRuntimeServer() {}
 func (UnimplementedRuntimeServer) testEmbeddedByValue()                 {}
@@ -480,6 +512,42 @@ func _Runtime_GradeOutcome_Handler(srv interface{}, ctx context.Context, dec fun
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Runtime_Delegate_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(DelegateRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RuntimeServer).Delegate(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Runtime_Delegate_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RuntimeServer).Delegate(ctx, req.(*DelegateRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Runtime_Search_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(WebSearchRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RuntimeServer).Search(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Runtime_Search_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RuntimeServer).Search(ctx, req.(*WebSearchRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // Runtime_ServiceDesc is the grpc.ServiceDesc for Runtime service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -530,6 +598,14 @@ var Runtime_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "GradeOutcome",
 			Handler:    _Runtime_GradeOutcome_Handler,
+		},
+		{
+			MethodName: "Delegate",
+			Handler:    _Runtime_Delegate_Handler,
+		},
+		{
+			MethodName: "Search",
+			Handler:    _Runtime_Search_Handler,
 		},
 	},
 	Streams: []grpc.StreamDesc{

@@ -9,7 +9,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from worker.context import est_tokens, fit, trim_tool_result  # noqa: E402
+from worker.context import context_budget, est_tokens, fit, trim_tool_result  # noqa: E402
 
 
 def test_fit_budgets_and_keeps_system_and_recent():
@@ -52,6 +52,26 @@ def test_trim_tool_result():
     assert trim_tool_result("short") == "short"
 
 
+def test_context_budget_override_and_fallback(monkeypatch):
+    monkeypatch.delenv("LITELLM_URL", raising=False)
+    monkeypatch.delenv("CONTEXT_TOKENS", raising=False)
+    assert context_budget("claude") == 102_400
+    monkeypatch.setenv("LITELLM_URL", "http://127.0.0.1:1")  # unreachable -> fallback
+    assert context_budget("claude") == 102_400
+    monkeypatch.setenv("CONTEXT_TOKENS", "5000")
+    assert context_budget("claude") == 5000
+
+
+def test_context_budget_from_model_info(monkeypatch):
+    import io
+    import urllib.request
+    monkeypatch.delenv("CONTEXT_TOKENS", raising=False)
+    monkeypatch.setenv("LITELLM_URL", "http://litellm")
+    body = b'{"data":[{"model_name":"claude","model_info":{"max_input_tokens":1000000}}]}'
+    monkeypatch.setattr(urllib.request, "urlopen", lambda *a, **k: io.BytesIO(body))
+    assert context_budget("claude") == 800_000
+
+
 def test_under_budget_untouched():
     msgs = [{"role": "system", "content": "s"}, {"role": "user", "content": "hi"}]
     assert fit(msgs, max_tokens=10000) is msgs
@@ -77,7 +97,7 @@ def test_compaction_summarizes_dropped_middle():
 
 
 if __name__ == "__main__":
-    for fn in [v for k, v in sorted(globals().items()) if k.startswith("test_")]:
+    for fn in [v for k, v in sorted(globals().items()) if k.startswith("test_") and not v.__code__.co_argcount]:
         fn()
         print("ok ", fn.__name__)
-    print("\n4 passed")
+    print("\ndone")

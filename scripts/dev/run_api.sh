@@ -2,6 +2,8 @@
 # Run the control-plane (api) with the keyless dev env: k8s worker launch + stub LiteLLM + tracing.
 # AUTH_DISABLED=1 → default-owner (matches the keyless frontend when VITE_DEV_BYPASS=1).
 # Clerk-mode instead: unset AUTH_DISABLED, set CLERK_SECRET_KEY=sk_... (see apps/web/.env.local).
+# WORKER_WORKSPACE_PVC (default 1Gi here; needs a default StorageClass): per-session workspace
+# that survives pod crashes. Set it to an empty string to fall back to emptyDir.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 BIN="$ROOT/bin/aapcp.exe"
@@ -15,6 +17,8 @@ exec env \
   LITELLM_URL="${LITELLM_URL:-http://host.docker.internal:4000}" \
   EMBED_MODEL="${EMBED_MODEL:-gemini-embedding}" EMBED_DIM="${EMBED_DIM:-768}" \
   WORKER_STEP_DELAY="1.0" \
+  TAVILY_API_KEY="${TAVILY_API_KEY:-}" SEARXNG_URL="${SEARXNG_URL:-}" \
+  WORKER_WORKSPACE_PVC="${WORKER_WORKSPACE_PVC-1Gi}" \
   OTEL_EXPORTER_OTLP_ENDPOINT="http://localhost:4318" \
   WORKER_OTEL_ENDPOINT="http://host.docker.internal:4318" \
   "$BIN"

@@ -205,6 +205,23 @@ export function buildTranscript(frames: Frame[]): TranscriptItem[] {
   return items;
 }
 
+export interface Todo {
+  content: string;
+  status: "pending" | "in_progress" | "completed";
+}
+
+/** The agent's current plan = the args of its latest todo_write call (it resends the full list). */
+export function latestTodos(frames: Frame[]): Todo[] {
+  for (let i = frames.length - 1; i >= 0; i--) {
+    const f = frames[i];
+    const p = (f.payload ?? {}) as Record<string, any>;
+    if (f.type === "ToolRequested" && p.tool === "todo_write" && !p.invalid) {
+      return Array.isArray(p.args?.todos) ? (p.args.todos as Todo[]) : [];
+    }
+  }
+  return [];
+}
+
 // Live tokens = sum of usage across finalized assistant steps.
 export function liveTokens(items: TranscriptItem[]): number {
   let n = 0;

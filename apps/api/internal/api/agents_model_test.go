@@ -2,6 +2,24 @@ package api
 
 import "testing"
 
+func TestReasoningEffortAllowlist(t *testing.T) {
+	for _, ok := range []string{"", "minimal", "low", "medium", "high"} {
+		if !reasoningEfforts[ok] {
+			t.Errorf("%q should be accepted", ok)
+		}
+	}
+	for _, bad := range []string{"HIGH", "max", "high\",\"api_key\":\"x", " low"} {
+		if reasoningEfforts[bad] {
+			t.Errorf("%q must be rejected", bad)
+		}
+	}
+	// validateAgent rejects before touching any other lookup (model "" is always valid)
+	a := &API{store: &fakeAgentStore{}}
+	if err := a.validateAgent(t.Context(), agentBody{ReasoningEffort: "max"}); err == nil {
+		t.Fatal("validateAgent must reject an unknown reasoning_effort")
+	}
+}
+
 func TestValidAgentModel(t *testing.T) {
 	hasKey := func(prov string) bool { return prov == "gemini" }
 	// alias always ok

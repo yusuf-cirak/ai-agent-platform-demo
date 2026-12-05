@@ -13,6 +13,9 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass
 
+from . import attachments
+from .loop import tool_payload
+
 
 @dataclass
 class ResumeState:
@@ -20,6 +23,7 @@ class ResumeState:
     last_seq: int
     pending_tool: tuple | None  # (request_id, tool, args) requested but not executed
     terminal: bool
+    tokens_used: int = 0        # tokens spent before the crash (token budget carries over)
 
 
 def rebuild_agentic(events: list[dict], system_prompt: str | None, task: str) -> ResumeState:
@@ -30,6 +34,7 @@ def rebuild_agentic(events: list[dict], system_prompt: str | None, task: str) ->
     last_seq = 0
     terminal = False
     requested: dict[int, tuple] = {}  # request_id -> (tool, args)
+    tokens = 0
 
     for e in sorted(events, key=lambda x: x["seq"]):
         last_seq = max(last_seq, e["seq"])
@@ -44,12 +49,18 @@ def rebuild_agentic(events: list[dict], system_prompt: str | None, task: str) ->
                 {"id": call_id, "type": "function",
                  "function": {"name": tool, "arguments": json.dumps(args, ensure_ascii=False)}}]})
             result = p.get("result", {"error": p["error"]} if "error" in p else {})
+            # same shaping as the live loop: big results spilled to a file, external content
+            # framed as untrusted (a resumed conversation must not lose the injection guard)
             messages.append({"role": "tool", "tool_call_id": call_id,
-                             "content": json.dumps(result, ensure_ascii=False)})
-        elif t == "StepCompleted" and p.get("answer"):
+                             "content": tool_payload(tool or "", call_id, result, args)})
+        if t == "StepCompleted":
+            tokens += (p.get("usage") or {}).get("total_tokens", 0) or 0
+        if t == "StepCompleted" and p.get("answer"):
             messages.append({"role": "assistant", "content": p.get("assistant", "")})
         elif t == "HumanIntervention" and p.get("action") in ("inject_message", "user_message"):
-            messages.append({"role": "user", "content": p.get("message", "")})
+            # attachments are re-read from the workspace paths recorded in the event
+            messages.append({"role": "user",
+                             "content": attachments.content(p.get("message", ""), p.get("attachments"))})
         elif t in ("TaskCompleted", "TaskFailed"):
             terminal = True
 
@@ -57,4 +68,4 @@ def rebuild_agentic(events: list[dict], system_prompt: str | None, task: str) ->
     if requested:  # a ToolRequested with no matching ToolExecuted -> re-run on resume
         rid, (tool, args) = next(iter(requested.items()))
         pending = (rid, tool, args)
-    return ResumeState(messages, last_seq, pending, terminal)
+    return ResumeState(messages, last_seq, pending, terminal, tokens)

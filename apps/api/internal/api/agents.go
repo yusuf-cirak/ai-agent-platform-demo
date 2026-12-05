@@ -40,6 +40,7 @@ type agentBody struct {
 	Name         string   `json:"name"`
 	SystemPrompt string   `json:"system_prompt"`
 	Model        string   `json:"model"`
+	ReasoningEffort string `json:"reasoning_effort"`
 	Color        string   `json:"color"`
 	Icon         string   `json:"icon"`
 	Soul         string   `json:"soul"`
@@ -52,8 +53,13 @@ type agentBody struct {
 
 func (b agentBody) input() store.AgentInput {
 	return store.AgentInput{Name: b.Name, SystemPrompt: b.SystemPrompt, Model: b.Model,
-		Color: sanitizeColor(b.Color), Icon: sanitizeIcon(b.Icon), Soul: b.Soul, GroupID: b.GroupID}
+		Color: sanitizeColor(b.Color), Icon: sanitizeIcon(b.Icon), Soul: b.Soul, GroupID: b.GroupID,
+		ReasoningEffort: b.ReasoningEffort}
 }
+
+// reasoningEfforts is the allowlist for an agent's reasoning_effort ("" = provider default).
+// The value is forwarded verbatim to the LLM request, so nothing else is accepted.
+var reasoningEfforts = map[string]bool{"": true, "minimal": true, "low": true, "medium": true, "high": true}
 
 // aliasModels are bare (no-provider) ids that always route via LiteLLM config (tiers/keyless).
 var aliasModels = map[string]bool{"": true, "auto": true, "cheap": true, "fast": true, "smart": true, "local": true, "pollinations": true}
@@ -94,6 +100,9 @@ func (a *API) validateAgent(ctx context.Context, b agentBody) error {
 	}
 	if !validAgentModel(b.Model, hasKey) {
 		return fmt.Errorf("model %q: unknown, or no API key for its provider — add the key on the Providers page", b.Model)
+	}
+	if !reasoningEfforts[b.ReasoningEffort] {
+		return fmt.Errorf("reasoning_effort %q: must be one of minimal, low, medium, high (or empty)", b.ReasoningEffort)
 	}
 	if b.GroupID != "" {
 		gs, err := a.store.ListGroups(ctx, auth.Scope(ctx))

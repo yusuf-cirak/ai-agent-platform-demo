@@ -51,11 +51,14 @@ import {
 // Radix Select forbids "" as an item value — sentinels stand in for the empty choice.
 const DEFAULT_MODEL = "__default";
 const NO_GROUP = "__none";
+const DEFAULT_EFFORT = "__default";
+const EFFORTS = ["minimal", "low", "medium", "high"] as const;
 
 const BLANK = {
   name: "",
   system_prompt: "",
   model: "",
+  reasoning_effort: "",
   color: "",
   icon: "",
   soul: "",
@@ -136,6 +139,7 @@ export function AgentForm({
         name: agent.name,
         system_prompt: agent.system_prompt,
         model: agent.model,
+        reasoning_effort: agent.reasoning_effort ?? "",
         color: agent.color,
         icon: agent.icon,
         soul: agent.soul,
@@ -267,6 +271,28 @@ export function AgentForm({
                   ))}
                 </SelectContent>
               </Select>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="reasoning-effort">Reasoning effort</Label>
+              <Select
+                value={f.reasoning_effort || DEFAULT_EFFORT}
+                onValueChange={(v) => set("reasoning_effort", v === DEFAULT_EFFORT ? "" : v)}
+              >
+                <SelectTrigger id="reasoning-effort">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={DEFAULT_EFFORT}>(model default)</SelectItem>
+                  {EFFORTS.map((e) => (
+                    <SelectItem key={e} value={e}>
+                      {e}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <p className="text-xs text-muted-foreground">
+                Only reasoning models use this; others ignore it.
+              </p>
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="soul">Soul</Label>
